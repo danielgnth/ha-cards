@@ -31,7 +31,11 @@ async def test_takes_over_rooms_from_before_the_editor(hass: HomeAssistant) -> N
         version=1,
         subentries_data=[
             ConfigSubentryData(
-                data={"climate": "climate.heating"},
+                data={
+                    "climate": "climate.heating",
+                    # Removed since.
+                    "active_scene": "input_select.scene",
+                },
                 subentry_type="room",
                 title="Office",
                 unique_id="office",

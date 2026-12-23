@@ -162,8 +162,13 @@ def _async_store(
 @callback
 def async_migrate_subentries(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Take over rooms from before the editor, when each was a subentry."""
+    # Fields that no longer exist would make the editor refuse the room.
+    known = {str(field) for field in _CONFIG_SCHEMA.schema}
     rooms = {
-        subentry.unique_id: {CONF_NAME: subentry.title, **subentry.data}
+        subentry.unique_id: {
+            CONF_NAME: subentry.title,
+            **{key: value for key, value in subentry.data.items() if key in known},
+        }
         for subentry in entry.subentries.values()
         if subentry.unique_id
     }
