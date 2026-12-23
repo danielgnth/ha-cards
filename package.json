@@ -1,0 +1,59 @@
+{
+  "name": "ha-room-panels",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fast per-room dashboards for Home Assistant wall panels",
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "imports": {
+    "#domain": "./frontend/src/domain/index.ts",
+    "#i18n": "./frontend/src/i18n/index.ts",
+    "#session": "./frontend/src/session/index.ts",
+    "#gateway": "./frontend/src/gateway/index.ts",
+    "#ui": "./frontend/src/ui/index.ts",
+    "#features": "./frontend/src/features/index.ts",
+    "#room": "./frontend/src/room/index.ts",
+    "#lovelace": "./frontend/src/lovelace/index.ts",
+    "#popup": "./frontend/src/popup/index.ts",
+    "#editor": "./frontend/src/editor/index.ts"
+  },
+  "scripts": {
+    "dev": "vite",
+    "dev:home": "uv run python scripts/dev_home.py --dev-server http://localhost:5173",
+    "build": "vite build",
+    "test": "vitest run",
+    "test:e2e": "pnpm build && playwright test",
+    "check": "pnpm check:format && pnpm check:types && pnpm check:boundaries && pnpm check:unused",
+    "check:format": "biome check .",
+    "check:types": "tsc -p . && tsc -p frontend",
+    "check:boundaries": "depcruise frontend/src",
+    "check:unused": "knip",
+    "check:python": "uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run lint-imports",
+    "test:python": "uv run pytest",
+    "fix": "biome check --write . && uv run ruff check --fix . && uv run ruff format .",
+    "verify": "pnpm check && pnpm check:python && pnpm test && pnpm build && pnpm test:python",
+    "prepare": "lefthook install || exit 0",
+    "package": "pnpm build && node scripts/package.ts"
+  },
+  "dependencies": {
+    "@mdi/js": "^7.4.47",
+    "home-assistant-js-websocket": "^9.11.0",
+    "lit": "^3.3.3"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^26.6.12",
+    "dependency-cruiser": "^18.9.1",
+    "happy-dom": "^21.0.4",
+    "knip": "^6.57.0",
+    "lefthook": "^2.3.3",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

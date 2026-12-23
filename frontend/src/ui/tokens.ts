@@ -1,0 +1,59 @@
+import { css } from "lit";
+
+/**
+ * Inherited by every component. Inside Home Assistant the active theme wins, on
+ * the standalone page the fallbacks apply.
+ *
+ * CSS here has to work in old Android WebViews, see `BROWSER_TARGET` in
+ * `vite.config.ts`.
+ */
+export const tokens = css`
+  :host {
+    --rp-background: var(--primary-background-color, #111111);
+    --rp-surface: var(--ha-card-background, var(--card-background-color, #1c1c1c));
+    --rp-control: rgba(127, 127, 127, 0.12);
+    --rp-control-active: rgba(127, 127, 127, 0.24);
+    --rp-border: var(--ha-card-border-color, var(--divider-color, #333333));
+    --rp-text: var(--primary-text-color, #e1e1e1);
+    --rp-text-muted: var(--secondary-text-color, #9b9b9b);
+    --rp-accent: var(--primary-color, #4ba3d8);
+    --rp-accent-surface: rgba(3, 155, 229, 0.18);
+    --rp-warm: #f2a137;
+    --rp-light: var(--state-light-active-color, var(--state-active-color, #ffc107));
+    --rp-radius: var(--ha-card-border-radius, 12px);
+    --rp-gap: 8px;
+  }
+`;
+
+/** Shared base of native buttons. `<rp-ripple>` shows that they are pressed. */
+export const buttonReset = css`
+  button {
+    appearance: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+    cursor: pointer;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  button:focus-visible {
+    outline: 2px solid var(--rp-accent);
+    outline-offset: 2px;
+  }
+`;
+
+export const cardSurface = css`
+  .card {
+    box-sizing: border-box;
+    border: 1px solid var(--rp-border);
+    border-radius: var(--rp-radius);
+    background: var(--rp-surface);
+  }
+`;

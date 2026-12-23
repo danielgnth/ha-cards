@@ -1,0 +1,94 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { type Connection, createGateway } from "#gateway";
+import { FakeConnection } from "./helpers";
+
+let connection: FakeConnection;
+const gateway = () => createGateway(connection as unknown as Connection);
+const watcher = () => ({ onSnapshot: vi.fn(), onChanges: vi.fn() });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  connection = new FakeConnection();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("watchEntities", () => {
+  test("asks for the given entities only", async () => {
+    gateway().watchEntities(["light.a"], watcher());
+    expect(connection.subscriptions[0]?.message).toEqual({
+      type: "subscribe_entities",
+      entity_ids: ["light.a"],
+    });
+  });
+
+  test("never subscribes without entities, which would mean all of them", () => {
+    const { onSnapshot, onChanges } = watcher();
+    gateway().watchEntities([], { onSnapshot, onChanges });
+    expect(connection.subscriptions).toHaveLength(0);
+    expect(onSnapshot).toHaveBeenCalledWith(new Map());
+  });
+
+  test("applies differences to the snapshot", () => {
+    const { onSnapshot, onChanges } = watcher();
+    gateway().watchEntities(["light.a"], { onSnapshot, onChanges });
+    const emit = connection.subscriptions[0]?.emit;
+    emit?.({ a: { "light.a": { s: "off", a: { name: "A", effect: "x" }, lc: 10 } } });
+    emit?.({
+      c: { "light.a": { "+": { s: "on", a: { brightness: 5 }, lc: 20 }, "-": { a: ["effect"] } } },
+    });
+    expect(onSnapshot).toHaveBeenCalledTimes(1);
+    expect(onChanges.mock.calls[0]?.[0].get("light.a")).toEqual({
+      state: "on",
+      attributes: { name: "A", brightness: 5 },
+      changedAt: 20,
+    });
+  });
+
+  test("ignores updates without a visible change", () => {
+    const { onSnapshot, onChanges } = watcher();
+    gateway().watchEntities(["light.a"], { onSnapshot, onChanges });
+    const emit = connection.subscriptions[0]?.emit;
+    emit?.({ a: { "light.a": { s: "off", a: {} } } });
+    emit?.({ c: { "light.a": { "+": { lu: 1_800_000_000, c: "context" } } } });
+    expect(onChanges).not.toHaveBeenCalled();
+  });
+
+  test("starts over with a snapshot after a reconnect", async () => {
+    const { onSnapshot, onChanges } = watcher();
+    gateway().watchEntities(["light.a", "light.b"], { onSnapshot, onChanges });
+    connection.subscriptions[0]?.emit({
+      a: { "light.a": { s: "on", a: {} }, "light.b": { s: "on", a: {} } },
+    });
+    connection.fire("ready");
+    connection.subscriptions[1]?.emit({ a: { "light.a": { s: "off", a: {} } } });
+    expect(onSnapshot).toHaveBeenLastCalledWith(
+      new Map([["light.a", { state: "off", attributes: {}, changedAt: 0 }]]),
+    );
+  });
+});
+
+describe("watchRoom", () => {
+  test("keeps trying while Home Assistant has not loaded the integration", async () => {
+    connection.rejectNext = 3;
+    const onRoom = vi.fn();
+    gateway().watchRoom("living_room", onRoom);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(connection.subscriptions).toHaveLength(1);
+    connection.subscriptions[0]?.emit({ room: null });
+    expect(onRoom).toHaveBeenCalledWith(null);
+  });
+
+  test("stops for good, even while the subscription is still pending", async () => {
+    const onRoom = vi.fn();
+    const stop = gateway().watchRoom("living_room", onRoom);
+    stop();
+    await vi.advanceTimersByTimeAsync(0);
+    connection.fire("ready");
+    connection.subscriptions[0]?.emit({ room: null });
+    expect(connection.subscriptions).toHaveLength(1);
+    expect(connection.subscriptions[0]?.active).toBe(false);
+    expect(onRoom).not.toHaveBeenCalled();
+  });
+});

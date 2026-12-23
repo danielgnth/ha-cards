@@ -1,0 +1,81 @@
+"""Room Panels: fast per-room dashboards, made for wall displays."""
+
+from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
+from homeassistant.components.http import StaticPathConfig
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.typing import ConfigType
+
+from .assets import ASSET_DIRECTORY, Assets, AssetsMissingError
+from .const import CONF_DEV_SERVER, DOMAIN, STATIC_URL
+from .editor import async_register_editor
+from .registry import DATA_REGISTRY, RoomRegistry
+from .sidebar import async_add_dashboard, async_add_editor
+from .store import async_migrate_subentries, load_rooms
+from .views import PreviewView, WallView
+from .websocket import async_register_commands
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Set up what cannot be removed again: routes and commands."""
+    hass.data[DATA_REGISTRY] = RoomRegistry(hass)
+    if await hass.async_add_executor_job(ASSET_DIRECTORY.is_dir):
+        await hass.http.async_register_static_paths(
+            [StaticPathConfig(STATIC_URL, str(ASSET_DIRECTORY), cache_headers=True)]
+        )
+    hass.http.register_view(WallView())
+    hass.http.register_view(PreviewView())
+    async_register_commands(hass)
+    async_register_editor(hass)
+    return True
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Publish the configured rooms."""
+    if dev_server := entry.options.get(CONF_DEV_SERVER):
+        assets = Assets.from_dev_server(dev_server)
+    else:
+        try:
+            assets = await hass.async_add_executor_job(Assets.from_build)
+        except AssetsMissingError as err:
+            raise ConfigEntryError(
+                translation_domain=DOMAIN, translation_key="assets_missing"
+            ) from err
+
+    rooms = load_rooms(entry)
+
+    add_extra_js_url(hass, assets.lovelace_module)
+    entry.async_on_unload(lambda: remove_extra_js_url(hass, assets.lovelace_module))
+
+    await async_add_editor(hass, entry, assets)
+    for room in rooms:
+        if room.show_in_sidebar:
+            await async_add_dashboard(hass, entry, room, assets)
+
+    registry = hass.data[DATA_REGISTRY]
+    registry.async_load(rooms, assets)
+    entry.async_on_unload(registry.async_unload)
+
+    # Rooms are part of the entry, so saving one ends up here as well.
+    entry.async_on_unload(entry.add_update_listener(_async_reload))
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Bring entries of older versions up to date."""
+    if entry.version == 1:
+        async_migrate_subentries(hass, entry)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Withdraw the rooms. The callbacks registered above do the work."""
+    return True
+
+
+async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    await hass.config_entries.async_reload(entry.entry_id)

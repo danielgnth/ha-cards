@@ -1,0 +1,8 @@
+engine biome(1.0)
+language js(typescript)
+
+// The processors in wall displays are slow. These repaint large areas per frame.
+JsTemplateChunkElement() as $css where {
+  $css <: r"(?s).*(?:backdrop-filter:|filter:\s*(?:blur|drop-shadow)|box-shadow:|transition:\s*all|transition:[^;]*(?:width|height|top|left|margin|padding)|will-change:).*",
+  register_diagnostic(span=$css, message="This is slow on wall displays. Animate only `opacity` and `transform`, and use borders instead of shadows.")
+}

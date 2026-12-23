@@ -1,0 +1,12 @@
+engine biome(1.0)
+language js(typescript)
+
+// Not part of Home Assistant's API, missing on the wall page, and slow: both load
+// or search large parts of the frontend.
+or {
+  `$_.loadCardHelpers` as $internal,
+  `loadCardHelpers($...)` as $internal,
+  `$_.querySelector("home-assistant")` as $internal
+} where {
+  register_diagnostic(span=$internal, message="This depends on internals of the Home Assistant frontend. Render the element yourself.")
+}

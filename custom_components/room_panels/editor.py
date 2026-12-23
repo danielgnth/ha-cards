@@ -1,0 +1,190 @@
+"""WebSocket commands of the editor in the sidebar. Only for administrators."""
+
+from collections.abc import Callable
+from functools import wraps
+from typing import Any
+
+import probatio
+
+from homeassistant.components import websocket_api
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import area_registry as ar
+
+from .bindings import async_bind_area
+from .const import CONF_NAME, DOMAIN
+from .models import RoomConfig
+from .payload import async_room_payload
+from .registry import DATA_REGISTRY
+from .store import (
+    InvalidRoomError,
+    async_delete_room,
+    async_save_room,
+    clean_config,
+    stored_rooms,
+)
+from .suggestions import async_suggest_room
+
+PREVIEW_SLUG = "preview"
+
+type _Command = Callable[
+    [HomeAssistant, websocket_api.ActiveConnection, dict[str, Any]], None
+]
+type _EntryCommand = Callable[
+    [HomeAssistant, websocket_api.ActiveConnection, dict[str, Any], ConfigEntry], None
+]
+
+
+@callback
+def async_register_editor(hass: HomeAssistant) -> None:
+    """Register all commands."""
+    for command in (
+        handle_list,
+        handle_suggest,
+        handle_preview,
+        handle_save,
+        handle_delete,
+    ):
+        websocket_api.async_register_command(hass, command)
+
+
+def _with_entry(command: _EntryCommand) -> _Command:
+    """Pass the config entry, and report rooms that cannot be saved."""
+
+    @wraps(command)
+    def wrapper(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        entries = hass.config_entries.async_entries(DOMAIN)
+        if not entries:
+            connection.send_error(msg["id"], "not_loaded", "Room Panels is not set up")
+            return
+        try:
+            command(hass, connection, msg, entries[0])
+        except InvalidRoomError as err:
+            connection.send_error(msg["id"], err.reason, "The room cannot be saved")
+
+    return wrapper
+
+
+@websocket_api.websocket_command({probatio.Required("type"): "room_panels/editor/list"})
+@websocket_api.require_admin
+@callback
+@_with_entry
+def handle_list(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    entry: ConfigEntry,
+) -> None:
+    """Return all rooms as they are stored."""
+    connection.send_result(
+        msg["id"],
+        [
+            {
+                "slug": slug,
+                "name": room[CONF_NAME],
+                "config": {k: v for k, v in room.items() if k != CONF_NAME},
+            }
+            for slug, room in stored_rooms(entry).items()
+        ],
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/editor/suggest",
+        probatio.Required("area"): str,
+    }
+)
+@websocket_api.require_admin
+@callback
+def handle_suggest(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return what an area contains."""
+    if (area := ar.async_get(hass).async_get_area(msg["area"])) is None:
+        connection.send_error(msg["id"], "not_found", "Unknown area")
+        return
+    config = async_suggest_room(hass, area.id)
+    if area.icon:
+        config["icon"] = area.icon
+    connection.send_result(msg["id"], {"name": area.name, "config": config})
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/editor/preview",
+        probatio.Required("name"): str,
+        probatio.Required("config"): dict,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def handle_preview(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return a room as displays would receive it, without saving it."""
+    registry = hass.data[DATA_REGISTRY]
+    try:
+        config = clean_config(msg["config"])
+    except InvalidRoomError as err:
+        connection.send_error(msg["id"], err.reason, "Invalid room")
+        return
+    room = async_bind_area(
+        hass, RoomConfig.from_config(PREVIEW_SLUG, msg["name"], config)
+    )
+    links = [registry.rooms[slug] for slug in room.links if slug in registry.rooms]
+    connection.send_result(
+        msg["id"],
+        await async_room_payload(hass, registry.icons, room, links, PREVIEW_SLUG),
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/editor/save",
+        # Without a slug, the room is new.
+        probatio.Optional("slug"): probatio.Any(str, None),
+        probatio.Required("name"): str,
+        probatio.Required("config"): dict,
+    }
+)
+@websocket_api.require_admin
+@callback
+@_with_entry
+def handle_save(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    entry: ConfigEntry,
+) -> None:
+    """Save a room and return its slug."""
+    slug = async_save_room(hass, entry, msg.get("slug"), msg["name"], msg["config"])
+    connection.send_result(msg["id"], {"slug": slug})
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/editor/delete",
+        probatio.Required("slug"): str,
+    }
+)
+@websocket_api.require_admin
+@callback
+@_with_entry
+def handle_delete(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    entry: ConfigEntry,
+) -> None:
+    """Remove a room."""
+    async_delete_room(hass, entry, msg["slug"])
+    connection.send_result(msg["id"])

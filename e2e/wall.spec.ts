@@ -1,0 +1,264 @@
+import { expect, type Locator, type Page, test, type WebSocket } from "@playwright/test";
+
+const WALL = "/wall/living_room";
+
+/** Everything Home Assistant sends to the page, as text. */
+function recordFrames(page: Page): string[] {
+  const frames: string[] = [];
+  page.on("websocket", (socket: WebSocket) => {
+    socket.on("framereceived", ({ payload }) => frames.push(String(payload)));
+  });
+  return frames;
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto(WALL);
+  await expect(page.locator("rp-scenes")).toBeVisible();
+});
+
+test("shows the configured room", async ({ page }) => {
+  await expect(page.getByRole("heading", { name: "Light scenes" })).toBeVisible();
+  await expect(page.locator("rp-scenes button")).toHaveText([
+    "On",
+    "Relaxing",
+    "Night light",
+    "Off",
+  ]);
+  await expect(page.locator("rp-cover-tile .name")).toHaveText(["Window", "Door"]);
+  await expect(page.locator('[data-reading="temperature"]')).toHaveText("20.3 °C");
+  await expect(page.locator('[data-reading="humidity"]')).toHaveText("44%");
+});
+
+test("receives only the entities of the room", async ({ page }) => {
+  const frames = recordFrames(page);
+  await page.reload();
+  await expect(page.locator("rp-scenes")).toBeVisible();
+  // The noise sensor changes every second.
+  await page.waitForTimeout(3_000);
+  const received = frames.join("\n");
+  expect(received).toContain("cover.window");
+  expect(received).not.toContain("sensor.noise");
+  expect(received).not.toContain("sun.sun");
+  const before = frames.length;
+  await page.waitForTimeout(3_000);
+  expect(frames.length - before, "messages while nothing happens in the room").toBe(0);
+});
+
+test("activates scenes and remembers the last one", async ({ page }) => {
+  // Nothing was activated in this fresh installation.
+  await expect(page.locator('rp-scenes [aria-pressed="true"]')).toHaveCount(0);
+  const relaxing = page.getByRole("button", { name: "Relaxing" });
+  await relaxing.tap();
+  await expect(relaxing).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(relaxing).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Off", exact: true }).tap();
+  await expect(relaxing).toHaveAttribute("aria-pressed", "false");
+});
+
+test("moves one shutter or all of them", async ({ page }) => {
+  const [first, second] = [0, 1].map((index) => page.locator("rp-cover-tile").nth(index));
+  if (!first || !second) throw new Error("Missing shutters");
+  await page.getByRole("button", { name: "Close all" }).tap();
+  await expect(first.locator(".status")).toHaveText("Closed");
+  await expect(second.locator(".status")).toHaveText("Closed");
+  await expect(first.getByRole("button", { name: "Close" })).toBeDisabled();
+  await first.getByRole("button", { name: "Open" }).tap();
+  await expect(first.locator(".status")).toHaveText("Open");
+  await expect(second.locator(".status")).toHaveText("Closed");
+  await first.getByRole("button", { name: "Stop" }).tap();
+  await expect(first.locator(".status")).toHaveText("Open · 50%");
+});
+
+test("controls the heating", async ({ page }) => {
+  const climate = page.locator("rp-climate");
+  await climate.getByRole("button", { name: "Eco" }).tap();
+  await expect(climate.getByRole("button", { name: "Eco" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await climate.getByRole("button", { name: "Heating" }).tap();
+  await expect(climate.locator(".target")).toHaveText("18.0 °C");
+  const sent: string[] = [];
+  page.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => sent.push(String(payload))),
+  );
+  await page.reload();
+  await climate.getByRole("button", { name: "Heating" }).tap();
+  await climate.getByRole("button", { name: "Raise temperature" }).tap();
+  await climate.getByRole("button", { name: "Raise temperature" }).tap();
+  await expect(climate.locator(".target")).toHaveText("19.0 °C");
+  const commands = (): string[] => sent.filter((frame) => frame.includes("set_temperature"));
+  await expect.poll(() => commands().length).toBe(1);
+  expect(commands()[0]).toContain('"temperature":19');
+  await page.reload();
+  await climate.getByRole("button", { name: "Heating" }).tap();
+  await expect(climate.locator(".target")).toHaveText("19.0 °C");
+});
+
+const light = (page: Page, name: string): Locator =>
+  page.locator("rp-light-tile", { hasText: name });
+
+test("switches a light with its icon", async ({ page }) => {
+  const ceiling = light(page, "Ceiling");
+  const icon = ceiling.getByRole("button", { name: "Switch: Ceiling" });
+  await expect(icon).toHaveAttribute("aria-pressed", "true");
+  await icon.tap();
+  await expect(ceiling.locator(".status")).toHaveText("Off");
+  await icon.tap();
+  await expect(ceiling.locator(".status")).toHaveText("71%");
+  await expect(page.locator("rp-light-dialog")).toHaveCount(0);
+});
+
+/** Presses in the middle of an element, at a height between 0 (top) and 1. */
+async function press(page: Page, target: Locator, height: number, width = 0.5): Promise<void> {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("Not visible");
+  await page.mouse.click(box.x + box.width * width, box.y + box.height * height);
+}
+
+// Includes the scaled layouts, in which pointer positions are easy to get wrong.
+for (const [width, height] of [
+  [480, 480],
+  [720, 1280],
+  [1280, 800],
+] as const) {
+  test(`dims a light in its popup at ${width}x${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await light(page, "Ceiling")
+      .getByRole("button", { name: /^Ceiling/ })
+      .tap();
+    const popup = page.locator("rp-light-dialog");
+    await expect(page.getByRole("dialog", { name: "Ceiling" })).toBeVisible();
+    // Let it move in before measuring.
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: testInfo.outputPath(`popup-${width}.png`) });
+
+    // Everything is reachable without scrolling.
+    await expect(popup.getByRole("button", { name: "Switch" })).toBeInViewport({ ratio: 1 });
+    await press(page, popup.getByRole("slider"), 0.75);
+    await expect(popup.locator(".state")).toHaveText(/\b2[56]%/);
+    await press(page, popup.getByRole("slider"), 0.29);
+    await expect(popup.locator(".state")).toHaveText(/\b7[12]%/);
+    await popup.getByRole("button", { name: "Close" }).tap();
+    await expect(popup).toHaveCount(0);
+    await expect(light(page, "Ceiling").locator(".status")).toHaveText(/\b7[12]%/);
+  });
+}
+
+/** Elements that show a focus outline, also inside of components. */
+function outlined(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const search = (root: Document | ShadowRoot): string[] =>
+      [...root.querySelectorAll("*")].flatMap((element) => [
+        ...(element.matches(":focus-visible") && getComputedStyle(element).outlineStyle !== "none"
+          ? [element.outerHTML.slice(0, 80)]
+          : []),
+        ...(element.shadowRoot ? search(element.shadowRoot) : []),
+      ]);
+    return search(document);
+  });
+}
+
+test("shows focus outlines for keyboards only", async ({ page }) => {
+  const popup = page.locator("rp-light-dialog");
+  // Like browsers that do not focus a tapped button. They would outline the first
+  // button of the popup.
+  await light(page, "Ceiling")
+    .locator(".surface")
+    .evaluate((button: HTMLElement) => button.click());
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.waitForTimeout(400);
+  expect(await outlined(page), "after opening").toEqual([]);
+  await popup.getByRole("button", { name: "Close" }).tap();
+  await expect(popup).toHaveCount(0);
+  expect(await outlined(page), "after closing").toEqual([]);
+
+  await page.keyboard.press("Tab");
+  expect(await outlined(page), "with a keyboard").toHaveLength(1);
+});
+
+test("closes the popup next to it, with Escape and by pulling it down", async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 1280 });
+  const popup = page.getByRole("dialog");
+  const open = async (): Promise<void> => {
+    await light(page, "Ceiling")
+      .getByRole("button", { name: /^Ceiling/ })
+      .tap();
+    await expect(popup).toBeVisible();
+    await page.waitForTimeout(400);
+  };
+  await open();
+  await page.mouse.click(300, 100);
+  await expect(popup).toBeHidden();
+  await open();
+  await page.keyboard.press("Escape");
+  await expect(popup).toBeHidden();
+  await open();
+  const box = await popup.boundingBox();
+  if (!box) throw new Error("Not visible");
+  await page.mouse.move(360, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(360, box.y + 300, { steps: 5 });
+  await page.mouse.up();
+  await expect(popup).toBeHidden();
+});
+
+test("sets color and color temperature", async ({ page }, testInfo) => {
+  await light(page, "LED strip")
+    .getByRole("button", { name: /^LED strip/ })
+    .tap();
+  const popup = page.locator("rp-light-dialog");
+  await popup.getByRole("radio", { name: "Color", exact: true }).tap();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("popup-color.png") });
+  const shape = light(page, "LED strip").locator(".shape");
+  // Right edge of the wheel: pure red.
+  await press(page, popup.getByRole("img", { name: "Color" }), 0.5, 0.98);
+  await expect(shape).toHaveCSS("color", /^rgb\(255, \d{1,2}, \d{1,2}\)$/);
+  await popup.getByRole("radio", { name: "Color temperature" }).tap();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("popup-kelvin.png") });
+  // Bottom: the coldest white.
+  await press(page, popup.getByRole("slider"), 0.97);
+  await expect(popup.getByRole("slider")).toHaveAttribute("aria-valuetext", /^6[34]\d\d K$/);
+  await expect(shape).toHaveCSS("color", /^rgb\(\d+, \d+, 2[0-9]{2}\)$/);
+});
+
+test("opens another room through a tab", async ({ page }) => {
+  const frames = recordFrames(page);
+  await page.reload();
+  await page.getByRole("button", { name: "Garden" }).tap();
+  await expect(page.locator("rp-cover-tile .name")).toHaveText(["Awning"]);
+  await expect(page.locator("rp-scenes")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Garden" })).toBeDisabled();
+  // This cover has no stop command.
+  await expect(page.getByRole("button", { name: "Stop" })).toBeDisabled();
+  expect(frames.join("\n")).not.toContain("sensor.noise");
+
+  await page.getByRole("button", { name: "Back" }).tap();
+  await expect(page.locator("rp-cover-tile .name")).toHaveText(["Window", "Door"]);
+  await expect(page.getByRole("button", { name: "Back" })).toHaveCount(0);
+});
+
+test("says so when the room does not exist", async ({ page }) => {
+  await page.goto("/wall/nowhere");
+  await expect(page.getByText("This room does not exist")).toBeVisible();
+});
+
+for (const [name, width, height] of [
+  ["shelly-wall-display", 480, 480],
+  ["shelly-wall-display-x2-landscape", 960, 480],
+  ["shelly-wall-display-x2-portrait", 480, 960],
+  ["tall-tablet", 720, 1280],
+  ["shelly-wall-display-xl", 1280, 800],
+] as const) {
+  test(`fits the ${name}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(0);
+    await page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: true });
+  });
+}

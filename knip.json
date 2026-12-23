@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  "entry": [
+    "frontend/src/entries/*.ts",
+    "frontend/tools/lit-hmr-runtime.ts",
+    "lint/fixtures/*.ts",
+    "scripts/*.ts"
+  ],
+  "project": ["frontend/**/*.ts", "e2e/**/*.ts", "lint/**/*.ts", "scripts/**/*.ts"],
+  "ignoreExportsUsedInFile": true,
+  "ignoreBinaries": ["uv"]
+}

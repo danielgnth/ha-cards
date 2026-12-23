@@ -1,0 +1,22 @@
+# Fast checks before each commit, everything else before each push.
+pre-commit:
+  parallel: true
+  jobs:
+    - name: biome
+      glob: "*.{ts,mjs,json}"
+      run: pnpm exec biome check --write --no-errors-on-unmatched {staged_files}
+      stage_fixed: true
+    - name: ruff
+      glob: "*.py"
+      run: uv run ruff check --fix {staged_files} && uv run ruff format {staged_files}
+      stage_fixed: true
+    - name: boundaries
+      glob: "frontend/src/**/*.ts"
+      run: pnpm check:boundaries
+    - name: types
+      glob: "*.ts"
+      run: pnpm check:types
+
+pre-push:
+  jobs:
+    - run: pnpm verify

@@ -1,0 +1,137 @@
+# Development
+
+## Setup
+
+Needs Node 24 or newer, [pnpm](https://pnpm.io) and [uv](https://docs.astral.sh/uv/).
+
+```sh
+pnpm install && uv sync
+pnpm dev        # Vite with hot reload, in one terminal
+pnpm dev:home   # a throwaway Home Assistant with a configured room, in another
+```
+
+`pnpm dev:home` prints two addresses: the room inside Home Assistant (login `dev` / `dev`) and the
+page for wall displays. Edits to elements and their styles appear at once and keep the state of the
+page. Changes to Python need a restart of `pnpm dev:home`. `pnpm dev:home --reset` starts from
+scratch.
+
+### Against your own Home Assistant
+
+Install the integration there and start Vite with the address you use for Home Assistant, because
+Vite refuses all others. `http://homeassistant.local:8123` and `localhost` always work.
+
+```sh
+HA_ORIGIN=http://192.168.1.10:8123 pnpm dev
+```
+
+Then open the integration's options and enter
+`http://localhost:5173` as development server. Home Assistant now loads the sources from your
+machine in every browser, so only the browser on this machine works until you clear the field.
+
+- Chrome asks for permission to access your local network. Allow it, or nothing loads.
+- If Home Assistant uses HTTPS, `localhost` still works, other addresses do not.
+- To try it on a real display, run `pnpm dev --host` and enter the network address instead.
+
+## Commands
+
+| Command                         |                                                                                                                              |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm verify`                   | Everything below except the end-to-end tests. Runs before each push                                                          |
+| `pnpm check`                    | Biome, types, module boundaries, unused code                                                                                 |
+| `pnpm check:python`             | Ruff, mypy, module boundaries                                                                                                |
+| `pnpm test`, `pnpm test:python` | Unit tests, including the lint rules                                                                                         |
+| `pnpm test:e2e`                 | Builds and tests in a browser against a real Home Assistant. Needs `pnpm exec playwright install --only-shell chromium` once |
+| `pnpm fix`                      | Formats and fixes what can be fixed automatically                                                                            |
+| `pnpm run package 1.2.0`        | Builds the archive that HACS installs                                                                                        |
+
+Publishing a GitHub release builds and attaches that archive. The tag, such as `v1.2.0`, is the
+version.
+
+## How it works
+
+```
+Browser                                           Home Assistant
+entries/wall      standalone page  ─┐
+                                    ├─ gateway ──  room_panels/subscribe_room   setup of the room
+entries/lovelace  sidebar and card ─┘             subscribe_entities + ids      states, filtered
+```
+
+Both entries show the same `<rp-room>`. They only differ in where the connection comes from: the
+wall page opens its own, the other borrows the one of the Home Assistant frontend.
+
+The integration sends the setup of a room with everything resolved, including icons as SVG paths.
+So the display needs no icon set, and one message is enough to draw the room.
+
+Things that are easy to get wrong:
+
+- An empty `entity_ids` makes `subscribe_entities` send **everything**. The gateway never does that.
+- The WebSocket library gives up on a subscription when the server rejects it, which happens while
+  Home Assistant starts. `subscribePersistently()` keeps trying.
+- `hass` changes with every state in the home. Cards take the connection from it and nothing else.
+- Displays run old WebViews. `BROWSER_TARGET` in `vite.config.ts` lowers syntax, `lib` in
+  `frontend/tsconfig.json` rejects newer APIs, and a lint rule rejects newer CSS.
+- The wall page is scaled with CSS `zoom` on larger displays, and Chrome changed what that does to
+  coordinates in version 128. Use `pointerPosition()` instead of calculating with rectangles.
+
+### Looking like Home Assistant
+
+Home Assistant's elements only exist inside its frontend, so ours imitate them. Sizes, colors and
+timings come from its sources: `ha-control-slider`, `ha-tile-icon`, `ha-adaptive-dialog`, the
+Material ripple. Use `<rp-ripple>` in every button, `<rp-popup>` for popups, and 180 ms
+`ease-in-out` for changes of state. Load popups with a dynamic `import()`, as the lights do.
+
+### The editor
+
+Rooms are stored in the config entry (`store.py`), so saving one reloads the integration. The
+editor talks to it through the commands in `editor.py`, which are for administrators only.
+
+The preview is the page of the displays in a frame of their size, without a connection of its own.
+The editor hands it a gateway that returns the unsaved room, while everything else is real. So
+there is nothing to keep in sync when the look of a room changes.
+
+## Modules
+
+Each directory in `frontend/src` is a module. Its `index.ts` is the facade and the only file others
+may import, as `#name`. `.dependency-cruiser.mjs` defines who may use whom and enforces it.
+
+| Module       | Role                                                                | May use                          |
+| ------------ | ------------------------------------------------------------------- | -------------------------------- |
+| `domain`     | Room and entity logic, plain functions                              |                                  |
+| `i18n`       | Texts and number formats                                            |                                  |
+| `ui`         | Design tokens, icon, section, ripple                                |                                  |
+| `popup`      | Dialog or bottom sheet, like Home Assistant's                       | ui                               |
+| `session`    | What features get: states, actions, texts. `RoomElement` base class | domain, i18n                     |
+| `gateway`    | The only code that talks to Home Assistant                          | domain, session                  |
+| `features/*` | Scenes, lights, covers, climate, tabs. Do not know each other       | domain, i18n, session, ui, popup |
+| `room`       | Puts the features together                                          | all of the above                 |
+| `editor`     | The page in the sidebar: form, preview, and its own commands        | domain, gateway, room, ui        |
+| `lovelace`   | Adapters for the Home Assistant frontend                            | gateway, room, ui                |
+| `entries`    | What browsers load                                                  | gateway, room, lovelace, editor  |
+
+The Python modules have layers too, defined in `pyproject.toml` and enforced by import-linter.
+
+### Adding a feature
+
+1. Add its fields to `store.py`, `models.py` and `payload.py`, and to `domain/room.ts`. Add its
+   entities to `watchedEntityIds()`, or the page will not receive them.
+2. Create `features/<name>/` with an element extending `RoomElement`. Return the entities it shows
+   from `entityIds()`: it renders again only when one of those changes.
+3. Import it in `features/index.ts` and place it in `room/room-content.ts`.
+4. Add its fields to `editor/draft.ts`, `editor/form.ts` and `editor/texts.ts`.
+
+## Lint rules
+
+Besides Biome's own rules, `lint/rules` contains GritQL rules for this project:
+
+| Rule                           | Reason                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------- |
+| `no-unfiltered-states`         | Displays must only receive what they show                                 |
+| `no-hot-reload-breakers`       | `#private` members and functions in fields survive a hot reload unchanged |
+| `no-inline-template-functions` | They are new in each render, so Lit updates the binding each time         |
+| `use-element-prefix`           | All elements of a page share one registry                                 |
+| `no-unsupported-css`           | Old WebViews                                                              |
+| `no-expensive-css`             | Slow processors: shadows, blur, animated layout                           |
+| `no-frontend-internals`        | Not an API, slow, and missing on the wall page                            |
+
+A GritQL pattern that does not match fails silently, so each rule needs a file of the same name in
+`lint/fixtures`. Lines ending with `// expect` must be reported, all others must not.

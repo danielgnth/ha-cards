@@ -1,0 +1,93 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "root": true,
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "ignoreUnknown": true,
+    "includes": ["**", "!pnpm-lock.yaml", "!lint/fixtures", "!**/*.svg"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "lineWidth": 100
+  },
+  "linter": {
+    "domains": {
+      "project": "recommended",
+      "types": "recommended",
+      "test": "recommended",
+      "playwright": "recommended"
+    },
+    "rules": {
+      "preset": "recommended",
+      "complexity": {
+        "noExcessiveCognitiveComplexity": "error",
+        "useLiteralKeys": "off"
+      },
+      "correctness": {
+        "noUndeclaredDependencies": "error"
+      },
+      "performance": {
+        "noNamespaceImport": "error"
+      },
+      "style": {
+        "noNonNullAssertion": "error",
+        "noParameterProperties": "error",
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "custom-card-helpers": "Unmaintained and pulls in polyfills. Use the gateway.",
+              "lit/decorators": "Import from 'lit/decorators.js' so only one copy ends up in the bundle.",
+              "lit-element": "Import from 'lit'.",
+              "lit-html": "Import from 'lit'."
+            }
+          }
+        },
+        "useConsistentArrayType": "error",
+        "useImportType": "error"
+      },
+      "suspicious": {
+        "noConsole": {
+          "level": "error",
+          "options": {
+            "allow": ["error", "info"]
+          }
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "path": "./lint/rules/no-unfiltered-states.grit",
+      "includes": ["frontend/src/**/*.ts", "!frontend/src/editor/**"]
+    },
+    {
+      "path": "./lint/rules/no-hot-reload-breakers.grit",
+      "includes": ["frontend/src/**/*.ts"]
+    },
+    {
+      "path": "./lint/rules/no-inline-template-functions.grit",
+      "includes": ["frontend/src/**/*.ts"]
+    },
+    {
+      "path": "./lint/rules/use-element-prefix.grit",
+      "includes": ["frontend/src/**/*.ts"]
+    },
+    {
+      "path": "./lint/rules/no-unsupported-css.grit",
+      "includes": ["frontend/src/**/*.ts", "!frontend/src/editor/**"]
+    },
+    {
+      "path": "./lint/rules/no-expensive-css.grit",
+      "includes": ["frontend/src/**/*.ts"]
+    },
+    {
+      "path": "./lint/rules/no-frontend-internals.grit",
+      "includes": ["frontend/src/**/*.ts"]
+    }
+  ]
+}

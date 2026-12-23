@@ -1,0 +1,13 @@
+engine biome(1.0)
+language js(typescript)
+
+// `@click=${() => ...}` is a new function in every render, so Lit has to update
+// the binding each time.
+JsTemplateExpression(tag=$tag, elements=$elements) where {
+  $tag <: or {
+    `html`,
+    `svg`
+  },
+  $elements <: some JsTemplateElement(expression=JsArrowFunctionExpression() as $function),
+  register_diagnostic(span=$function, message="This creates a new function in every render. Bind a method, and pass values with `data-` attributes.")
+}
