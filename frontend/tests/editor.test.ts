@@ -1,0 +1,69 @@
+import { describe, expect, test, vi } from "vitest";
+import type { Room } from "#domain";
+import type { HomeAssistantGateway } from "#gateway";
+import { type RoomDraft, withSuggestion } from "../src/editor/draft";
+import { createPreviewGateway, PREVIEW_SLUG } from "../src/editor/preview-gateway";
+import { errorText, textsFor } from "../src/editor/texts";
+import { room } from "./helpers";
+
+describe("withSuggestion", () => {
+  const suggestion = {
+    name: "Office",
+    config: {
+      icon: "mdi:desk",
+      climate: "climate.area",
+      lights: [{ entity: "light.a" }, { entity: "light.b" }],
+      covers: [{ entity: "cover.a" }, { entity: "cover.a_slow" }],
+    },
+  };
+
+  test("fills an empty room", () => {
+    const draft: RoomDraft = { slug: null, name: "", config: { area: "office", icon: "" } };
+    expect(withSuggestion(draft, suggestion)).toEqual({
+      slug: null,
+      name: "Office",
+      config: { ...suggestion.config, area: "office", scenes: [] },
+    });
+  });
+
+  test("only adds to what is there", () => {
+    const draft: RoomDraft = {
+      slug: "office",
+      name: "Study",
+      config: {
+        climate: "climate.own",
+        lights: [{ entity: "light.b", name: "Lamp" }],
+        covers: [{ entity: "cover.a" }],
+        cover_targets: ["cover.a_slow"],
+      },
+    };
+    const { name, config } = withSuggestion(draft, suggestion);
+    expect(name).toBe("Study");
+    expect(config.climate).toBe("climate.own");
+    expect(config.lights).toEqual([{ entity: "light.b", name: "Lamp" }, { entity: "light.a" }]);
+    expect(config.covers).toEqual([{ entity: "cover.a" }]);
+  });
+});
+
+test("the preview shows the draft, and real rooms behind tabs", () => {
+  const watchRoom = vi.fn(() => () => undefined);
+  const gateway = createPreviewGateway({ watchRoom } as unknown as HomeAssistantGateway);
+  const seen: (Room | null)[] = [];
+  const stop = gateway.watchRoom(PREVIEW_SLUG, (value) => seen.push(value));
+  const [first, second, third] = ["a", "b", "c"].map((name) => room({ name })) as Room[];
+  if (!first || !second || !third) throw new Error("Missing rooms");
+  gateway.show(first);
+  gateway.show(second);
+  stop();
+  gateway.show(third);
+  expect(seen).toEqual([first, second]);
+  expect(watchRoom).not.toHaveBeenCalled();
+  gateway.watchRoom("garden", () => undefined);
+  expect(watchRoom).toHaveBeenCalledOnce();
+});
+
+test("explains errors, also unexpected ones", () => {
+  const texts = textsFor("en");
+  expect(errorText(texts, "name_taken")).toContain("already");
+  expect(errorText(texts, "timeout")).toBe(texts.error_unknown);
+});

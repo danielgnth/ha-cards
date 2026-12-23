@@ -1,0 +1,12 @@
+engine biome(1.0)
+language js(typescript)
+
+// All custom elements of a page share one registry, with Home Assistant and every
+// other card. Hot reload also recognizes our elements by their prefix.
+or {
+  `customElement($tag)`,
+  `customElements.define($tag, $...)`
+} where {
+  $tag <: not r"[\"'](?:rp|room-panels)-[a-z0-9-]+[\"']",
+  register_diagnostic(span=$tag, message="Element names need the prefix `rp-`, or `room-panels-` when users can see them.")
+}

@@ -1,0 +1,42 @@
+import type { CoverCommand } from "#domain";
+import type { RoomActions } from "#session";
+import type { HomeAssistantGateway } from "./gateway";
+
+const COVER_SERVICES: Record<CoverCommand, string> = {
+  open: "open_cover",
+  stop: "stop_cover",
+  close: "close_cover",
+};
+
+export function createRoomActions(
+  gateway: Pick<HomeAssistantGateway, "callService">,
+  onFailure: () => void,
+): RoomActions {
+  const call = async (
+    ...args: Parameters<HomeAssistantGateway["callService"]>
+  ): Promise<boolean> => {
+    try {
+      await gateway.callService(...args);
+      return true;
+    } catch {
+      onFailure();
+      return false;
+    }
+  };
+
+  return {
+    activateScene: (entityId) => call("scene", "turn_on", [entityId]),
+    commandCovers: (entityIds, command) => call("cover", COVER_SERVICES[command], entityIds),
+    setClimatePower: (entityId, on) => call("climate", on ? "turn_on" : "turn_off", [entityId]),
+    setClimatePreset: (entityId, preset) =>
+      call("climate", "set_preset_mode", [entityId], { preset_mode: preset }),
+    setClimateTarget: (entityId, temperature) =>
+      call("climate", "set_temperature", [entityId], { temperature }),
+    setLightBrightness: (entityId, percent) =>
+      call("light", "turn_on", [entityId], { brightness_pct: percent }),
+    setLightColor: (entityId, color) => call("light", "turn_on", [entityId], { hs_color: color }),
+    setLightKelvin: (entityId, kelvin) =>
+      call("light", "turn_on", [entityId], { color_temp_kelvin: kelvin }),
+    setLightPower: (entityId, on) => call("light", on ? "turn_on" : "turn_off", [entityId]),
+  };
+}

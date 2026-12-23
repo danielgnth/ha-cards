@@ -1,0 +1,233 @@
+"""WebSocket commands used by the panels."""
+
+import asyncio
+from collections.abc import Callable
+from datetime import datetime
+from typing import Any, Final
+
+import probatio
+
+from homeassistant.auth.models import User
+from homeassistant.auth.permissions.const import POLICY_READ
+from homeassistant.components import websocket_api
+from homeassistant.const import ATTR_ICON
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    callback,
+)
+from homeassistant.helpers import area_registry as ar, entity_registry as er
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+)
+
+from .bindings import async_bind_area
+from .const import SIGNAL_ROOMS_CHANGED
+from .payload import async_room_payload
+from .registry import DATA_REGISTRY
+
+# Changing any room reloads the integration, which must not blank the panels.
+RELOAD_GRACE_SECONDS: Final = 5
+
+
+@callback
+def async_register_commands(hass: HomeAssistant) -> None:
+    """Register all commands."""
+    websocket_api.async_register_command(hass, handle_list_rooms)
+    websocket_api.async_register_command(hass, handle_subscribe_room)
+
+
+@websocket_api.websocket_command({probatio.Required("type"): "room_panels/list_rooms"})
+@callback
+def handle_list_rooms(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return the names of all rooms."""
+    connection.send_result(
+        msg["id"],
+        [
+            {"slug": room.slug, "name": room.name}
+            for room in hass.data[DATA_REGISTRY].rooms.values()
+        ],
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/subscribe_room",
+        probatio.Required("slug"): str,
+    }
+)
+@callback
+def handle_subscribe_room(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send a room now and whenever its setup changes."""
+    message_id = msg["id"]
+
+    @callback
+    def send(room: dict[str, Any] | None) -> None:
+        connection.send_event(message_id, {"room": room})
+
+    subscription = RoomSubscription(hass, connection.user, msg["slug"], send)
+    connection.subscriptions[message_id] = subscription.async_stop
+    connection.send_result(message_id)
+    subscription.async_start()
+
+
+class RoomSubscription:
+    """Keeps one panel up to date with the setup of its room, not with states."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        user: User,
+        slug: str,
+        send: Callable[[dict[str, Any] | None], None],
+    ) -> None:
+        """Initialize the subscription."""
+        self._hass = hass
+        self._user = user
+        self._slug = slug
+        self._send = send
+        self._lock = asyncio.Lock()
+        self._sent: list[dict[str, Any] | None] = []
+        self._stopped = False
+        self._tracked: tuple[str, ...] = ()
+        self._stop_tracking: CALLBACK_TYPE | None = None
+        self._stop_listening: list[CALLBACK_TYPE] = []
+        self._cancel_withdrawal: CALLBACK_TYPE | None = None
+
+    @callback
+    def async_start(self) -> None:
+        """Send the room and start following changes."""
+        self._stop_listening = [
+            async_dispatcher_connect(
+                self._hass, SIGNAL_ROOMS_CHANGED, self._async_refresh
+            ),
+            self._hass.bus.async_listen(
+                er.EVENT_ENTITY_REGISTRY_UPDATED, self._handle_registry_update
+            ),
+            self._hass.bus.async_listen(
+                ar.EVENT_AREA_REGISTRY_UPDATED, self._handle_area_update
+            ),
+        ]
+        self._async_refresh()
+
+    @callback
+    def async_stop(self) -> None:
+        """Stop following changes."""
+        self._stopped = True
+        for stop in self._stop_listening:
+            stop()
+        self._stop_listening = []
+        self._track(())
+        self._keep_room()
+
+    @callback
+    def _async_refresh(self) -> None:
+        self._hass.async_create_task(self._async_update(), "room_panels refresh")
+
+    async def _async_update(self) -> None:
+        """Send the room if its payload changed."""
+        # One at a time, so the last one sent is always the newest. Changes while
+        # icons are read cause another run, because tracking starts before.
+        async with self._lock:
+            registry = self._hass.data[DATA_REGISTRY]
+            room, assets = registry.rooms.get(self._slug), registry.assets
+            if room is None or assets is None:
+                self._track(())
+                self._withdraw_room()
+                return
+            self._keep_room()
+            room = async_bind_area(self._hass, room)
+            if not self._user.is_admin:
+                room = room.visible_to(self._can_read)
+            self._track(tuple(item.entity for item in room.items))
+            payload = await async_room_payload(
+                self._hass,
+                registry.icons,
+                room,
+                # Rooms that were removed since are left out.
+                [registry.rooms[slug] for slug in room.links if slug in registry.rooms],
+                assets.build,
+            )
+            if registry.assets is assets:
+                self._send_once(payload)
+
+    @callback
+    def _withdraw_room(self) -> None:
+        """Tell the panel that the room is gone, unless it is only reloading."""
+        if not self._sent or self._sent == [None]:
+            self._send_once(None)
+        elif self._cancel_withdrawal is None and not self._stopped:
+
+            @callback
+            def withdraw(_now: datetime) -> None:
+                self._cancel_withdrawal = None
+                self._send_once(None)
+
+            self._cancel_withdrawal = async_call_later(
+                self._hass, RELOAD_GRACE_SECONDS, withdraw
+            )
+
+    @callback
+    def _keep_room(self) -> None:
+        if self._cancel_withdrawal:
+            self._cancel_withdrawal()
+            self._cancel_withdrawal = None
+
+    @callback
+    def _send_once(self, payload: dict[str, Any] | None) -> None:
+        if not self._stopped and self._sent != [payload]:
+            self._sent = [payload]
+            self._send(payload)
+
+    def _can_read(self, entity_id: str) -> bool:
+        return self._user.permissions.check_entity(entity_id, POLICY_READ)
+
+    @callback
+    def _track(self, entity_ids: tuple[str, ...]) -> None:
+        """Follow icon changes, including entities that load after us at startup."""
+        if self._stopped:
+            entity_ids = ()
+        if entity_ids == self._tracked:
+            return
+        if self._stop_tracking:
+            self._stop_tracking()
+            self._stop_tracking = None
+        self._tracked = entity_ids
+        if entity_ids:
+            self._stop_tracking = async_track_state_change_event(
+                self._hass, entity_ids, self._handle_state_change
+            )
+
+    @callback
+    def _handle_state_change(self, event: Event[EventStateChangedData]) -> None:
+        old, new = event.data["old_state"], event.data["new_state"]
+        old_icon = old and old.attributes.get(ATTR_ICON)
+        new_icon = new and new.attributes.get(ATTR_ICON)
+        if old_icon != new_icon:
+            self._async_refresh()
+
+    @callback
+    def _handle_registry_update(
+        self, event: Event[er.EventEntityRegistryUpdatedData]
+    ) -> None:
+        if event.data["entity_id"] in self._tracked:
+            self._async_refresh()
+
+    @callback
+    def _handle_area_update(
+        self, _event: Event[ar.EventAreaRegistryUpdatedData]
+    ) -> None:
+        # Rare, and nothing is sent unless the area of this room changed.
+        self._async_refresh()

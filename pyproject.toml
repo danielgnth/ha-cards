@@ -1,0 +1,95 @@
+[project]
+name = "ha-room-panels"
+version = "0.1.0"
+description = "Fast per-room dashboards for Home Assistant wall panels"
+requires-python = ">=3.14.2,<3.15"
+
+[dependency-groups]
+dev = [
+    # Pins the matching Home Assistant release.
+    "pytest-homeassistant-custom-component==0.13.375",
+    # The frontend that release asks for. Needed to run Home Assistant locally.
+    "home-assistant-frontend==20260930.5",
+    "import-linter>=2.18",
+    "mypy>=2.5",
+    "ruff>=0.17",
+]
+
+[tool.uv]
+package = false
+# From homeassistant/package_constraints.txt of the release above. Newer versions
+# of these resolve, but Home Assistant does not work with all of them.
+constraint-dependencies = [
+    "anyio==4.14.2",
+    "bleak==3.0.2",
+    "bluetooth-auto-recovery==1.6.4",
+    "boto3==1.42.97",
+    "botocore==1.42.97",
+    "cffi==2.0.0",
+    "charset-normalizer==3.4.3",
+    "habluetooth==7.1.2",
+    "pycares==5.0.1",
+]
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "ANN401",  # Home Assistant's own signatures use Any
+    "ARG001",  # Unused arguments are part of Home Assistant's callbacks
+    "CPY001",  # The license is in LICENSE
+    "COM812",  # Conflicts with the formatter
+    "D203",    # Conflicts with D211
+    "D213",    # Conflicts with D212
+    "PLR0911", # Flows return early
+    "TC",      # Home Assistant resolves annotations at runtime
+]
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+force-sort-within-sections = true
+known-first-party = ["custom_components", "homeassistant"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["ANN", "D", "PLR2004", "S101", "S105", "S106"]
+"scripts/**" = ["D", "INP001", "S310", "T201"]
+
+[tool.mypy]
+strict = true
+python_version = "3.14"
+files = ["custom_components"]
+# Home Assistant re-exports its API without `__all__`.
+implicit_reexport = true
+
+[tool.pytest]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+
+[tool.importlinter]
+root_package = "custom_components"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Modules only depend on the layers below them"
+type = "layers"
+exhaustive = true
+containers = ["custom_components.room_panels"]
+layers = [
+    "config_flow | websocket | editor | views | sidebar",
+    "payload : registry : bindings : store",
+    "suggestions | icons | assets | models",
+    "const",
+]
+
+[[tool.importlinter.contracts]]
+name = "The room model stays free of Home Assistant"
+type = "forbidden"
+source_modules = [
+    "custom_components.room_panels.models",
+    "custom_components.room_panels.assets",
+]
+forbidden_modules = ["homeassistant"]
+allow_indirect_imports = true
+

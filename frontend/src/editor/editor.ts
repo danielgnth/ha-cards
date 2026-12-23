@@ -1,0 +1,398 @@
+import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { customElement, property, state } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
+import type { Room } from "#domain";
+import { type Connection, createGateway, type HomeAssistantGateway } from "#gateway";
+import { buttonReset, tokens } from "#ui";
+import { type RoomDraft, withSuggestion } from "./draft";
+import { createEditorGateway, type EditorGateway, errorCode } from "./editor-gateway";
+import type { Hass } from "./hass";
+import { type EditorTexts, errorText, textsFor } from "./texts";
+import "./form";
+import "./preview";
+
+const PREVIEW_DELAY_MS = 150;
+/** Key of the room that is not saved yet. Slugs cannot contain a space. */
+const NEW = "new room";
+
+const EMPTY: RoomDraft = { slug: null, name: "", config: {} };
+
+/** The page in the sidebar on which administrators set up rooms. */
+@customElement("room-panels-editor")
+export class RoomPanelsEditor extends LitElement {
+  static override styles = [
+    tokens,
+    buttonReset,
+    css`
+      :host {
+        display: block;
+        min-height: 100%;
+        background: var(--primary-background-color);
+        color: var(--primary-text-color);
+      }
+      header {
+        display: flex;
+        align-items: center;
+        height: var(--header-height, 56px);
+        padding: 0 12px;
+        font-size: 20px;
+      }
+      main {
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 8px 16px 32px;
+      }
+      .rooms {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 16px;
+      }
+      .room {
+        position: relative;
+        min-width: 160px;
+        padding: 10px 14px;
+        overflow: hidden;
+        border: 1px solid var(--divider-color);
+        border-radius: 12px;
+        background: var(--card-background-color);
+      }
+      .room[aria-current="true"] {
+        border-color: var(--primary-color);
+      }
+      .room.new {
+        border-style: dashed;
+        color: var(--primary-color);
+        text-align: center;
+      }
+      .room strong,
+      .room small {
+        display: block;
+      }
+      .room strong {
+        font-weight: 500;
+      }
+      small {
+        color: var(--secondary-text-color);
+        font-size: 12px;
+      }
+      .unsaved {
+        color: var(--warning-color);
+      }
+      .columns {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 512px);
+        align-items: start;
+        gap: 16px;
+      }
+      .side {
+        position: sticky;
+        top: 8px;
+        padding: 16px;
+      }
+      .side h2 {
+        margin: 0 0 12px;
+        font-size: 18px;
+        font-weight: 500;
+      }
+      .side p {
+        margin: 12px 0 0;
+        font-size: 13px;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 16px;
+      }
+      ha-alert {
+        display: block;
+        margin-top: 12px;
+      }
+      a {
+        color: var(--primary-color);
+      }
+      @media (max-width: 1000px) {
+        .columns {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .side {
+          position: static;
+          order: -1;
+        }
+      }
+    `,
+  ];
+
+  @property({ attribute: false }) hass!: Hass;
+  @property({ type: Boolean }) narrow = false;
+
+  @state() private saved: readonly RoomDraft[] = [];
+  /** Changes that are not saved, by slug. Switching rooms does not lose them. */
+  @state() private drafts: ReadonlyMap<string, RoomDraft> = new Map();
+  @state() private selected = NEW;
+  @state() private room?: Room;
+  @state() private notice?: { readonly type: "success" | "error"; readonly text: string };
+  @state() private isLoaded = false;
+  @state() private isDeleting = false;
+
+  private connection?: Connection;
+  private gateway!: HomeAssistantGateway;
+  private editorGateway!: EditorGateway;
+  private previewTimer = 0;
+  private previewed?: RoomDraft;
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    window.addEventListener("beforeunload", this);
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    window.removeEventListener("beforeunload", this);
+    window.clearTimeout(this.previewTimer);
+  }
+
+  /** Asks before closing the page while something is not saved. */
+  handleEvent(event: Event): void {
+    if (this.drafts.size > 0) event.preventDefault();
+  }
+
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    if (changed.has("hass") && this.connection !== this.hass.connection) {
+      this.connection = this.hass.connection;
+      this.gateway = createGateway(this.connection);
+      this.editorGateway = createEditorGateway(this.connection);
+      void this.load();
+    }
+  }
+
+  protected override updated(): void {
+    this.schedulePreview();
+  }
+
+  private get texts(): EditorTexts {
+    return textsFor(this.hass.locale.language);
+  }
+
+  private get draft(): RoomDraft {
+    return (
+      this.drafts.get(this.selected) ??
+      this.saved.find((room) => room.slug === this.selected) ??
+      EMPTY
+    );
+  }
+
+  protected override render(): TemplateResult {
+    const { texts, draft, saved } = this;
+    return html`
+      <header>
+        <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
+        Room Panels
+      </header>
+      <main>
+        <nav class="rooms">
+          ${saved.map((room) => this.renderRoom(room))}
+          <button
+            class="room new"
+            aria-current=${this.selected === NEW}
+            data-key=${NEW}
+            @click=${this.select}
+          >
+            <strong>+ ${texts.new_room}</strong>
+            <small>${saved.length === 0 && this.isLoaded ? texts.empty : "\u00a0"}</small>
+            <rp-ripple></rp-ripple>
+          </button>
+        </nav>
+        <div class="columns">
+          ${keyed(
+            this.selected,
+            html`<rp-editor-form
+              .hass=${this.hass}
+              .texts=${texts}
+              .draft=${draft}
+              .others=${saved.filter((room) => room.slug !== draft.slug)}
+              @draft-changed=${this.change}
+              @fill-from-area=${this.fillFromArea}
+            ></rp-editor-form>`,
+          )}
+          ${this.renderSide()}
+        </div>
+      </main>
+    `;
+  }
+
+  private renderRoom({ slug, name }: RoomDraft): TemplateResult {
+    const key = slug ?? NEW;
+    return html`
+      <button
+        class="room"
+        aria-current=${key === this.selected}
+        data-key=${key}
+        @click=${this.select}
+      >
+        <strong>${this.drafts.get(key)?.name || name}</strong>
+        ${
+          this.drafts.has(key)
+            ? html`<small class="unsaved">${this.texts.unsaved}</small>`
+            : html`<small>/wall/${slug}</small>`
+        }
+        <rp-ripple></rp-ripple>
+      </button>
+    `;
+  }
+
+  private renderSide(): TemplateResult {
+    const { texts, draft, notice } = this;
+    const hasChanges = this.drafts.has(this.selected);
+    const address = draft.slug ? `${location.origin}/wall/${draft.slug}` : undefined;
+    return html`
+      <ha-card class="side">
+        <h2>${texts.preview}</h2>
+        <rp-editor-preview
+          .texts=${texts}
+          .gateway=${this.gateway}
+          .room=${this.room}
+        ></rp-editor-preview>
+        <p>${texts.preview_live}</p>
+        <div class="actions">
+          <ha-button class="save" ?disabled=${!hasChanges} @click=${this.save}>
+            ${texts.save}
+          </ha-button>
+          ${
+            hasChanges
+              ? html`<ha-button class="discard" appearance="plain" @click=${this.discard}>
+                  ${texts.discard}
+                </ha-button>`
+              : nothing
+          }
+          ${
+            draft.slug
+              ? html`<ha-button
+                  class="delete"
+                  appearance="plain"
+                  variant="danger"
+                  @click=${this.deleteRoom}
+                >
+                  ${this.isDeleting ? texts.delete_confirm : texts.delete}
+                </ha-button>`
+              : nothing
+          }
+        </div>
+        ${notice ? html`<ha-alert alert-type=${notice.type}>${notice.text}</ha-alert>` : nothing}
+        ${
+          address
+            ? html`<p>
+                ${texts.address}:
+                <a href=${address} target="_blank" rel="noopener">${address}</a>
+              </p>`
+            : nothing
+        }
+      </ha-card>
+    `;
+  }
+
+  private async load(selected?: string): Promise<void> {
+    this.saved = await this.editorGateway.list();
+    this.isLoaded = true;
+    this.selected = selected ?? this.saved[0]?.slug ?? NEW;
+  }
+
+  private select(event: Event): void {
+    this.selected = (event.currentTarget as HTMLElement).dataset["key"] ?? NEW;
+    this.notice = undefined;
+    this.isDeleting = false;
+  }
+
+  private async change(event: CustomEvent<RoomDraft>): Promise<void> {
+    const before = this.draft;
+    const draft = event.detail;
+    this.keep(draft);
+    // For a new room, the area is all it takes. Existing ones are only filled on request.
+    if (draft.slug === null && draft.config.area && draft.config.area !== before.config.area) {
+      await this.fillFromArea();
+    }
+  }
+
+  private async fillFromArea(): Promise<void> {
+    const key = this.selected;
+    const { area } = this.draft.config;
+    if (!area) return;
+    const suggestion = await this.editorGateway.suggest(area);
+    // The room may have been changed or left in the meantime.
+    if (key === this.selected) this.keep(withSuggestion(this.draft, suggestion));
+  }
+
+  private keep(draft: RoomDraft): void {
+    this.drafts = new Map(this.drafts).set(this.selected, draft);
+    this.notice = undefined;
+    this.isDeleting = false;
+  }
+
+  private forget(key: string): void {
+    const drafts = new Map(this.drafts);
+    drafts.delete(key);
+    this.drafts = drafts;
+  }
+
+  private discard(): void {
+    this.forget(this.selected);
+    this.notice = undefined;
+  }
+
+  private async save(): Promise<void> {
+    const key = this.selected;
+    await this.attempt(async () => {
+      const slug = await this.editorGateway.save(this.draft);
+      this.forget(key);
+      await this.load(slug);
+      this.notice = { type: "success", text: this.texts.saved };
+    });
+  }
+
+  private async deleteRoom(): Promise<void> {
+    const { slug } = this.draft;
+    if (!slug) return;
+    if (!this.isDeleting) {
+      this.isDeleting = true;
+      return;
+    }
+    await this.attempt(async () => {
+      await this.editorGateway.remove(slug);
+      this.isDeleting = false;
+      this.forget(slug);
+      await this.load();
+    });
+  }
+
+  private async attempt(action: () => Promise<void>): Promise<void> {
+    try {
+      await action();
+    } catch (error) {
+      this.notice = { type: "error", text: errorText(this.texts, errorCode(error)) };
+    }
+  }
+
+  private schedulePreview(): void {
+    const { draft } = this;
+    if (!this.isLoaded || draft === this.previewed) return;
+    this.previewed = draft;
+    window.clearTimeout(this.previewTimer);
+    this.previewTimer = window.setTimeout(() => void this.loadPreview(draft), PREVIEW_DELAY_MS);
+  }
+
+  private async loadPreview(draft: RoomDraft): Promise<void> {
+    try {
+      const room = await this.editorGateway.preview(draft.name, draft.config);
+      if (draft === this.previewed) this.room = room;
+    } catch {
+      // Something is half typed. Keep showing the last valid state.
+    }
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "room-panels-editor": RoomPanelsEditor;
+  }
+}

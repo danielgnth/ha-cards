@@ -1,0 +1,154 @@
+import { describe, expect, test } from "vitest";
+import {
+  activeSceneId,
+  climateView,
+  coverView,
+  lightView,
+  steppedTarget,
+  watchedEntityIds,
+} from "#domain";
+import { entity, room } from "./helpers";
+
+const scene = (name: string, entityId: string) => ({
+  entity: entityId,
+  name,
+  icon: null,
+  color: null,
+});
+
+describe("watchedEntityIds", () => {
+  test("lists what is shown, once, and not what is only commanded", () => {
+    const ids = watchedEntityIds(
+      room({
+        covers: [{ entity: "cover.window", name: null, icon: null }],
+        cover_targets: ["cover.window_slow"],
+        climate: { entity: "climate.room", presets: [] },
+        temperature: "sensor.temperature",
+        humidity: "sensor.temperature",
+      }),
+    );
+    expect(ids).toEqual(["climate.room", "cover.window", "sensor.temperature"]);
+  });
+});
+
+describe("activeSceneId", () => {
+  const scenes = [scene("On", "scene.on"), scene("Night light", "scene.night")];
+  const active = (states: Record<string, string>) =>
+    activeSceneId(scenes, (id) => (states[id] === undefined ? undefined : entity(states[id])));
+
+  test("is the scene activated last", () => {
+    const states = {
+      "scene.on": "2026-01-02T00:00:00.5+00:00",
+      "scene.night": "2026-01-01T00:00:00+00:00",
+    };
+    expect(active(states)).toBe("scene.on");
+    expect(active({ ...states, "scene.night": "2026-01-03T00:00:00+00:00" })).toBe("scene.night");
+  });
+
+  test("ignores scenes that were never activated or are gone", () => {
+    expect(active({ "scene.night": "2026-01-01T00:00:00+00:00", "scene.on": "unavailable" })).toBe(
+      "scene.night",
+    );
+  });
+
+  test("is none when no scene was ever activated", () => {
+    expect(active({ "scene.on": "unknown", "scene.night": "unknown" })).toBeUndefined();
+    expect(active({})).toBeUndefined();
+  });
+});
+
+describe("coverView", () => {
+  test.each([
+    ["closed", { current_position: 0 }, { canOpen: true, canClose: false }],
+    ["open", { current_position: 100 }, { canOpen: false, canClose: true }],
+    ["open", { current_position: 40 }, { canOpen: true, canClose: true }],
+    ["open", {}, { canOpen: false, canClose: true }],
+    ["closed", { assumed_state: true }, { canOpen: true, canClose: true }],
+    ["unknown", {}, { canOpen: true, canClose: true }],
+    ["unavailable", {}, { canOpen: false, canClose: false }],
+  ])("%s with %o", (state, attributes, expected) => {
+    const cover = entity(state, { supported_features: 15, ...attributes });
+    expect(coverView(cover)).toMatchObject(expected);
+  });
+
+  test("offers only commands the cover supports", () => {
+    const cover = entity("open", { current_position: 50, supported_features: 3 });
+    expect(coverView(cover)).toMatchObject({ canOpen: true, canClose: true, canStop: false });
+  });
+});
+
+describe("climateView", () => {
+  const thermostat = entity("heat", {
+    preset_modes: ["none", "eco", "comfort"],
+    preset_mode: "eco",
+  });
+
+  test("offers only supported presets, in the configured order", () => {
+    const view = climateView(
+      { entity: "climate.a", presets: ["comfort", "boost", "none"] },
+      thermostat,
+    );
+    expect(view.presets).toEqual(["comfort", "none"]);
+  });
+
+  test("offers everything by default", () => {
+    expect(climateView({ entity: "climate.a", presets: [] }, thermostat).presets).toHaveLength(3);
+  });
+
+  test("has no active preset while off", () => {
+    const off = entity("off", thermostat.attributes);
+    expect(climateView({ entity: "climate.a", presets: [] }, off).preset).toBeUndefined();
+  });
+});
+
+describe("steppedTarget", () => {
+  const limits = { current: 20, step: 0.1, min: 7, max: 21 };
+
+  test("avoids rounding errors", () => {
+    expect(steppedTarget({ ...limits, target: 20.2 }, 1)).toBe(20.3);
+  });
+
+  test("stops at the limits", () => {
+    expect(steppedTarget({ ...limits, target: 21 }, 1)).toBeUndefined();
+    expect(steppedTarget({ ...limits, target: 20.95 }, 1)).toBe(21);
+  });
+});
+
+describe("lightView", () => {
+  test("knows what can be adjusted", () => {
+    const onlySwitch = lightView(entity("on", { supported_color_modes: ["onoff"] }));
+    expect(onlySwitch.adjustable).toBe(false);
+    const dimmable = lightView(entity("on", { supported_color_modes: ["brightness"] }));
+    expect(dimmable).toMatchObject({
+      adjustable: true,
+      hueSaturation: undefined,
+      kelvin: undefined,
+    });
+  });
+
+  test("shows either a color or a color temperature", () => {
+    const attributes = {
+      supported_color_modes: ["hs", "color_temp"],
+      hs_color: [30, 80],
+      color_temp_kelvin: 3000,
+      min_color_temp_kelvin: 2000,
+    };
+    const color = lightView(entity("on", { ...attributes, color_mode: "hs" }));
+    expect(color.hueSaturation?.value).toEqual([30, 80]);
+    expect(color.kelvin).toEqual({ value: undefined, min: 2000, max: 6500 });
+    const white = lightView(entity("on", { ...attributes, color_mode: "color_temp" }));
+    expect(white.hueSaturation?.value).toBeUndefined();
+    expect(white.kelvin?.value).toBe(3000);
+  });
+
+  test("never rounds a dim light down to nothing", () => {
+    expect(lightView(entity("on", { brightness: 1 })).brightness).toBe(1);
+  });
+
+  test("gives pale colors enough contrast", () => {
+    const color = (rgb_color: number[]) => lightView(entity("on", { rgb_color })).color;
+    expect(color([255, 0, 0])).toBe("rgb(255, 0, 0)");
+    expect(color([255, 255, 255])).toBe("rgb(225, 225, 225)");
+    expect(color([255, 204, 204])).toBe("rgb(255, 153, 153)");
+  });
+});

@@ -1,0 +1,83 @@
+import type { EntityState, Room } from "#domain";
+import { createLocalizer } from "#i18n";
+import { EntityStore, type RoomActions, type RoomSession } from "#session";
+
+export const entity = (state: string, attributes: Record<string, unknown> = {}): EntityState => ({
+  state,
+  attributes,
+  changedAt: 0,
+});
+
+export const room = (overrides: Partial<Room> = {}): Room => ({
+  slug: "living_room",
+  name: "Living room",
+  language: "en",
+  temperature_unit: "°C",
+  build: "1",
+  scenes: [],
+  lights: [],
+  covers: [],
+  cover_targets: [],
+  climate: null,
+  temperature: null,
+  humidity: null,
+  links: [],
+  ...overrides,
+});
+
+export function session(
+  overrides: Partial<Room>,
+  states: Record<string, EntityState> = {},
+  actions: Partial<RoomActions> = {},
+): RoomSession & { readonly entities: EntityStore } {
+  const entities = new EntityStore();
+  entities.replace(new Map(Object.entries(states)));
+  return {
+    room: room(overrides),
+    entities,
+    actions: actions as RoomActions,
+    localize: createLocalizer("en"),
+  };
+}
+
+type Listener = () => void;
+
+/** Stands in for the connection of `home-assistant-js-websocket`. */
+export class FakeConnection {
+  connected = true;
+  readonly subscriptions: {
+    readonly message: Record<string, unknown>;
+    readonly emit: (event: unknown) => void;
+    active: boolean;
+  }[] = [];
+  rejectNext = 0;
+  private readonly listeners = new Map<string, Set<Listener>>();
+
+  async subscribeMessage(
+    emit: (event: unknown) => void,
+    message: Record<string, unknown>,
+  ): Promise<() => Promise<void>> {
+    if (this.rejectNext > 0) {
+      this.rejectNext--;
+      throw { code: "unknown_command" };
+    }
+    const subscription = { message, emit, active: true };
+    this.subscriptions.push(subscription);
+    return async () => {
+      subscription.active = false;
+    };
+  }
+
+  addEventListener(type: string, listener: Listener): void {
+    const listeners = this.listeners.get(type) ?? new Set();
+    this.listeners.set(type, listeners.add(listener));
+  }
+
+  removeEventListener(type: string, listener: Listener): void {
+    this.listeners.get(type)?.delete(listener);
+  }
+
+  fire(type: string): void {
+    for (const listener of this.listeners.get(type) ?? []) listener();
+  }
+}

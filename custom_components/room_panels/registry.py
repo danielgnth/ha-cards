@@ -1,0 +1,49 @@
+"""The rooms that are currently set up."""
+
+from collections.abc import Iterable, Mapping
+
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.util.hass_dict import HassKey
+
+from .assets import Assets
+from .const import DOMAIN, SIGNAL_ROOMS_CHANGED
+from .icons import IconLibrary
+from .models import RoomConfig
+
+
+class RoomRegistry:
+    """Facade the web-facing modules use instead of config entries.
+
+    Lives as long as Home Assistant runs, so open panels survive a reload of the
+    config entry and pick up its new rooms.
+    """
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Initialize an empty registry."""
+        self._hass = hass
+        self._rooms: dict[str, RoomConfig] = {}
+        self.assets: Assets | None = None
+        self.icons = IconLibrary(hass)
+
+    @property
+    def rooms(self) -> Mapping[str, RoomConfig]:
+        """Return the rooms by slug."""
+        return self._rooms
+
+    @callback
+    def async_load(self, rooms: Iterable[RoomConfig], assets: Assets) -> None:
+        """Publish rooms and tell open panels."""
+        self._rooms = {room.slug: room for room in rooms}
+        self.assets = assets
+        async_dispatcher_send(self._hass, SIGNAL_ROOMS_CHANGED)
+
+    @callback
+    def async_unload(self) -> None:
+        """Withdraw all rooms and tell open panels."""
+        self._rooms = {}
+        self.assets = None
+        async_dispatcher_send(self._hass, SIGNAL_ROOMS_CHANGED)
+
+
+DATA_REGISTRY: HassKey[RoomRegistry] = HassKey(DOMAIN)

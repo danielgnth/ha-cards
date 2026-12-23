@@ -1,0 +1,32 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Room Panels",
+        "description": "Erstellt für jeden Raum ein schnelles Dashboard. Öffne danach Room Panels in der Seitenleiste, um deine Räume hinzuzufügen."
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Entwicklung",
+        "description": "Nur für die Arbeit an Room Panels selbst.",
+        "data": {
+          "dev_server": "Entwicklungsserver"
+        },
+        "data_description": {
+          "dev_server": "Adresse eines laufenden Vite-Servers, zum Beispiel http://localhost:5173. Jeder Browser, der Home Assistant öffnet, lädt Code von dort. Leere das Feld deshalb, wenn du fertig bist."
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "Gib nur Adresse und Port ein, zum Beispiel http://localhost:5173."
+    }
+  },
+  "exceptions": {
+    "assets_missing": {
+      "message": "Die Frontend-Dateien fehlen. Lade die Integration in HACS erneut herunter oder führe `pnpm build` aus, wenn du mit dem Quellcode arbeitest."
+    }
+  }
+}

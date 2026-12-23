@@ -1,0 +1,8 @@
+engine biome(1.0)
+language js(typescript)
+
+// Wall displays run old WebViews. See BROWSER_TARGET in vite.config.ts.
+JsTemplateChunkElement() as $css where {
+  $css <: r"(?s).*(?:color-mix\(|oklch\(|oklab\(|light-dark\(|:has\(|[;{\s](?:scale|translate|rotate):|@container|@layer|@scope|@starting-style|text-wrap:|aspect-ratio:|[0-9](?:dvh|svh|lvh|dvw|cqw|cqi)\b).*",
+  register_diagnostic(span=$css, message="This uses CSS that the WebView of older wall displays does not know. See BROWSER_TARGET in vite.config.ts.")
+}

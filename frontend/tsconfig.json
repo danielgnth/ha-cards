@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    // Built-ins available in BROWSER_TARGET (vite.config.ts). Newer ones fail to compile.
+    "lib": ["ES2021", "DOM", "DOM.Iterable"],
+    // Lit's decorators need these two.
+    "experimentalDecorators": true,
+    "useDefineForClassFields": false,
+    "types": ["vite/client"]
+  },
+  "include": ["src/**/*.ts", "tests/**/*.ts", "tools/lit-hmr-runtime.ts"]
+}

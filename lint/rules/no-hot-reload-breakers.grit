@@ -1,0 +1,21 @@
+engine biome(1.0)
+language js(typescript)
+
+// Hot reload grafts new methods onto existing elements. That cannot reach
+// `#private` members, which belong to the old class, nor arrow functions stored
+// in fields, which were created with the old code.
+or {
+  JsPrivateClassMemberName() as $member where {
+    $message = "`#private` members of elements break hot reload. Use TypeScript's `private`."
+  },
+  JsPropertyClassMember(value=JsInitializerClause(expression=JsArrowFunctionExpression())) as $member where {
+    $message = "Hot reload cannot replace functions stored in fields. Use a method, Lit binds event listeners itself."
+  }
+} where {
+  $member <: within JsClassDeclaration() as $class,
+  $class <: contains JsExtendsClause(super_class=or {
+    `LitElement`,
+    `RoomElement`
+  }),
+  register_diagnostic(span=$member, message=$message)
+}

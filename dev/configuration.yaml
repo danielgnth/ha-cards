@@ -1,0 +1,194 @@
+# A small home for development and end-to-end tests. `scripts/dev_home.py` copies
+# this into `.homeassistant/` and adds a room that uses these entities.
+homeassistant:
+  name: Development
+  time_zone: Europe/Berlin
+  unit_system: metric
+  auth_providers:
+    - type: trusted_networks
+      trusted_networks: [127.0.0.1, "::1"]
+      allow_bypass_login: true
+    - type: homeassistant
+
+config:
+frontend:
+logger:
+  default: warning
+  logs:
+    custom_components.room_panels: debug
+
+input_number:
+  window_position: { name: Window position, min: 0, max: 100, initial: 0 }
+  garden_position: { name: Garden position, min: 0, max: 100, initial: 0 }
+  door_position: { name: Door position, min: 0, max: 100, initial: 40 }
+  ceiling_brightness: { name: Ceiling brightness, min: 0, max: 255, initial: 180 }
+
+  strip_brightness: { name: Strip brightness, min: 0, max: 255, initial: 200 }
+  strip_hue: { name: Strip hue, min: 0, max: 360, initial: 280 }
+  strip_saturation: { name: Strip saturation, min: 0, max: 100, initial: 90 }
+  strip_kelvin: { name: Strip temperature, min: 2000, max: 6500, initial: 3000 }
+
+input_text:
+  strip_mode: { name: Strip mode, initial: hs }
+
+input_boolean:
+  ceiling: { name: Ceiling switch, initial: true }
+  desk: { name: Desk switch, initial: false }
+  strip: { name: Strip switch, initial: true }
+  heater: { name: Heater, initial: false }
+
+scene:
+  - name: "On"
+    icon: mdi:lightbulb-on
+    entities: { input_boolean.desk: "on" }
+  - name: Relaxing
+    icon: mdi:sofa
+    entities: { input_boolean.desk: "on" }
+  - name: Night light
+    icon: mdi:lightbulb-night
+    entities: { input_boolean.desk: "off" }
+  - name: "Off"
+    icon: mdi:lightbulb-off
+    entities: { input_boolean.desk: "off" }
+
+template:
+  - sensor:
+      - name: Room temperature
+        default_entity_id: sensor.room_temperature
+        device_class: temperature
+        unit_of_measurement: °C
+        state: "20.3"
+      - name: Room humidity
+        default_entity_id: sensor.room_humidity
+        device_class: humidity
+        unit_of_measurement: "%"
+        state: "44"
+  # Stands in for a busy home. Wall pages must never receive this.
+  - triggers:
+      - trigger: time_pattern
+        seconds: "/1"
+    sensor:
+      - name: Noise
+        default_entity_id: sensor.noise
+        state: "{{ now().timestamp() }}"
+  - cover:
+      - name: Window shutter
+        default_entity_id: cover.window
+        device_class: shutter
+        position: "{{ states('input_number.window_position') | int }}"
+        open_cover:
+          action: input_number.set_value
+          target: { entity_id: input_number.window_position }
+          data: { value: 100 }
+        close_cover:
+          action: input_number.set_value
+          target: { entity_id: input_number.window_position }
+          data: { value: 0 }
+        stop_cover:
+          action: input_number.set_value
+          target: { entity_id: input_number.window_position }
+          data: { value: 50 }
+      - name: Door shutter
+        default_entity_id: cover.door
+        device_class: shutter
+        position: "{{ states('input_number.door_position') | int }}"
+        open_cover:
+          action: input_number.set_value
+          target: { entity_id: input_number.door_position }
+          data: { value: 100 }
+        close_cover:
+          action: input_number.set_value
+          target: { entity_id: input_number.door_position }
+          data: { value: 0 }
+        stop_cover:
+          action: input_number.set_value
+          target: { entity_id: input_number.door_position }
+          data: { value: 50 }
+      - name: Garden awning
+        default_entity_id: cover.garden
+        device_class: awning
+        position: "{{ states('input_number.garden_position') | int }}"
+        open_cover:
+          action: input_number.set_value
+          target: { entity_id: input_number.garden_position }
+          data: { value: 100 }
+        close_cover:
+          action: input_number.set_value
+          target: { entity_id: input_number.garden_position }
+          data: { value: 0 }
+  - light:
+      - name: Ceiling
+        default_entity_id: light.ceiling
+        state: "{{ is_state('input_boolean.ceiling', 'on') }}"
+        level: "{{ states('input_number.ceiling_brightness') | int }}"
+        turn_on:
+          action: input_boolean.turn_on
+          target: { entity_id: input_boolean.ceiling }
+        turn_off:
+          action: input_boolean.turn_off
+          target: { entity_id: input_boolean.ceiling }
+        set_level:
+          - action: input_number.set_value
+            target: { entity_id: input_number.ceiling_brightness }
+            data: { value: "{{ brightness }}" }
+          - action: input_boolean.turn_on
+            target: { entity_id: input_boolean.ceiling }
+      - name: Desk lamp
+        default_entity_id: light.desk
+        state: "{{ is_state('input_boolean.desk', 'on') }}"
+        turn_on:
+          action: input_boolean.turn_on
+          target: { entity_id: input_boolean.desk }
+        turn_off:
+          action: input_boolean.turn_off
+          target: { entity_id: input_boolean.desk }
+      - name: LED strip
+        default_entity_id: light.strip
+        state: "{{ is_state('input_boolean.strip', 'on') }}"
+        level: "{{ states('input_number.strip_brightness') | int }}"
+        hs: >-
+          {{ (states('input_number.strip_hue') | int, states('input_number.strip_saturation') | int)
+             if is_state('input_text.strip_mode', 'hs') else none }}
+        temperature: >-
+          {{ (1000000 / states('input_number.strip_kelvin') | int) | int
+             if is_state('input_text.strip_mode', 'white') else none }}
+        turn_on:
+          action: input_boolean.turn_on
+          target: { entity_id: input_boolean.strip }
+        turn_off:
+          action: input_boolean.turn_off
+          target: { entity_id: input_boolean.strip }
+        set_level:
+          action: input_number.set_value
+          target: { entity_id: input_number.strip_brightness }
+          data: { value: "{{ brightness }}" }
+        set_hs:
+          - action: input_number.set_value
+            target: { entity_id: input_number.strip_hue }
+            data: { value: "{{ h }}" }
+          - action: input_number.set_value
+            target: { entity_id: input_number.strip_saturation }
+            data: { value: "{{ s }}" }
+          - action: input_text.set_value
+            target: { entity_id: input_text.strip_mode }
+            data: { value: hs }
+        set_temperature:
+          - action: input_number.set_value
+            target: { entity_id: input_number.strip_kelvin }
+            data: { value: "{{ color_temp_kelvin }}" }
+          - action: input_text.set_value
+            target: { entity_id: input_text.strip_mode }
+            data: { value: white }
+
+climate:
+  - platform: generic_thermostat
+    name: Heating
+    heater: input_boolean.heater
+    target_sensor: sensor.room_temperature
+    initial_hvac_mode: heat
+    target_temp: 21
+    target_temp_step: 0.5
+    away_temp: 15
+    eco_temp: 18
+    comfort_temp: 21
+    sleep_temp: 17

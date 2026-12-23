@@ -1,0 +1,33 @@
+engine biome(1.0)
+language js(typescript)
+
+// A wall display must only receive the entities it shows. These all make Home
+// Assistant send every state change of the whole home.
+or {
+  JsObjectExpression() as $message where {
+    $message <: contains `type: "subscribe_entities"`,
+    $message <: not contains or {
+      `entity_ids: $_`,
+      `entity_ids`
+    },
+    register_diagnostic(span=$message, message="This subscribes to every entity of the home. Pass `entity_ids`.")
+  },
+  `type: "get_states"` as $all where {
+    register_diagnostic(span=$all, message="This fetches every entity of the home. Use `watchEntities()` of the gateway.")
+  },
+  or {
+    `subscribeEntities($...)`,
+    `subscribeEntityStates($...)`,
+    `getEntityStatesStore($...)`,
+    `getStates($...)`
+  } as $call where {
+    register_diagnostic(span=$call, message="This subscribes to every entity of the home. Use `watchEntities()` of the gateway.")
+  },
+  or {
+    `$hass.states[$_]`,
+    `$hass.states`
+  } as $states where {
+    $hass <: r"(?:this\.)?_?(?:currentH|h)ass",
+    register_diagnostic(span=$states, message="`hass` changes with every entity of the home. Declare `entityIds()` in a `RoomElement` instead.")
+  }
+}

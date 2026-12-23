@@ -1,0 +1,16 @@
+# Room Panels
+
+Home Assistant integration (`custom_components/room_panels`) with a Lit frontend (`frontend/src`)
+for slow wall displays. Read `docs/development.md` before changing structure.
+
+- Run `pnpm verify` before you finish. Run `pnpm test:e2e` when you change the gateway, the
+  WebSocket commands or the wall page.
+- Import other modules as `#name`, never their inner files. If `pnpm check:boundaries` fails, move
+  the code instead of extending the allowed list.
+- Never make a page receive entities it does not show. A new entity goes into `watchedEntityIds()`.
+- `frontend/src/domain/room.ts` and `payload.py` describe the same data, as do
+  `frontend/src/editor/draft.ts` and `store.py`. Change them together.
+- Home Assistant uses `probatio` instead of `voluptuous` since 2026.10.
+- Texts exist in English and German: `frontend/src/i18n/messages.ts`, `frontend/src/editor/texts.ts`
+  and `translations/`.
+- A new GritQL rule needs a fixture in `lint/fixtures`.
