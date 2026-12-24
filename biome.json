@@ -8,7 +8,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!pnpm-lock.yaml", "!lint/fixtures", "!**/*.svg"]
+    "includes": ["**", "!pnpm-lock.yaml", "!CHANGELOG.md", "!lint/fixtures", "!**/*.svg"]
   },
   "formatter": {
     "indentStyle": "space",
