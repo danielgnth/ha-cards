@@ -2,12 +2,13 @@
 const en = {
   add_cover: "Add shutter",
   add_cover_action: "Add button",
-  add_light: "Add light",
+  add_light: "Add light or switch",
   add_scene: "Add scene",
   address: "Address for displays",
   area: "Area",
   area_fill: "Add what is missing from the area",
   area_help: "Fills in what the area contains, and uses its temperature and humidity sensors.",
+  area_removed: "What you remove from the room is not added again, unless you choose it yourself.",
   color: "Color",
   color_amber: "Amber",
   color_blue: "Blue",
@@ -114,13 +115,15 @@ export type EditorTexts = Readonly<Record<keyof typeof en, string>>;
 const de: EditorTexts = {
   add_cover: "Rollladen hinzufügen",
   add_cover_action: "Taste hinzufügen",
-  add_light: "Licht hinzufügen",
+  add_light: "Licht oder Schalter hinzufügen",
   add_scene: "Szene hinzufügen",
   address: "Adresse für Displays",
   area: "Bereich",
   area_fill: "Fehlendes aus dem Bereich ergänzen",
   area_help:
     "Ergänzt, was der Bereich enthält, und verwendet seine Temperatur- und Feuchtigkeitssensoren.",
+  area_removed:
+    "Was du aus dem Raum entfernst, wird nicht erneut ergänzt, außer du wählst es selbst aus.",
   color: "Farbe",
   color_amber: "Bernstein",
   color_blue: "Blau",

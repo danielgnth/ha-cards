@@ -21,6 +21,8 @@ export interface RoomConfig extends SharedConfig {
   readonly scenes?: readonly DraftItem[];
   readonly lights?: readonly DraftItem[];
   readonly covers?: readonly DraftItem[];
+  /** Removed by someone, so filling in the area does not bring them back. */
+  readonly ignored?: readonly string[];
   readonly cover_targets?: readonly string[];
   readonly cover_actions?: readonly DraftItem[];
   readonly covers_collapsed?: boolean;
@@ -43,6 +45,19 @@ export interface RoomSuggestion {
 }
 
 const LISTS = ["scenes", "lights", "covers"] as const;
+export type AreaList = (typeof LISTS)[number];
+
+/** Changes a list, and remembers what was removed from it until it is added again. */
+export function withItems(
+  config: RoomConfig,
+  key: AreaList,
+  items: readonly DraftItem[],
+): RoomConfig {
+  const present = new Set(items.map((item) => item.entity));
+  const before = [...(config.ignored ?? []), ...(config[key] ?? []).map((item) => item.entity)];
+  const ignored = [...new Set(before)].filter((entity) => !present.has(entity));
+  return { ...config, [key]: items, ignored };
+}
 
 /** Adds what an area contains, and never changes or removes what is there already. */
 export function withSuggestion(draft: RoomDraft, suggestion: RoomSuggestion): RoomDraft {
@@ -50,6 +65,7 @@ export function withSuggestion(draft: RoomDraft, suggestion: RoomSuggestion): Ro
   const lists = LISTS.map((key) => {
     const present = draft.config[key] ?? [];
     const known = new Set([
+      ...(draft.config.ignored ?? []),
       ...present.map((item) => item.entity),
       // Slower variants for "open all" are not meant to be shown.
       ...(key === "covers" ? (draft.config.cover_targets ?? []) : []),

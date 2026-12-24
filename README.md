@@ -28,8 +28,8 @@ Needs Home Assistant 2026.10 or newer.
    **Room Panels**. Only later updates need a restart of Home Assistant.
 2. **Settings → Devices & services → Add integration → Room Panels.**
 3. Open **Room Panels** in the sidebar and add a room. Choose an area to have its scenes, lights,
-   shutters, thermostat and sensors filled in. The preview shows the room as on your display while
-   you edit, and its buttons really work.
+   switches, shutters, thermostat and sensors filled in. What you remove is not filled in again. The
+   preview shows the room as on your display while you edit, and its buttons really work.
 
 Rooms can be changed at any time. Open displays update on their own.
 
@@ -44,10 +44,12 @@ room follows them, or has its own when you choose **This room** there.
 | Language                                  | Of the displays: German, English, or the one of Home Assistant (**Settings → System → General**). Also applies to tabs                          |
 | Clock                                     | In the top right, in the time zone of Home Assistant                                                                                            |
 | Scenes                                    | Order, name, icon and color can be set for each scene. The one activated last is highlighted, no matter how it was activated                    |
+| Lights                                    | Lights, and switches such as smart plugs with a lamp. A switch looks and works like a light without a dimmer                                    |
 | Shutters                                  | The popup offers the favorite positions chosen in Home Assistant's own popup, or 75%, 50% and 25%                                               |
 | Only the heading and buttons              | Hides the shutters. A tap on the heading shows them in a popup, or the popup of the only one                                                    |
 | More buttons for all shutters             | Scenes, scripts, automations or buttons that move the shutters to other positions                                                               |
 | Other shutters for open all and close all | Only if these differ from the ones shown, for example slower variants                                                                           |
+| Thermostat                                | Filling in from an area prefers a Versatile Thermostat to the thermostat that it controls                                                       |
 | Target next to the temperature            | What the thermostat heats to, in the heading of the heating. On unless switched off                                                             |
 | Presets                                   | Which presets to show, and in which order                                                                                                       |
 | Tabs                                      | Buttons at the top that open other rooms. For things outside the room, such as the garden, add a room for them and hide it from the sidebar     |

@@ -1,6 +1,6 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import type { DraftItem, RoomConfig, RoomDraft } from "./draft";
+import { type AreaList, type DraftItem, type RoomConfig, type RoomDraft, withItems } from "./draft";
 import type { Hass } from "./hass";
 import {
   type Defaults,
@@ -15,7 +15,10 @@ import type { EditorTexts } from "./texts";
 import "./items";
 import "./shared-fields";
 
-type ListKey = "scenes" | "lights" | "covers" | "cover_actions";
+type ListKey = AreaList | "cover_actions";
+
+/** Lamps on a smart plug or relay are switches in Home Assistant. */
+const LIGHT_DOMAINS = ["light", "switch"];
 
 /** Must match `COVER_ACTION_DOMAINS` of the integration. */
 const COVER_ACTION_DOMAINS = ["automation", "button", "input_button", "scene", "script"];
@@ -83,7 +86,8 @@ export class EditorForm extends LitElement {
           config.area
             ? html`<ha-button class="extra" appearance="plain" @click=${this.fill}>
                 ${texts.area_fill}
-              </ha-button>`
+              </ha-button>
+              <p>${texts.area_removed}</p>`
             : html`<p>${texts.area_help}</p>`
         }
         ${this.renderShared("language")}
@@ -99,7 +103,7 @@ export class EditorForm extends LitElement {
       </ha-card>
       <ha-card>
         <h2>${texts.lights}</h2>
-        ${this.renderList("lights", texts.add_light, "light")}
+        ${this.renderList("lights", texts.add_light, LIGHT_DOMAINS)}
       </ha-card>
       <ha-card>
         <h2>${texts.covers}</h2>
@@ -204,7 +208,14 @@ export class EditorForm extends LitElement {
 
   private changeList(event: CustomEvent<readonly DraftItem[]>): void {
     const key = (event.currentTarget as HTMLElement).dataset["list"] as ListKey;
-    this.announce({ ...this.draft, config: { ...this.draft.config, [key]: event.detail } });
+    const { config } = this.draft;
+    this.announce({
+      ...this.draft,
+      config:
+        key === "cover_actions"
+          ? { ...config, [key]: event.detail }
+          : withItems(config, key, event.detail),
+    });
   }
 
   private changeShared(event: CustomEvent<SharedConfig>): void {

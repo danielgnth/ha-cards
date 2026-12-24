@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { Room } from "#domain";
 import type { HomeAssistantGateway } from "#gateway";
-import { moveSection, type RoomDraft, withSuggestion } from "../src/editor/draft";
+import { moveSection, type RoomDraft, withItems, withSuggestion } from "../src/editor/draft";
 import { createPreviewGateway, PREVIEW_SLUG } from "../src/editor/preview-gateway";
 import {
   type Defaults,
@@ -50,6 +50,26 @@ describe("withSuggestion", () => {
     expect(config.lights).toEqual([{ entity: "light.b", name: "Lamp" }, { entity: "light.a" }]);
     expect(config.covers).toEqual([{ entity: "cover.a" }]);
   });
+});
+
+test("what was removed is not filled in again, until someone adds it", () => {
+  const suggestion = {
+    name: "Office",
+    config: { lights: [{ entity: "light.a" }, { entity: "switch.coffee" }] },
+  };
+  const fill = (config: RoomDraft["config"]) =>
+    withSuggestion({ slug: "office", name: "Office", config }, suggestion).config;
+  const filled = fill({ area: "office" });
+  expect(filled.lights).toEqual(suggestion.config.lights);
+
+  const removed = withItems(filled, "lights", [{ entity: "light.a" }]);
+  expect(removed.ignored).toEqual(["switch.coffee"]);
+  // Other lists do not matter.
+  const other = withItems(removed, "scenes", [{ entity: "scene.a" }]);
+  expect(fill(other).lights).toEqual([{ entity: "light.a" }]);
+
+  const added = withItems(other, "lights", suggestion.config.lights);
+  expect(added.ignored).toEqual([]);
 });
 
 test("the preview shows the draft, and real rooms behind tabs", () => {

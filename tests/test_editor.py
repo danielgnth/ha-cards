@@ -45,6 +45,12 @@ async def test_adds_changes_and_removes_rooms(call, loaded) -> None:
     assert room["config"]["links"] == []
 
 
+async def test_remembers_what_was_removed(call) -> None:
+    await call("save", slug="living_room", name="A", config={"ignored": ["switch.a"]})
+    [room] = (await call("list"))["result"]
+    assert room["config"]["ignored"] == ["switch.a"]
+
+
 async def test_rooms_follow_the_defaults_unless_they_set_their_own(
     hass: HomeAssistant, call, loaded
 ) -> None:

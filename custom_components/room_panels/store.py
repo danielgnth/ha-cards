@@ -26,6 +26,7 @@ from .const import (
     CONF_ENTITY,
     CONF_HUMIDITY,
     CONF_ICON,
+    CONF_IGNORED,
     CONF_LANGUAGE,
     CONF_LAYOUT,
     CONF_LIGHTS,
@@ -97,6 +98,8 @@ _CONFIG_SCHEMA = probatio.Schema(
         probatio.Optional(CONF_SCENES): _ITEMS,
         probatio.Optional(CONF_LIGHTS): _ITEMS,
         probatio.Optional(CONF_COVERS): _ITEMS,
+        # Removed by someone, so filling in the area does not bring them back.
+        probatio.Optional(CONF_IGNORED): [cv.entity_id],
         probatio.Optional(CONF_COVER_TARGETS): [cv.entity_id],
         probatio.Optional(CONF_COVER_ACTIONS): _COVER_ACTIONS,
         probatio.Optional(CONF_COVERS_COLLAPSED): cv.boolean,

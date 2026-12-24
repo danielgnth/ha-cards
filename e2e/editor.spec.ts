@@ -109,6 +109,14 @@ test("adds an entity with Home Assistant's picker", async ({ page }) => {
   await page.getByText("Ceiling", { exact: true }).last().click();
   await expect(lights.locator("li")).toHaveCount(1);
   await expect(preview(page).locator("rp-light-tile .name")).toHaveText(["Ceiling"]);
+  // Switches count as lights.
+  await lights.getByText("Select an entity").click();
+  await page
+    .getByPlaceholder(/search/i)
+    .last()
+    .fill("Wall");
+  await page.getByText("Wall lamp", { exact: true }).last().click();
+  await expect(preview(page).locator("rp-light-tile .name")).toHaveText(["Ceiling", "Wall lamp"]);
   await editor(page).locator(".discard").click();
   await expect(lights.locator("li")).toHaveCount(0);
 });
