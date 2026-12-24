@@ -1,32 +1,44 @@
 name: Release
 
-# Publishing a GitHub release builds the integration and attaches the archive
-# that HACS installs. The tag (for example v1.2.0) becomes the version.
+# Checks everything, sets the version, updates the changelog and publishes a
+# GitHub release with the archive that HACS installs. See .release-it.json.
 on:
-  release:
-    types: [published]
+  workflow_dispatch:
+    inputs:
+      increment:
+        description: Next version
+        type: choice
+        # "auto" follows from the commits since the last release.
+        options: [auto, patch, minor, major]
+        default: auto
 
 permissions:
   contents: write
 
+concurrency: release
+
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The version and the changelog come from the commits.
+          fetch-depth: 0
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: pnpm
+      - uses: astral-sh/setup-uv@v7
       - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - name: Create the archive
+      - run: uv sync --locked
+      - name: Commit as the workflow
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Release
         env:
-          TAG: ${{ github.event.release.tag_name }}
-        run: node scripts/package.ts "${TAG#v}"
-      - name: Attach it to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" dist/room_panels.zip --clobber
+          GITHUB_TOKEN: ${{ github.token }}
+          INCREMENT: ${{ inputs.increment }}
+        run: pnpm release --ci ${INCREMENT#auto}

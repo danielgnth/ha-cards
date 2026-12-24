@@ -13,4 +13,6 @@ for slow wall displays. Read `docs/development.md` before changing structure.
 - Home Assistant uses `probatio` instead of `voluptuous` since 2026.10.
 - Texts exist in English and German: `frontend/src/i18n/messages.ts`, `frontend/src/editor/texts.ts`
   and `translations/`.
+- Commit messages follow Conventional Commits, in English: `feat(editor): add a clock`. They decide
+  the next version and appear in the changelog, so `feat` and `fix` are for what users notice.
 - A new GritQL rule needs a fixture in `lint/fixtures`.

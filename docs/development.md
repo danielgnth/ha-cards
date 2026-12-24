@@ -42,10 +42,27 @@ machine in every browser, so only the browser on this machine works until you cl
 | `pnpm test`, `pnpm test:python` | Unit tests, including the lint rules                                                                                         |
 | `pnpm test:e2e`                 | Builds and tests in a browser against a real Home Assistant. Needs `pnpm exec playwright install --only-shell chromium` once |
 | `pnpm fix`                      | Formats and fixes what can be fixed automatically                                                                            |
-| `pnpm run package 1.2.0`        | Builds the archive that HACS installs                                                                                        |
+| `pnpm run package`              | Builds the archive that HACS installs                                                                                        |
 
-Publishing a GitHub release builds and attaches that archive. The tag, such as `v1.2.0`, is the
-version.
+## Commits and releases
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), such as
+`feat(editor): add a clock`. A Git hook and GitHub check them. They decide the next version:
+
+| Commit                                             | Next version | In the changelog |
+| -------------------------------------------------- | ------------ | ---------------- |
+| `fix: …`                                           | 1.2.**4**    | yes              |
+| `feat: …`                                          | 1.**3**.0    | yes              |
+| `feat!: …`, or `BREAKING CHANGE: …` in the footer  | **2**.0.0    | yes              |
+| `build`, `chore`, `ci`, `docs`, `refactor`, `test` | none         | no               |
+
+To release, run the **Release** workflow on GitHub, or `pnpm release` on `main`.
+[release-it](https://github.com/release-it/release-it) then runs all checks, sets the version,
+updates `CHANGELOG.md`, creates the tag and publishes the release with the archive for HACS.
+`pnpm release --dry-run` only shows what would happen.
+
+The version lives in `package.json`. The release copies it to `manifest.json`, so change neither by
+hand.
 
 ## How it works
 
