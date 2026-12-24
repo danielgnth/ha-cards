@@ -85,6 +85,8 @@ Things that are easy to get wrong:
 - The WebSocket library gives up on a subscription when the server rejects it, which happens while
   Home Assistant starts. `subscribePersistently()` keeps trying.
 - `hass` changes with every state in the home. Cards take the connection from it and nothing else.
+- A room is only shown once its states are there, and the one before stays until then
+  (`RoomController`). Drawing it earlier makes the page jump. A browser test compares every frame.
 - Displays run old WebViews. `BROWSER_TARGET` in `vite.config.ts` lowers syntax, `lib` in
   `frontend/tsconfig.json` rejects newer APIs, and a lint rule rejects newer CSS.
 - The wall page is scaled with CSS `zoom` on larger displays, and Chrome changed what that does to
@@ -97,6 +99,13 @@ timings come from its sources: `ha-control-slider`, `ha-tile-icon`, `ha-adaptive
 Material ripple. Use `<rp-ripple>` in every button, `<rp-popup>` for popups, and 180 ms
 `ease-in-out` for changes of state. Open popups through `LazyPopup`, which
 loads their code separately.
+
+The popup of a shutter follows `ha-state-control-cover`, the drawn window that Home Assistant has
+since 2026.12, but puts everything next to each other to use the whole height. The drawing only moves
+layers with `transform`: Home Assistant's own redraws its SVG for each frame, which is too slow here.
+
+Shutters differ in what they report. Some never say that they move, or report no position on the way.
+`resolveTarget()` in the popup and `sentTo` in the card deal with that, so test changes with both.
 
 ### Logging in displays
 
@@ -116,6 +125,11 @@ networks, and Home Assistant only logs in automatically there while there is a s
 
 Rooms are stored in the config entry (`store.py`), so saving one reloads the integration. The
 editor talks to it through the commands in `editor.py`, which are for administrators only.
+
+The global settings are stored next to the rooms. `load_rooms()` puts them below the configuration of
+each room, so everything after it only knows complete rooms. A field that a room does not have
+follows the global one, which is why an empty list of tabs or presets has to be kept. A new shared
+field goes into `_SHARED` in `store.py` and into `GROUPS` in `editor/shared-config.ts`.
 
 The preview is the page of the displays in a frame of their size, without a connection of its own.
 The editor hands it a gateway that returns the unsaved room, while everything else is real. So

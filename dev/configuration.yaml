@@ -20,7 +20,7 @@ logger:
 input_number:
   window_position: { name: Window position, min: 0, max: 100, initial: 0 }
   garden_position: { name: Garden position, min: 0, max: 100, initial: 0 }
-  door_position: { name: Door position, min: 0, max: 100, initial: 40 }
+  door_position: { name: Door position, min: 0, max: 100, initial: 40, step: 10 }
   ceiling_brightness: { name: Ceiling brightness, min: 0, max: 255, initial: 180 }
 
   strip_brightness: { name: Strip brightness, min: 0, max: 255, initial: 200 }
@@ -29,6 +29,7 @@ input_number:
   strip_kelvin: { name: Strip temperature, min: 2000, max: 6500, initial: 3000 }
 
 input_text:
+  door_motion: { name: Door motion, initial: idle }
   strip_mode: { name: Strip mode, initial: hs }
 
 input_boolean:
@@ -76,6 +77,10 @@ template:
         default_entity_id: cover.window
         device_class: shutter
         position: "{{ states('input_number.window_position') | int }}"
+        set_cover_position:
+          action: input_number.set_value
+          target: { entity_id: input_number.window_position }
+          data: { value: "{{ position }}" }
         open_cover:
           action: input_number.set_value
           target: { entity_id: input_number.window_position }
@@ -88,22 +93,45 @@ template:
           action: input_number.set_value
           target: { entity_id: input_number.window_position }
           data: { value: 50 }
+      # Takes a while and says so, like a real one.
       - name: Door shutter
         default_entity_id: cover.door
         device_class: shutter
+        state: >-
+          {% set motion = states('input_text.door_motion') %}
+          {{ motion if motion in ('opening', 'closing')
+             else 'open' if states('input_number.door_position') | int > 0 else 'closed' }}
         position: "{{ states('input_number.door_position') | int }}"
         open_cover:
-          action: input_number.set_value
-          target: { entity_id: input_number.door_position }
-          data: { value: 100 }
+          - action: input_text.set_value
+            target: { entity_id: input_text.door_motion }
+            data: { value: opening }
+          - repeat:
+              while: "{{ is_state('input_text.door_motion', 'opening')
+                and states('input_number.door_position') | int < 100 }}"
+              sequence:
+                - delay: { milliseconds: 250 }
+                - action: input_number.increment
+                  target: { entity_id: input_number.door_position }
+          - if: "{{ is_state('input_text.door_motion', 'opening') }}"
+            then: &arrive
+              - action: input_text.set_value
+                target: { entity_id: input_text.door_motion }
+                data: { value: idle }
         close_cover:
-          action: input_number.set_value
-          target: { entity_id: input_number.door_position }
-          data: { value: 0 }
-        stop_cover:
-          action: input_number.set_value
-          target: { entity_id: input_number.door_position }
-          data: { value: 50 }
+          - action: input_text.set_value
+            target: { entity_id: input_text.door_motion }
+            data: { value: closing }
+          - repeat:
+              while: "{{ is_state('input_text.door_motion', 'closing')
+                and states('input_number.door_position') | int > 0 }}"
+              sequence:
+                - delay: { milliseconds: 250 }
+                - action: input_number.decrement
+                  target: { entity_id: input_number.door_position }
+          - if: "{{ is_state('input_text.door_motion', 'closing') }}"
+            then: *arrive
+        stop_cover: *arrive
       - name: Garden awning
         default_entity_id: cover.garden
         device_class: awning

@@ -1,9 +1,10 @@
 import { mdiWindowShutter, mdiWindowShutterOpen } from "@mdi/js";
-import { css, html, type TemplateResult } from "lit";
+import { css, html, nothing, type TemplateResult } from "lit";
 import { customElement } from "lit/decorators.js";
-import type { CoverCommand } from "#domain";
-import { RoomElement } from "#session";
+import type { CoverCommand, RoomCover } from "#domain";
+import { LazyPopup, RoomElement } from "#session";
 import { buttonReset } from "#ui";
+import type { CoverTile } from "./cover-tile";
 import "./cover-tile";
 
 @customElement("rp-covers")
@@ -38,6 +39,9 @@ export class Covers extends RoomElement {
     `,
   ];
 
+  private selected?: RoomCover;
+  private readonly popup = new LazyPopup(this, () => import("./dialog/cover-dialog"));
+
   /** The tiles watch their own cover, this element only lays them out. */
   protected override entityIds(): readonly string[] {
     return [];
@@ -52,11 +56,33 @@ export class Covers extends RoomElement {
         <div class="covers">
           ${room.covers.map(
             (cover) =>
-              html`<rp-cover-tile .session=${this.session} .cover=${cover}></rp-cover-tile>`,
+              html`<rp-cover-tile
+                .session=${this.session}
+                .cover=${cover}
+                @cover-selected=${this.open}
+              ></rp-cover-tile>`,
           )}
         </div>
       </rp-section>
+      ${
+        this.popup.isOpen && this.selected
+          ? html`<rp-cover-dialog
+              .session=${this.session}
+              .cover=${this.selected}
+              @closed=${this.close}
+            ></rp-cover-dialog>`
+          : nothing
+      }
     `;
+  }
+
+  private open(event: Event): void {
+    this.selected = (event.currentTarget as CoverTile).cover;
+    void this.popup.open();
+  }
+
+  private close(): void {
+    this.popup.close();
   }
 
   private renderAll(command: CoverCommand, icon: string, label: string): TemplateResult {

@@ -34,7 +34,7 @@ test("an open display survives a restart of Home Assistant", async ({ page }) =>
   await start("--reset");
   await openDisplay(page, `http://127.0.0.1:${PORT}/wall/living_room`);
   const shutter = page.locator("rp-cover-tile").first();
-  await shutter.getByRole("button", { name: "Open" }).tap();
+  await shutter.getByRole("button", { name: "Open", exact: true }).tap();
   await expect(shutter.locator(".status")).toHaveText("Open");
   await page.evaluate(() => document.body.classList.add("not-reloaded"));
 
@@ -45,7 +45,7 @@ test("an open display survives a restart of Home Assistant", async ({ page }) =>
   await expect(page.getByText("Connection lost")).toBeHidden({ timeout: 60_000 });
   // The helpers start with their initial values again.
   await expect(shutter.locator(".status")).toHaveText("Closed", { timeout: 30_000 });
-  await shutter.getByRole("button", { name: "Open" }).tap();
+  await shutter.getByRole("button", { name: "Open", exact: true }).tap();
   await expect(shutter.locator(".status")).toHaveText("Open");
   await expect(page.locator("body")).toHaveClass("not-reloaded");
 });

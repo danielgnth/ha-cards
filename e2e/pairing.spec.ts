@@ -43,9 +43,9 @@ test("a display is logged in with a code and out again", async ({ page, browser 
   await expect(display.locator("rp-scenes")).toBeVisible({ timeout: 15_000 });
   await display.reload();
   const shutter = display.locator("rp-cover-tile").first();
-  await shutter.getByRole("button", { name: "Open" }).tap();
+  await shutter.getByRole("button", { name: "Open", exact: true }).tap();
   await expect(shutter.locator(".status")).toHaveText("Open");
-  await shutter.getByRole("button", { name: "Close" }).tap();
+  await shutter.getByRole("button", { name: "Close", exact: true }).tap();
   await expect(shutter.locator(".status")).toHaveText("Closed");
 
   // But not as an administrator, who could add integrations.

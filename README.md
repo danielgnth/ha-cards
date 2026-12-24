@@ -10,7 +10,7 @@ such as the Shelly Wall Display: light scenes, lights, shutters and heating.
 - **Only relevant updates.** The page subscribes to the entities of its room. Home Assistant filters
   on the server, so the display never hears about the rest of the home.
 - **Feels like Home Assistant.** Same animations and the same popups: tap a light for
-  brightness, color and color temperature, or the heating for its dial.
+  brightness, color and color temperature, the heating for its dial, or a shutter for its window.
 - **The same room in the sidebar** and as a dashboard card (`custom:room-panels-card`), following
   your theme.
 - **Connected with a code.** No typing of passwords on the wall, and no administrator rights for the
@@ -33,12 +33,17 @@ Needs Home Assistant 2026.10 or newer.
 
 Rooms can be changed at any time. Open displays update on their own.
 
+**Global settings** apply to all rooms: arrangement, spacing, clock, presets and tabs. Each room
+follows them, or has its own when you choose **This room** there.
+
 | Setting                                   | Use                                                                                                                                             |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | Area                                      | Its temperature and humidity sensors are used, also when you change them later in the settings of the area. The fields for sensors replace them |
-| Time in the top right                     | In the time zone of Home Assistant                                                                                                              |
-| Layout                                    | Drag the sections within and between two columns. Narrow displays show the left column first, then the right one                                |
+| Arrangement                               | Drag the sections within and between two columns. Narrow displays show the left column first, then the right one                                |
+| Spacing                                   | At the very top, between the sections, and above popups that fill the display                                                                   |
+| Clock                                     | In the top right, in the time zone of Home Assistant                                                                                            |
 | Scenes                                    | Order, name, icon and color can be set for each scene. The one activated last is highlighted, no matter how it was activated                    |
+| Shutters                                  | The popup offers the favorite positions chosen in Home Assistant's own popup, or open, 75%, 50%, 25% and closed                                 |
 | Other shutters for open all and close all | Only if these differ from the ones shown, for example slower variants                                                                           |
 | Presets                                   | Which presets to show, and in which order                                                                                                       |
 | Tabs                                      | Buttons at the top that open other rooms. For things outside the room, such as the garden, add a room for them and hide it from the sidebar     |

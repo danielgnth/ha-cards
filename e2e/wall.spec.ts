@@ -63,12 +63,23 @@ test("moves one shutter or all of them", async ({ page }) => {
   await page.getByRole("button", { name: "Close all" }).tap();
   await expect(first.locator(".status")).toHaveText("Closed");
   await expect(second.locator(".status")).toHaveText("Closed");
-  await expect(first.getByRole("button", { name: "Close" })).toBeDisabled();
-  await first.getByRole("button", { name: "Open" }).tap();
+  await expect(first.getByRole("button", { name: "Close", exact: true })).toBeDisabled();
+  await first.getByRole("button", { name: "Open", exact: true }).tap();
   await expect(first.locator(".status")).toHaveText("Open");
   await expect(second.locator(".status")).toHaveText("Closed");
-  await first.getByRole("button", { name: "Stop" }).tap();
-  await expect(first.locator(".status")).toHaveText("Open · 50%");
+});
+
+test("stops a moving shutter", async ({ page }, testInfo) => {
+  const door = page.locator("rp-cover-tile", { hasText: "Door" });
+  await expect(door.getByRole("button", { name: "Stop" })).toHaveCount(0);
+  await door.getByRole("button", { name: "Open", exact: true }).tap();
+  await expect(door.locator(".status")).toHaveText(/Opening · [3-6]0%/);
+  await page.screenshot({ path: testInfo.outputPath("moving.png") });
+  await door.getByRole("button", { name: "Stop" }).tap();
+  await expect(door.locator(".status")).toHaveText(/^Open · \d0%/);
+  await expect(door.getByRole("button", { name: "Stop" })).toHaveCount(0);
+  await door.getByRole("button", { name: "Close", exact: true }).tap();
+  await expect(door.locator(".status")).toHaveText("Closed");
 });
 
 test("sets the temperature in the popup of the heating", async ({ page }) => {
@@ -115,6 +126,9 @@ for (const [width, height] of [
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.waitForTimeout(500);
     await page.screenshot({ path: testInfo.outputPath(`heating-${width}x${height}.png`) });
+    // On short displays, popups use all space but a little at the top.
+    const top = (await page.getByRole("dialog").boundingBox())?.y;
+    if (height === 480) expect(top).toBe(24);
     // Everything is reachable without scrolling.
     await expect(popup.locator("rp-button-group")).toBeInViewport({ ratio: 1 });
     await expect(popup.getByRole("button", { name: "Close" })).toBeInViewport({ ratio: 1 });
@@ -203,6 +217,80 @@ for (const [width, height] of [
   });
 }
 
+for (const [width, height] of [
+  [480, 480],
+  [960, 480],
+  [480, 960],
+  [720, 1280],
+  [1280, 800],
+] as const) {
+  test(`positions a shutter in its popup at ${width}x${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    const tile = page.locator("rp-cover-tile").first();
+    await tile.getByRole("button", { name: /^Window/ }).tap();
+    const popup = page.locator("rp-cover-dialog");
+    await expect(page.getByRole("dialog", { name: "Window" })).toBeVisible();
+    await page.waitForTimeout(400);
+    expect(await outlined(page)).toEqual([]);
+    // Everything is reachable without scrolling.
+    await expect(popup.getByRole("button", { name: "Close dialog" })).toBeInViewport({ ratio: 1 });
+    await expect(popup.locator(".controls")).toBeInViewport({ ratio: 1 });
+    expect(
+      await popup.locator(".body").evaluate((body) => body.scrollHeight - body.clientHeight),
+    ).toBe(0);
+
+    const positions = popup.getByRole("group", { name: "Position" });
+    await expect(positions.getByRole("button")).toHaveText(["Open", "75%", "50%", "25%", "Closed"]);
+    await positions.getByRole("button", { name: "75%" }).tap();
+    await expect(tile.locator(".status")).toHaveText("Open · 75%");
+    await expect(positions.getByRole("button", { name: "75%" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // Dragged with the finger, from wherever it touches the window.
+    const slider = popup.getByRole("slider", { name: "Position" });
+    await page.waitForTimeout(500);
+    const box = await slider.boundingBox();
+    if (!box) throw new Error("Not visible");
+    const x = box.x + box.width / 2;
+    await page.mouse.move(x, box.y + box.height * 0.3);
+    await page.mouse.down();
+    await page.mouse.move(x, box.y + box.height * 0.7, { steps: 6 });
+    await expect(popup.locator(".state")).toHaveText(/^\s*3\d%\s*$/);
+    await expect(popup.locator(".changed")).toHaveText("Currently 75%");
+    await page.screenshot({ path: testInfo.outputPath(`dragging-${width}x${height}.png`) });
+    await page.mouse.up();
+    await expect(tile.locator(".status")).toHaveText(/^Open · 3\d%$/);
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: testInfo.outputPath(`shutter-${width}x${height}.png`) });
+    // A tap sends it there.
+    await press(page, slider, 0.96);
+    await expect(tile.locator(".status")).toHaveText("Closed");
+
+    await popup.getByRole("button", { name: "Open", exact: true }).last().tap();
+    await expect(tile.locator(".status")).toHaveText("Open");
+    await popup.getByRole("button", { name: "Close dialog" }).tap();
+    await expect(popup).toHaveCount(0);
+  });
+}
+
+test("follows a moving shutter that cannot be sent to a position", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 480, height: 480 });
+  await page.getByRole("button", { name: /^Door/ }).tap();
+  const popup = page.locator("rp-cover-dialog");
+  await expect(page.getByRole("dialog", { name: "Door" })).toBeVisible();
+  await expect(popup.getByRole("slider")).toHaveCount(0);
+  await expect(popup.getByRole("group")).toHaveCount(0);
+  await popup.getByRole("button", { name: "Open", exact: true }).tap();
+  await expect(popup.locator(".state")).toHaveText(/^\s*Opening · [3-6]0%\s*$/);
+  await page.screenshot({ path: testInfo.outputPath("shutter-moving.png") });
+  await expect(popup.locator(".state")).toHaveText("Open", { timeout: 10_000 });
+  await expect(popup.getByRole("button", { name: "Open", exact: true })).toBeDisabled();
+  await popup.getByRole("button", { name: "Close", exact: true }).tap();
+  await expect(popup.locator(".state")).toHaveText("Closed", { timeout: 10_000 });
+});
+
 /** Elements that show a focus outline, also inside of components. */
 function outlined(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -288,14 +376,60 @@ test("opens another room through a tab", async ({ page }) => {
   await page.getByRole("button", { name: "Garden" }).tap();
   await expect(page.locator("rp-cover-tile .name")).toHaveText(["Awning"]);
   await expect(page.locator("rp-scenes")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Garden" })).toBeDisabled();
-  // This cover has no stop command.
-  await expect(page.getByRole("button", { name: "Stop" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Garden" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   expect(frames.join("\n")).not.toContain("sensor.noise");
 
-  await page.getByRole("button", { name: "Back" }).tap();
+  await page.getByRole("button", { name: "Living room" }).tap();
   await expect(page.locator("rp-cover-tile .name")).toHaveText(["Window", "Door"]);
-  await expect(page.getByRole("button", { name: "Back" })).toHaveCount(0);
+});
+
+test("nothing jumps while rooms are opened", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 480 });
+  // The height of the page and the places of the tabs, in every frame.
+  await page.addInitScript(() => {
+    const seen: string[] = [];
+    Object.assign(window, { seen });
+    const look = (): void => {
+      const room = document.querySelector("rp-room");
+      const content = room?.shadowRoot?.querySelector("rp-room-content");
+      const tabs = room?.shadowRoot?.querySelector("rp-tabs")?.shadowRoot;
+      const places = [...(tabs?.querySelectorAll("button") ?? [])].map(
+        (tab) => tab.getBoundingClientRect().x,
+      );
+      const state = JSON.stringify([content?.getBoundingClientRect().height, places]);
+      if (tabs && seen[seen.length - 1] !== state) seen.push(state);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  const seen = (): Promise<string[]> =>
+    page.evaluate(() => (window as unknown as { seen: string[] }).seen.splice(0));
+
+  await page.reload();
+  await expect(page.locator("rp-scenes")).toBeVisible();
+  await page.waitForTimeout(1_000);
+  expect(await seen(), "after loading").toHaveLength(1);
+
+  for (const name of ["Garden", "Living room"]) {
+    await page.getByRole("button", { name }).tap();
+    await page.waitForTimeout(1_000);
+    // From one room straight to the other, and the tabs stay where they are.
+    const states = (await seen()).map((state) => JSON.parse(state));
+    expect(states, `after opening ${name}`).toHaveLength(2);
+    expect(states[0][0]).not.toBe(states[1][0]);
+    expect(states[0][1]).toEqual(states[1][1]);
+  }
+});
+
+test("needs little space above the sections", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 480, height: 480 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("room.png"), fullPage: true });
+  const content = await page.locator("rp-room-content").boundingBox();
+  expect(content?.y).toBeLessThanOrEqual(44);
 });
 
 test("says so when the room does not exist", async ({ page }) => {
