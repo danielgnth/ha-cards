@@ -1,20 +1,36 @@
 import { mdiClose } from "@mdi/js";
 import { css, html, LitElement, type TemplateResult } from "lit";
 import { customElement, property, query } from "lit/decorators.js";
-import { buttonReset } from "#ui";
+import { buttonReset, effectiveZoom } from "#ui";
 
 /** Must match the media query in the styles. The same limits as in Home Assistant. */
 const SHEET_QUERY = "(max-width: 870px), (max-height: 500px)";
 const DIALOG_MS = 200;
 const SHEET_MS = 300;
-/** How far, or how fast, a sheet has to be pulled down to close. */
-const CLOSE_DISTANCE_PX = 100;
-const CLOSE_VELOCITY_PX_PER_MS = 0.5;
+/** How far, or how fast, a popup has to be pulled down to close. */
+const CLOSE_DISTANCE_PX = 80;
+const CLOSE_VELOCITY_PX_PER_MS = 0.4;
+/** Less movement is a tap. */
+const PULL_THRESHOLD_PX = 8;
+/** The end of the movement decides, not a slow start or a rest. */
+const VELOCITY_WINDOW_MS = 100;
+
+interface Pull {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  /** Where the pointer was in the last moments. */
+  readonly trail: { readonly y: number; readonly time: number }[];
+  zoom: number;
+  distance: number;
+  isActive: boolean;
+}
 
 /**
  * Looks and moves like Home Assistant's popups: a dialog on large displays, a
- * sheet from the bottom on small ones. Open while it is on the page. Fires
- * `closed` once it has moved out, for the owner to remove it.
+ * sheet from the bottom on small ones. Closes when it is pulled down anywhere but on
+ * controls that are dragged themselves. Open while it is on the page. Fires `closed`
+ * once it has moved out, for the owner to remove it.
  */
 @customElement("rp-popup")
 export class Popup extends LitElement {
@@ -117,9 +133,6 @@ export class Popup extends LitElement {
           border-radius: 2px;
           background: var(--rp-border);
         }
-        header {
-          touch-action: none;
-        }
         .body {
           padding: 16px 24px 24px;
         }
@@ -128,6 +141,9 @@ export class Popup extends LitElement {
       @media (max-height: 500px) {
         dialog {
           height: 100%;
+        }
+        dialog.compact {
+          height: auto;
         }
         .body {
           padding: 0 24px 16px;
@@ -180,15 +196,16 @@ export class Popup extends LitElement {
 
   @property({ attribute: false }) heading = "";
   @property({ attribute: false }) closeLabel = "";
+  /** Only as high as its content, also on displays where others use all there is. */
+  @property({ attribute: false }) compact = false;
 
   @query("dialog") private readonly dialog!: HTMLDialogElement;
 
-  private pull?: {
-    readonly id: number;
-    readonly y: number;
-    readonly time: number;
-    distance: number;
-  };
+  @query(".body") private readonly body!: HTMLElement;
+
+  private pull?: Pull;
+  /** A mouse clicks at the end of a pull, wherever it is. */
+  private ignoresClick = false;
   private closeTimer = 0;
 
   override disconnectedCallback(): void {
@@ -219,17 +236,18 @@ export class Popup extends LitElement {
   protected override render(): TemplateResult {
     return html`
       <dialog
+        class=${this.compact ? "compact" : ""}
         tabindex="-1"
         aria-labelledby="heading"
         @cancel=${this.cancel}
         @click=${this.clickOutside}
+        @pointerdown=${this.startPull}
+        @pointermove=${this.movePull}
+        @pointerup=${this.endPull}
+        @pointercancel=${this.endPull}
+        @touchmove=${this.keepPulling}
       >
-        <header
-          @pointerdown=${this.startPull}
-          @pointermove=${this.movePull}
-          @pointerup=${this.endPull}
-          @pointercancel=${this.endPull}
-        >
+        <header>
           <span class="grip"></span>
           <button aria-label=${this.closeLabel} @click=${this.close}>
             <rp-icon .path=${mdiClose}></rp-icon><rp-ripple></rp-ripple>
@@ -248,40 +266,85 @@ export class Popup extends LitElement {
 
   /** The content covers the whole dialog, so only the backdrop reports the dialog itself. */
   private clickOutside(event: Event): void {
-    if (event.target === this.dialog) this.close();
+    if (event.target === this.dialog && !this.ignoresClick) this.close();
   }
 
   private startPull(event: PointerEvent): void {
-    const isButton = event.composedPath().some((node) => node instanceof HTMLButtonElement);
-    if (isButton || this.closeTimer || !window.matchMedia(SHEET_QUERY).matches) return;
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    this.pull = { id: event.pointerId, y: event.clientY, time: event.timeStamp, distance: 0 };
+    this.ignoresClick = false;
+    if (this.closeTimer || this.pull || !event.isPrimary || event.button !== 0) return;
+    if (event.target === this.dialog || this.isDragged(event)) return;
+    this.pull = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      trail: [{ y: event.clientY, time: event.timeStamp }],
+      zoom: 1,
+      distance: 0,
+      isActive: false,
+    };
+  }
+
+  /** Whether something in the popup follows the pointer itself, such as a slider. */
+  private isDragged(event: Event): boolean {
+    const path = event.composedPath();
+    return path
+      .slice(0, path.indexOf(this.dialog))
+      .some((node) => node instanceof Element && getComputedStyle(node).touchAction === "none");
   }
 
   private movePull(event: PointerEvent): void {
-    if (event.pointerId !== this.pull?.id) return;
-    this.pull.distance = Math.max(0, event.clientY - this.pull.y);
-    this.slide([`translateY(${this.pull.distance}px)`], 0);
+    const { pull } = this;
+    if (event.pointerId !== pull?.id) return;
+    const distance = event.clientY - pull.y;
+    if (!pull.isActive) {
+      const across = Math.abs(event.clientX - pull.x);
+      if (Math.max(Math.abs(distance), across) < PULL_THRESHOLD_PX) return;
+      // Anything else than down is left to scrolling, as long as there is something above.
+      if (distance <= across || this.body.scrollTop > 0) {
+        this.pull = undefined;
+        return;
+      }
+      pull.isActive = true;
+      pull.zoom = effectiveZoom(this.dialog);
+      this.ignoresClick = true;
+      this.dialog.setPointerCapture(event.pointerId);
+    }
+    pull.trail.push({ y: event.clientY, time: event.timeStamp });
+    pull.distance = Math.max(0, distance) / pull.zoom;
+    this.slide([`translateY(${pull.distance}px)`], 0);
+  }
+
+  /** Otherwise the browser takes over to scroll, and the pull is canceled. */
+  private keepPulling(event: Event): void {
+    if (this.pull?.isActive && event.cancelable) event.preventDefault();
   }
 
   private endPull(event: PointerEvent): void {
     const { pull } = this;
     if (event.pointerId !== pull?.id) return;
     this.pull = undefined;
-    const velocity = pull.distance / Math.max(1, event.timeStamp - pull.time);
+    if (!pull.isActive) return;
     const isClosing =
       event.type === "pointerup" &&
-      (pull.distance > CLOSE_DISTANCE_PX || velocity > CLOSE_VELOCITY_PX_PER_MS);
-    this.slide(
-      [`translateY(${pull.distance}px)`, isClosing ? "translateY(100%)" : "none"],
-      SHEET_MS,
-    );
+      pull.distance > 0 &&
+      (pull.distance > CLOSE_DISTANCE_PX || velocity(pull, event) > CLOSE_VELOCITY_PX_PER_MS);
+    const start = `translateY(${pull.distance}px)`;
+    const isSheet = window.matchMedia(SHEET_QUERY).matches;
+    // A dialog fades out while it moves on a little.
+    const end = isSheet ? "translateY(100%)" : `translateY(${pull.distance + 80}px)`;
+    this.slide([start, isClosing ? end : "none"], isSheet ? SHEET_MS : DIALOG_MS);
     if (isClosing) this.close();
   }
 
   private slide(transform: string[], duration: number): void {
     this.dialog.animate({ transform }, { duration, easing: "ease", fill: "forwards" });
   }
+}
+
+function velocity({ trail, zoom }: Pull, { clientY, timeStamp }: PointerEvent): number {
+  const start = trail.find(({ time }) => timeStamp - time <= VELOCITY_WINDOW_MS);
+  if (!start) return 0;
+  return (clientY - start.y) / zoom / Math.max(1, timeStamp - start.time);
 }
 
 declare global {
