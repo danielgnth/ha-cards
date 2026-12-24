@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/danielgnth/ha-cards/compare/v0.4.0...v0.5.0) (2026-12-24)
+
+### Features
+
+* **lights:** switch all lights at once, and hide them in a popup ([d34a0a5](https://github.com/danielgnth/ha-cards/commit/d34a0a5c3aa930adc09bb6be2ee5071ce5198185))
+* **lights:** switch on tap and open the popup on hold, in buttons like those of scenes ([d786814](https://github.com/danielgnth/ha-cards/commit/d786814f0f9722ed8e3ae1bf421c7cfa84207f83))
+* **tabs:** show only icons, or a short name for each room ([7493187](https://github.com/danielgnth/ha-cards/commit/7493187fc9072579b6d93b77c9651739824dfc9f))
+
 ## [0.4.0](https://github.com/danielgnth/ha-cards/compare/v0.3.0...v0.4.0) (2026-12-24)
 
 ### Features
