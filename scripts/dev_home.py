@@ -55,7 +55,24 @@ ROOM = {
 LINKED_ROOM = {
     "icon": "mdi:grass",
     "show_in_sidebar": False,
-    "covers": [{"entity": "cover.garden", "name": "Awning"}],
+    "covers": [
+        {"entity": "cover.garden", "name": "Awning"},
+        {"entity": "cover.terrace", "name": "Terrace"},
+    ],
+}
+
+# Shutters behind their heading, with buttons for positions, in German.
+FOLDED_ROOM = {
+    "icon": "mdi:bed",
+    "show_in_sidebar": False,
+    "language": "de",
+    "covers": ROOM["covers"],
+    "covers_collapsed": True,
+    "cover_actions": [
+        {"entity": "scene.half_closed", "name": "Halb"},
+        {"entity": "script.sun_protection", "icon": "mdi:weather-sunny"},
+    ],
+    "links": ["garden"],
 }
 
 
@@ -132,7 +149,11 @@ class Client:
             self.request(
                 f"{flows}/options/flow/{flow['flow_id']}", {"dev_server": dev_server}
             )
-        for name, room in (("Garden", LINKED_ROOM), ("Living room", ROOM)):
+        for name, room in (
+            ("Garden", LINKED_ROOM),
+            ("Living room", ROOM),
+            ("Bedroom", FOLDED_ROOM),
+        ):
             self.command("room_panels/editor/save", name=name, config=room)
             # Saving reloads the integration.
             time.sleep(0.5)

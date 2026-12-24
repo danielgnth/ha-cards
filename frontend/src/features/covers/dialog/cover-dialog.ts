@@ -3,21 +3,24 @@ import { css, html, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import {
   type CoverCommand,
+  type CoverMove,
   type CoverView,
   coverPositions,
   coverView,
   displayName,
   type RoomCover,
+  withMove,
 } from "#domain";
-import { OptimisticValue, RoomElement } from "#session";
+import { RoomElement } from "#session";
 import { buttonReset } from "#ui";
 import "#popup";
-import { STATUS_TEXT } from "../status";
+import { isPartial, positionText, STATUS_TEXT } from "../status";
 import "./window";
 
 /**
  * The popup of a shutter: positions, the window and commands next to each other, as
- * high as the display allows. Fires `closed`, for the owner to remove it.
+ * high as the display allows. Fires `cover-command` and `cover-position`, and
+ * `closed` for the owner to remove it.
  */
 @customElement("rp-cover-dialog")
 export class CoverDialog extends RoomElement {
@@ -71,34 +74,25 @@ export class CoverDialog extends RoomElement {
         gap: 4px;
         min-height: 0;
         overflow: hidden;
+        border-radius: 20px;
         background: var(--rp-control);
+        font-size: 13px;
         font-weight: 500;
         transition:
           background-color 180ms ease-in-out,
           color 180ms ease-in-out,
           opacity 180ms ease-in-out;
+        --rp-icon-size: 26px;
       }
       .column button:disabled {
         opacity: 0.4;
       }
       .positions button {
-        display: block;
-        max-height: 80px;
-        border-radius: 28px;
-        font-size: 14px;
-        text-align: center;
-      }
-      .positions {
-        justify-content: space-between;
+        font-size: 16px;
       }
       .positions button[aria-pressed="true"] {
         background: var(--rp-accent);
         color: #ffffff;
-      }
-      .commands button {
-        border-radius: 20px;
-        font-size: 13px;
-        --rp-icon-size: 26px;
       }
       @media (max-height: 500px) {
         .state {
@@ -120,13 +114,12 @@ export class CoverDialog extends RoomElement {
 
   @property({ attribute: false }) cover!: RoomCover;
 
+  /** The command that is being carried out. */
+  @property({ attribute: false }) move?: CoverMove;
+
   /** Follows the finger on the window. */
   @state() private dragged?: number;
 
-  private readonly target = new OptimisticValue<number | undefined>(this);
-  /** Whether the cover came closer to the target since it was set. */
-  private isOnItsWay = false;
-  private previous?: CoverView;
   private clock = 0;
 
   override connectedCallback(): void {
@@ -146,20 +139,19 @@ export class CoverDialog extends RoomElement {
   protected override render(): TemplateResult {
     const { localize } = this.session;
     const entity = this.entity(this.cover.entity);
-    const view = coverView(entity);
-    const target = this.resolveTarget(view);
+    const view = withMove(coverView(entity), this.move);
     return html`
       <rp-popup
         .heading=${displayName(this.cover, entity)}
         .closeLabel=${localize.text("cover.close_dialog")}
         @closed=${this.forwardClosed}
       >
-        ${this.renderState(view, target, entity?.state === "unknown", entity?.changedAt)}
+        ${this.renderState(view, entity?.state === "unknown", entity?.changedAt)}
         <div class="controls">
-          ${view.canSetPosition ? this.renderPositions(view, target) : nothing}
+          ${view.canSetPosition ? this.renderPositions(view) : nothing}
           <rp-cover-window
             .value=${view.openness}
-            .target=${target}
+            .target=${view.target}
             .moving=${direction(view)}
             .opensDown=${view.opensDown}
             .hasSlats=${view.hasSlats}
@@ -180,59 +172,52 @@ export class CoverDialog extends RoomElement {
     `;
   }
 
+  /** Where it should be comes first, and does not change when the finger lets go. */
   private renderState(
     view: CoverView,
-    target: number | undefined,
     isUnknown: boolean,
     changedAt: number | undefined,
   ): TemplateResult {
     const { localize } = this.session;
-    const { position, status } = view;
-    const isPartial = position !== undefined && position > 0 && position < 100;
-    const state = `${localize.text(isUnknown ? "state.unknown" : STATUS_TEXT[status])}${
-      isPartial ? ` · ${localize.percent(position)}` : ""
-    }`;
-    const isDragged = this.dragged !== undefined;
+    const { position, status, target } = view;
+    const chosen = this.dragged ?? target;
+    const statusText = localize.text(isUnknown ? "state.unknown" : STATUS_TEXT[status]);
+    if (chosen !== undefined) {
+      const hints = [
+        ...(this.dragged === undefined ? [statusText] : []),
+        ...(position === undefined
+          ? []
+          : [`${localize.text("cover.currently")} ${positionText(localize, position)}`]),
+      ];
+      return html`
+        <p class="state chosen">${positionText(localize, chosen)}</p>
+        <p class="changed">${hints.join(" · ")}</p>
+      `;
+    }
     const seconds = changedAt === undefined ? 0 : Math.max(0, Date.now() / 1_000 - changedAt);
-    const hint =
-      isDragged && position !== undefined
-        ? `${localize.text("cover.currently")} ${localize.percent(position)}`
-        : target !== undefined && target !== position
-          ? `${localize.text("cover.requested")} ${localize.percent(target)}`
-          : changedAt === undefined
-            ? nothing
-            : localize.ago(seconds);
     return html`
-      <p class="state ${isDragged ? "chosen" : ""}">
-        ${this.dragged === undefined ? state : localize.percent(this.dragged)}
+      <p class="state">
+        ${statusText}${isPartial(position) ? ` · ${localize.percent(position)}` : ""}
       </p>
-      <p class="changed">${hint}</p>
+      <p class="changed">${changedAt === undefined ? nothing : localize.ago(seconds)}</p>
     `;
   }
 
-  private renderPositions(
-    view: CoverView,
-    target: number | undefined,
-  ): TemplateResult | typeof nothing {
+  private renderPositions(view: CoverView): TemplateResult | typeof nothing {
     const { localize } = this.session;
     const positions = coverPositions(this.cover.positions, view);
     if (positions.length === 0) return nothing;
+    const chosen = this.dragged ?? view.target ?? view.position;
     return html`
       <div class="column positions" role="group" aria-label=${localize.text("cover.position")}>
         ${positions.map(
           (position) => html`
             <button
-              aria-pressed=${position === (target ?? view.position)}
+              aria-pressed=${position === chosen}
               data-position=${position}
               @click=${this.pickPosition}
             >
-              ${
-                position === 0
-                  ? localize.text("cover.closed")
-                  : position === 100
-                    ? localize.text("cover.state_open")
-                    : localize.percent(position)
-              }<rp-ripple></rp-ripple>
+              ${localize.percent(position)}<rp-ripple></rp-ripple>
             </button>
           `,
         )}
@@ -247,33 +232,6 @@ export class CoverDialog extends RoomElement {
         ${this.session.localize.text(`cover.${command}`)}<rp-ripple></rp-ripple>
       </button>
     `;
-  }
-
-  /** Where the cover was sent, until it arrives, stops, or is moved by someone else. */
-  private resolveTarget(view: CoverView): number | undefined {
-    const { position } = view;
-    const { previous } = this;
-    this.previous = view;
-    const target = this.target.resolve(position, this.cover.entity);
-    if (position === undefined || target === undefined || target === position) {
-      this.target.clear();
-      return undefined;
-    }
-    if (isApproaching(view, previous, target)) {
-      this.isOnItsWay = true;
-      this.target.extend();
-      return target;
-    }
-    const hasChanged = previous?.position !== position || previous.status !== view.status;
-    // Until it reacts, it may still be on the way to somewhere else.
-    if (!hasChanged || (view.isMoving && !this.isOnItsWay)) return target;
-    this.target.clear();
-    return undefined;
-  }
-
-  private send(target: number, action: Promise<boolean>): void {
-    this.isOnItsWay = false;
-    void this.target.run(target, action);
   }
 
   private forwardClosed(): void {
@@ -292,41 +250,19 @@ export class CoverDialog extends RoomElement {
     this.setPosition(Number((event.currentTarget as HTMLElement).dataset["position"]));
   }
 
-  private setPosition(position: number): void {
-    this.send(position, this.session.actions.setCoverPosition(this.cover.entity, position));
+  private setPosition(detail: number): void {
+    this.dispatchEvent(new CustomEvent("cover-position", { detail }));
   }
 
   private command(event: Event): void {
-    const command = (event.currentTarget as HTMLElement).dataset["command"] as CoverCommand;
-    const action = this.session.actions.commandCovers([this.cover.entity], command);
-    if (command === "stop") {
-      this.target.clear();
-      this.requestUpdate();
-    } else {
-      this.send(command === "open" ? 100 : 0, action);
-    }
+    const detail = (event.currentTarget as HTMLElement).dataset["command"] as CoverCommand;
+    this.dispatchEvent(new CustomEvent("cover-command", { detail }));
   }
 }
 
 function direction({ status, opensDown }: CoverView): "up" | "down" | undefined {
   if (status !== "opening" && status !== "closing") return undefined;
   return (status === "opening") === opensDown ? "down" : "up";
-}
-
-/** Many shutters report only their position while they move, and stay "open". */
-function isApproaching(
-  { status, position = 0 }: CoverView,
-  previous: CoverView | undefined,
-  target: number,
-): boolean {
-  if (status === "opening") return position < target;
-  if (status === "closing") return position > target;
-  // It moved until now, so it stopped before the target.
-  if (previous?.isMoving) return false;
-  return (
-    previous?.position !== undefined &&
-    Math.abs(position - target) < Math.abs(previous.position - target)
-  );
 }
 
 declare global {

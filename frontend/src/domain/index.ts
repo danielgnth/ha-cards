@@ -7,6 +7,7 @@ export {
   coverPositions,
   coverView,
 } from "./cover";
+export { type CoverMove, followMove, startMove, withMove } from "./cover-move";
 export {
   displayName,
   type EntityChanges,

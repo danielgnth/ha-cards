@@ -20,6 +20,7 @@ logger:
 input_number:
   window_position: { name: Window position, min: 0, max: 100, initial: 0 }
   garden_position: { name: Garden position, min: 0, max: 100, initial: 0 }
+  terrace_position: { name: Terrace position, min: 0, max: 100, initial: 75 }
   door_position: { name: Door position, min: 0, max: 100, initial: 40, step: 10 }
   ceiling_brightness: { name: Ceiling brightness, min: 0, max: 255, initial: 180 }
 
@@ -30,6 +31,7 @@ input_number:
 
 input_text:
   door_motion: { name: Door motion, initial: idle }
+  terrace_motion: { name: Terrace motion, initial: idle }
   strip_mode: { name: Strip mode, initial: hs }
 
 input_boolean:
@@ -51,6 +53,18 @@ scene:
   - name: "Off"
     icon: mdi:lightbulb-off
     entities: { input_boolean.desk: "off" }
+  - name: Half closed
+    icon: mdi:blinds
+    entities:
+      cover.window: { state: open, current_position: 50 }
+
+script:
+  sun_protection:
+    alias: Sun protection
+    sequence:
+      - action: cover.set_cover_position
+        target: { entity_id: cover.window }
+        data: { position: 20 }
 
 template:
   - sensor:
@@ -144,6 +158,49 @@ template:
           action: input_number.set_value
           target: { entity_id: input_number.garden_position }
           data: { value: 0 }
+      # Like radio motors behind a cloud: starts late, claims to be there already for a
+      # moment, says nothing about its position on the way, and stops a little off.
+      - name: Terrace shutter
+        default_entity_id: cover.terrace
+        device_class: shutter
+        state: >-
+          {% set motion = states('input_text.terrace_motion') %}
+          {{ motion if motion in ('opening', 'closing')
+             else 'open' if states('input_number.terrace_position') | int > 0 else 'closed' }}
+        position: "{{ states('input_number.terrace_position') | int }}"
+        open_cover: &travel
+          - variables:
+              start: "{{ states('input_number.terrace_position') | int }}"
+              target: "{{ position | default(100) | int }}"
+          - delay: { seconds: 1 }
+          - action: input_number.set_value
+            target: { entity_id: input_number.terrace_position }
+            data: { value: "{{ target }}" }
+          - delay: { milliseconds: 300 }
+          - action: input_number.set_value
+            target: { entity_id: input_number.terrace_position }
+            data: { value: "{{ start }}" }
+          - delay: { seconds: 1 }
+          - action: input_text.set_value
+            target: { entity_id: input_text.terrace_motion }
+            data: { value: "{{ 'opening' if target > start else 'closing' }}" }
+          - delay: { seconds: 6 }
+          - action: input_text.set_value
+            target: { entity_id: input_text.terrace_motion }
+            data: { value: idle }
+          - delay: { milliseconds: 500 }
+          - action: input_number.set_value
+            target: { entity_id: input_number.terrace_position }
+            data: { value: "{{ target if target in (0, 100) else target - 1 }}" }
+        set_cover_position: *travel
+        close_cover:
+          - action: cover.set_cover_position
+            target: { entity_id: cover.terrace }
+            data: { position: 0 }
+        stop_cover:
+          - action: input_text.set_value
+            target: { entity_id: input_text.terrace_motion }
+            data: { value: idle }
   - light:
       - name: Ceiling
         default_entity_id: light.ceiling

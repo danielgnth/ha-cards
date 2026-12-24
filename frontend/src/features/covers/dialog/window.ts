@@ -1,19 +1,16 @@
-import { css, html, LitElement, nothing, svg, type TemplateResult } from "lit";
+import { css, html, LitElement, nothing, type PropertyValues, svg, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { pointerPosition } from "#ui";
+import { type PointerTracker, trackPointer } from "#ui";
 
-/** Less movement is a tap: the cover then goes there instead of being dragged. */
-const DRAG_THRESHOLD_PX = 6;
 /** What stays visible of an open cover. Must match `--rolled` in the styles. */
 const ROLLED_PX = 14;
 
-/** So close to an end, people mean the end. */
-const SNAP = 4;
+/** Fingers and motors are not more precise than this. */
+const STEP = 5;
 
 const clamp = (value: number): number => Math.min(100, Math.max(0, value));
 
-const snap = (value: number): number =>
-  value < SNAP ? 0 : value > 100 - SNAP ? 100 : Math.round(value);
+const round = (value: number): number => clamp(Math.round(value / STEP) * STEP);
 
 /** Slats of a roller shutter, with the slots between them. Counted from the bottom edge. */
 const SLATS = svg`
@@ -28,7 +25,8 @@ const SLATS = svg`
 `;
 
 /**
- * A window with a cover that can be dragged, as in Home Assistant's popup. Fires
+ * A window with a cover whose edge follows the finger, as in Home Assistant's popup.
+ * Drawn where the cover should be, with a line where it still is. Fires
  * `window-dragged` with the value while dragging, or `null` when that ends, and
  * `window-changed` with the chosen one.
  */
@@ -134,6 +132,7 @@ export class CoverWindow extends LitElement {
       left: 0;
       height: 2px;
       background: var(--handle);
+      opacity: 0.45;
     }
     .handle {
       position: absolute;
@@ -207,21 +206,22 @@ export class CoverWindow extends LitElement {
   @property({ attribute: false }) label = "";
   @property({ attribute: false }) format: (value: number) => string = String;
 
+  /** Exactly where the finger is. */
   @state() private dragged?: number;
-  private press?: {
-    readonly id: number;
-    readonly x: number;
-    readonly y: number;
-    readonly from: number;
-    readonly pointer: number;
-  };
+  private press?: { readonly id: number; readonly track: PointerTracker; value: number };
+
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    super.willUpdate(changed);
+    // It became unavailable under the finger.
+    if (!this.interactive && this.press) this.release();
+  }
 
   protected override render(): TemplateResult {
-    const aim = this.dragged ?? this.target ?? this.value;
+    const aim = this.press?.value ?? this.target ?? this.value;
     if (!this.interactive) {
       return html`
         <div class="frame ${this.state}" role="img" aria-label=${this.label}>
-          ${this.renderArea(aim)}
+          ${this.renderArea()}
         </div>
       `;
     }
@@ -237,18 +237,19 @@ export class CoverWindow extends LitElement {
         aria-valuenow=${aim ?? 0}
         aria-valuetext=${aim === undefined ? nothing : this.format(aim)}
         @pointerdown=${this.start}
-        @pointermove=${this.move}
+        @pointermove=${this.follow}
         @pointerup=${this.end}
         @pointercancel=${this.cancel}
+        @lostpointercapture=${this.cancel}
         @keydown=${this.step}
       >
-        ${this.renderArea(aim)}
+        ${this.renderArea()}
       </div>
     `;
   }
 
   private get state(): string {
-    const drawn = this.dragged ?? this.value ?? 100;
+    const drawn = this.drawn ?? 100;
     return [
       this.unavailable ? "unavailable" : "",
       this.dragged === undefined ? "" : "dragging",
@@ -256,22 +257,26 @@ export class CoverWindow extends LitElement {
     ].join(" ");
   }
 
-  private renderArea(aim: number | undefined): TemplateResult {
-    const drawn = this.dragged ?? this.value;
-    const hasLine = aim !== undefined && aim !== drawn;
+  private get drawn(): number | undefined {
+    return this.dragged ?? this.target ?? this.value;
+  }
+
+  private renderArea(): TemplateResult {
+    const { drawn, value } = this;
+    const isElsewhere = value !== undefined && value !== drawn;
     return html`
       <div class="area">
         <div class="opening">
           ${drawn === undefined ? nothing : this.renderCover(drawn)}
           <div class="headrail"></div>
           ${
-            hasLine
-              ? html`<div class="way" style=${this.at(aim)}><div class="line"></div></div>`
+            isElsewhere
+              ? html`<div class="way" style=${this.at(value)}><div class="line"></div></div>`
               : nothing
           }
-          ${this.moving ? renderHint(this.moving) : nothing}
+          ${this.moving && this.dragged === undefined ? renderHint(this.moving) : nothing}
         </div>
-        ${this.interactive && aim !== undefined ? this.renderHandle(aim) : nothing}
+        ${this.interactive && drawn !== undefined ? this.renderHandle(drawn) : nothing}
       </div>
     `;
   }
@@ -307,61 +312,51 @@ export class CoverWindow extends LitElement {
     return `--covered:${this.covered(value)}`;
   }
 
-  private valueAt(event: PointerEvent): number {
-    const area = this.renderRoot.querySelector<HTMLElement>(".area");
-    if (!area) return 0;
-    const rolled = ROLLED_PX / (area.offsetHeight || 1);
-    const share = (pointerPosition(event, area).y - rolled) / (1 - rolled);
-    return 100 * (this.opensDown ? share : 1 - share);
-  }
-
   private start(event: PointerEvent): void {
-    if (!this.interactive || !event.isPrimary || event.button !== 0) return;
+    const area = this.renderRoot.querySelector<HTMLElement>(".area");
+    if (!area || this.press || !event.isPrimary || event.button !== 0) return;
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    const pointer = this.valueAt(event);
-    this.press = {
-      id: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      from: this.target ?? this.value ?? pointer,
-      pointer,
-    };
+    this.press = { id: event.pointerId, track: trackPointer(area), value: Number.NaN };
+    this.follow(event);
   }
 
-  private move(event: PointerEvent): void {
+  private follow(event: PointerEvent): void {
     const { press } = this;
     if (event.pointerId !== press?.id) return;
-    const distance = Math.hypot(event.clientX - press.x, event.clientY - press.y);
-    if (this.dragged === undefined && distance < DRAG_THRESHOLD_PX) return;
-    // Moves along with the finger, wherever it touched.
-    this.drag(snap(press.from + this.valueAt(event) - press.pointer));
+    const height = this.renderRoot.querySelector<HTMLElement>(".area")?.offsetHeight;
+    const rolled = ROLLED_PX / (height || 1);
+    const share = (press.track(event).y - rolled) / (1 - rolled);
+    this.dragged = clamp(100 * (this.opensDown ? share : 1 - share));
+    const value = round(this.dragged);
+    if (value === press.value) return;
+    press.value = value;
+    this.dispatchEvent(new CustomEvent("window-dragged", { detail: value }));
   }
 
   private end(event: PointerEvent): void {
+    this.follow(event);
     if (event.pointerId !== this.press?.id) return;
-    const value = this.dragged ?? snap(this.valueAt(event));
-    this.press = undefined;
-    this.drag(undefined);
+    const { value } = this.press;
+    // First, so that it is drawn there without going back in between.
     this.commit(value);
+    this.release();
   }
 
   private cancel(event: PointerEvent): void {
-    if (event.pointerId !== this.press?.id) return;
+    if (event.pointerId === this.press?.id) this.release();
+  }
+
+  private release(): void {
     this.press = undefined;
-    this.drag(undefined);
+    this.dragged = undefined;
+    this.dispatchEvent(new CustomEvent("window-dragged", { detail: null }));
   }
 
   private step(event: KeyboardEvent): void {
     const step = STEPS.get(event.key);
     if (step === undefined || !this.interactive) return;
     event.preventDefault();
-    this.commit(clamp((this.target ?? this.value ?? 0) + step));
-  }
-
-  private drag(value: number | undefined): void {
-    if (value === this.dragged) return;
-    this.dragged = value;
-    this.dispatchEvent(new CustomEvent("window-dragged", { detail: value ?? null }));
+    this.commit(round((this.target ?? this.value ?? 0) + step));
   }
 
   private commit(value: number): void {
@@ -378,12 +373,12 @@ const renderHint = (direction: "up" | "down"): TemplateResult => html`
 `;
 
 const STEPS: ReadonlyMap<string, number> = new Map([
-  ["ArrowUp", 1],
-  ["ArrowRight", 1],
-  ["ArrowDown", -1],
-  ["ArrowLeft", -1],
-  ["PageUp", 10],
-  ["PageDown", -10],
+  ["ArrowUp", STEP],
+  ["ArrowRight", STEP],
+  ["ArrowDown", -STEP],
+  ["ArrowLeft", -STEP],
+  ["PageUp", 25],
+  ["PageDown", -25],
   ["End", 100],
   ["Home", -100],
 ]);
