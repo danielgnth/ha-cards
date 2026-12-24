@@ -31,7 +31,7 @@ export class Climate extends RoomElement {
         display: flex;
         align-items: center;
         gap: 10px;
-        min-height: 36px;
+        min-height: 32px;
         font-size: 14px;
         font-weight: 500;
       }
@@ -41,6 +41,11 @@ export class Climate extends RoomElement {
         gap: 4px;
         font-size: 14px;
         --rp-icon-size: 16px;
+      }
+      /* Belongs to the temperature before it, and is less important. */
+      .target {
+        margin-left: -4px;
+        opacity: 0.65;
       }
       .card {
         padding: 10px 12px;
@@ -152,6 +157,8 @@ export class Climate extends RoomElement {
     const unit =
       (measured !== undefined && stringAttribute(sensor, "unit_of_measurement")) ||
       room.temperature_unit;
+    const hasTarget = room.climate_target && view?.available && !view.isOff;
+    const target = hasTarget ? view.target : undefined;
     const humidity = numericState(this.entity(room.humidity));
     return html`
       ${
@@ -159,6 +166,18 @@ export class Climate extends RoomElement {
           ? nothing
           : html`<span class="reading" slot="actions" data-reading="temperature">
               <rp-icon .path=${mdiThermometer}></rp-icon>${localize.number(temperature, 1)} ${unit}
+            </span>`
+      }
+      ${
+        target === undefined
+          ? nothing
+          : html`<span
+              class="reading target"
+              slot="actions"
+              data-reading="target"
+              title=${localize.text("climate.target")}
+            >
+              → ${localize.number(target, 1)} ${room.temperature_unit}
             </span>`
       }
       ${

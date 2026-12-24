@@ -8,6 +8,7 @@ import { buttonReset } from "#ui";
 import "#popup";
 import { presetStyle } from "../presets";
 import "./dial";
+import { TEXTS } from "./texts";
 
 /** Quick taps on plus and minus are sent as one command. */
 const TARGET_DELAY_MS = 600;
@@ -193,7 +194,7 @@ export class ClimateDialog extends RoomElement {
           ${
             measured
               ? html`<p class="measured">
-                  <span>${localize.text("climate.current")}</span><strong>${measured}</strong>
+                  <span>${TEXTS[localize.language].current}</span><strong>${measured}</strong>
                 </p>`
               : nothing
           }
@@ -231,7 +232,7 @@ export class ClimateDialog extends RoomElement {
       ></rp-dial>
       <div class="info">
         <p class="action">
-          ${isOn && view.action ? (localize.climateAction(view.action) ?? nothing) : nothing}
+          ${isOn && view.action ? (TEXTS[localize.language].actions.get(view.action) ?? nothing) : nothing}
         </p>
         ${this.renderTarget(view, isOn, shown)}
         ${
@@ -272,10 +273,10 @@ export class ClimateDialog extends RoomElement {
   }
 
   private renderStep(direction: 1 | -1, icon: string, enabled: boolean): TemplateResult {
-    const label = direction === 1 ? "climate.increase" : "climate.decrease";
+    const label = direction === 1 ? "increase" : "decrease";
     return html`
       <button
-        aria-label=${this.session.localize.text(label)}
+        aria-label=${TEXTS[this.session.localize.language][label]}
         data-direction=${direction}
         ?disabled=${!enabled}
         @click=${this.stepTarget}
@@ -295,7 +296,7 @@ export class ClimateDialog extends RoomElement {
     return html`
       <rp-button-group
         .isOn=${view.canSwitch ? isOn : undefined}
-        .powerLabel=${localize.text(isOn ? "climate.turn_off" : "climate.turn_on")}
+        .powerLabel=${TEXTS[localize.language][isOn ? "turn_off" : "turn_on"]}
         .choices=${view.presets.map(
           (value): Choice => ({ value, label: localize.preset(value), ...presetStyle(value) }),
         )}

@@ -2,10 +2,13 @@ import { de, en, type MessageKey } from "./messages";
 
 export type { MessageKey } from "./messages";
 
+/** What there are texts for. */
+export type Language = "de" | "en";
+
 export interface Localizer {
+  /** For parts that bring their own texts. */
+  readonly language: Language;
   readonly text: (key: MessageKey) => string;
-  /** What a thermostat is doing, or `undefined` for actions we do not know. */
-  readonly climateAction: (action: string) => string | undefined;
   /** Known presets are translated, custom ones are shown as the thermostat names them. */
   readonly preset: (preset: string) => string;
   readonly number: (value: number, fractionDigits: number) => string;
@@ -30,11 +33,8 @@ export function createLocalizer(language: string): Localizer {
   const formats = new Map<number, Intl.NumberFormat>();
   const ages = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   return {
+    language: locale,
     text: (key) => messages[key],
-    climateAction: (action) => {
-      const key = `climate.action_${action}`;
-      return hasMessage(key) ? messages[key] : undefined;
-    },
     preset: (preset) => {
       const key = `preset.${preset}`;
       return hasMessage(key) ? messages[key] : preset;
