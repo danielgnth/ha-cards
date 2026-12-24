@@ -1,13 +1,14 @@
-export { type ClimateView, climateView, steppedTarget } from "./climate";
-export { cssColor, type HueSaturation, kelvinToRgb } from "./color";
+export { type ClimateView, climateView } from "./climate";
+export { steppedTarget } from "./climate-step";
+export { cssColor, type HueSaturation } from "./color";
 export {
   type CoverCommand,
   type CoverStatus,
   type CoverView,
-  coverPositions,
   coverView,
 } from "./cover";
 export { type CoverMove, followMove, startMove, withMove } from "./cover-move";
+export { coverPositions } from "./cover-positions";
 export {
   displayName,
   type EntityChanges,
@@ -17,6 +18,7 @@ export {
   numericState,
   stringAttribute,
 } from "./entity";
+export { kelvinToRgb } from "./kelvin";
 export { type LightView, lightView } from "./light";
 export {
   completeLayout,
