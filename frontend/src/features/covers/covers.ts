@@ -1,110 +1,37 @@
-import {
-  mdiArrowDown,
-  mdiArrowUp,
-  mdiChevronRight,
-  mdiWindowShutter,
-  mdiWindowShutterOpen,
-} from "@mdi/js";
+import { mdiArrowDown, mdiArrowUp, mdiWindowShutter, mdiWindowShutterOpen } from "@mdi/js";
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
-import { customElement, query, state } from "lit/decorators.js";
-import { type CoverCommand, displayName, type RoomCover, type RoomEntity } from "#domain";
+import { customElement } from "lit/decorators.js";
+import { type CoverCommand, displayName, type RoomCover } from "#domain";
 import { LazyPopup, RoomElement } from "#session";
-import { buttonReset } from "#ui";
+import type { BarButton } from "#ui";
+import "#ui";
 import { CoverMoves } from "./cover-moves";
 import type { CoverTile } from "./cover-tile";
 import "./cover-tile";
 import type { CoverDialog } from "./dialog/cover-dialog";
 
-/** How much the buttons leave out to fit next to the heading. */
-const Fit = { full: 0, short: 1, icons: 2, allIcons: 3 } as const;
-
 @customElement("rp-covers")
 export class Covers extends RoomElement {
-  static override styles = [
-    buttonReset,
-    css`
-      :host {
-        display: block;
-      }
-      .covers {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--rp-gap);
-      }
-      rp-cover-tile {
-        flex: 1 1 200px;
-        min-width: 0;
-      }
-      /* Always one line, see "fit". */
-      .bar {
-        display: flex;
-        min-width: 0;
-        gap: 6px;
-        overflow: hidden;
-      }
-      /* As high as every heading, so that it does not push the sections apart. */
-      .chip {
-        position: relative;
-        display: flex;
-        flex: none;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        box-sizing: border-box;
-        min-width: 40px;
-        height: 32px;
-        padding: 0 12px;
-        overflow: hidden;
-        border-radius: 16px;
-        background: var(--rp-accent-surface);
-        color: var(--rp-accent);
-        font-size: 13px;
-        font-weight: 500;
-        --rp-icon-size: 16px;
-        --rp-ripple-color: var(--rp-accent);
-      }
-      .chip span {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .tight .chip {
-        flex-shrink: 1;
-      }
-      .title {
-        display: flex;
-        flex: 1 0 auto;
-        align-items: center;
-        gap: 10px;
-        min-height: 32px;
-        font-size: 14px;
-        font-weight: 500;
-      }
-    `,
-  ];
+  static override styles = css`
+    :host {
+      display: block;
+    }
+    .covers {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--rp-gap);
+    }
+    rp-cover-tile {
+      flex: 1 1 200px;
+      min-width: 0;
+    }
+  `;
 
-  @state() private fit: number = Fit.full;
-  @query(".bar") private readonly bar?: HTMLElement;
-  private width = 0;
   private selected?: RoomCover;
   private readonly moves = new CoverMoves(this);
   private readonly popup = new LazyPopup(this, () => import("./dialog/cover-dialog"));
   /** All covers, for a room that shows only the heading. */
   private readonly list = new LazyPopup(this, () => import("#popup"));
-  private readonly resizeObserver = new ResizeObserver(() => {
-    if (this.offsetWidth !== this.width) this.fit = Fit.full;
-    this.requestUpdate();
-  });
-
-  override connectedCallback(): void {
-    super.connectedCallback();
-    this.resizeObserver.observe(this);
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.resizeObserver.disconnect();
-  }
 
   /** The tiles watch their own cover. */
   protected override entityIds(): readonly string[] {
@@ -114,15 +41,6 @@ export class Covers extends RoomElement {
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
     this.moves.use(this.session.entities);
-    if (changed.has("session")) this.fit = Fit.full;
-  }
-
-  /** Shortens the buttons step by step, all before anything is painted. */
-  protected override updated(changed: PropertyValues<this>): void {
-    super.updated(changed);
-    this.width = this.offsetWidth;
-    const { bar, fit } = this;
-    if (bar && fit < Fit.allIcons && bar.scrollWidth > bar.clientWidth + 1) this.fit = fit + 1;
   }
 
   protected override render(): TemplateResult {
@@ -130,12 +48,17 @@ export class Covers extends RoomElement {
     const title = localize.text("cover.title");
     const isCollapsed = room.covers_collapsed && room.covers.length > 0;
     return html`
-      <rp-section .icon=${mdiWindowShutterOpen} .heading=${title}>
-        ${isCollapsed ? this.renderTitle(title) : nothing}
-        <div class="bar ${this.fit === Fit.allIcons ? "tight" : ""}" slot="actions">
-          ${this.renderMoveAll(isCollapsed)}
-          ${room.cover_actions.map((action) => this.renderAction(action))}
-        </div>
+      <rp-section
+        .icon=${mdiWindowShutterOpen}
+        .heading=${title}
+        .opensPopup=${isCollapsed}
+        @heading-pressed=${this.expand}
+      >
+        <rp-button-bar
+          slot="actions"
+          .buttons=${[...this.moveButtons(isCollapsed), ...this.actionButtons()]}
+          @button-pressed=${this.press}
+        ></rp-button-bar>
         ${isCollapsed ? nothing : this.renderCovers()}
       </rp-section>
       ${
@@ -165,14 +88,6 @@ export class Covers extends RoomElement {
     `;
   }
 
-  private renderTitle(title: string): TemplateResult {
-    return html`
-      <button class="title" slot="title" aria-haspopup="dialog" @click=${this.expand}>
-        ${title}<rp-icon .path=${mdiChevronRight}></rp-icon>
-      </button>
-    `;
-  }
-
   private renderCovers(): TemplateResult {
     return html`
       <div class="covers">
@@ -191,42 +106,39 @@ export class Covers extends RoomElement {
   }
 
   /** A single cover needs these only if its card, which has the same, is not shown. */
-  private renderMoveAll(isCollapsed: boolean): TemplateResult | typeof nothing {
-    const { covers, cover_targets } = this.session.room;
-    const isSingle = covers.length <= 1 && cover_targets.length === 1;
-    if (cover_targets.length === 0 || (isSingle && !isCollapsed)) return nothing;
-    return html`
-      ${this.renderMove("close", mdiWindowShutter, isSingle)}
-      ${this.renderMove("open", mdiWindowShutterOpen, isSingle)}
-    `;
+  private moveButtons(isCollapsed: boolean): readonly BarButton[] {
+    const { room, localize } = this.session;
+    const isSingle = room.covers.length <= 1 && room.cover_targets.length === 1;
+    if (room.cover_targets.length === 0 || (isSingle && !isCollapsed)) return [];
+    const button = (key: "open" | "close", icon: string, sign: string): BarButton => {
+      const short = localize.text(`cover.${key}`);
+      // On their own, the two shutters look too much alike.
+      return {
+        key,
+        icon,
+        sign,
+        short,
+        label: isSingle ? short : localize.text(`cover.${key}_all`),
+      };
+    };
+    return [
+      button("close", mdiWindowShutter, mdiArrowDown),
+      button("open", mdiWindowShutterOpen, mdiArrowUp),
+    ];
   }
 
-  private renderMove(command: "open" | "close", icon: string, isSingle: boolean): TemplateResult {
-    const { localize } = this.session;
-    const short = localize.text(`cover.${command}`);
-    const label = isSingle ? short : localize.text(`cover.${command}_all`);
-    const hasText = this.fit < Fit.icons;
-    // On their own, the two shutters look too much alike.
-    const arrow = command === "open" ? mdiArrowUp : mdiArrowDown;
-    return html`
-      <button class="chip" aria-label=${label} data-command=${command} @click=${this.commandAll}>
-        <rp-icon .path=${hasText ? icon : arrow}></rp-icon>
-        ${hasText ? html`<span>${this.fit === Fit.full ? label : short}</span>` : nothing}
-        <rp-ripple></rp-ripple>
-      </button>
-    `;
+  private actionButtons(): readonly BarButton[] {
+    return this.session.room.cover_actions.map((action) => ({
+      key: action.entity,
+      icon: action.icon,
+      label: displayName(action, this.entity(action.entity)),
+    }));
   }
 
-  private renderAction(action: RoomEntity): TemplateResult {
-    const { entity, icon } = action;
-    const name = displayName(action, this.entity(entity));
-    return html`
-      <button class="chip" aria-label=${name} data-entity=${entity} @click=${this.activate}>
-        ${icon ? html`<rp-icon .path=${icon}></rp-icon>` : nothing}
-        ${icon && this.fit === Fit.allIcons ? nothing : html`<span>${name}</span>`}
-        <rp-ripple></rp-ripple>
-      </button>
-    `;
+  private press({ detail }: CustomEvent<string>): void {
+    const { room, actions } = this.session;
+    if (detail === "open" || detail === "close") this.send(room.cover_targets, detail);
+    else void actions.activate(detail);
   }
 
   private expand(): void {
@@ -252,18 +164,8 @@ export class Covers extends RoomElement {
     this.popup.close();
   }
 
-  private activate(event: Event): void {
-    const { entity } = (event.currentTarget as HTMLElement).dataset;
-    if (entity) void this.session.actions.activate(entity);
-  }
-
   private command(event: CustomEvent<CoverCommand>): void {
     this.send([(event.currentTarget as CoverTile | CoverDialog).cover.entity], event.detail);
-  }
-
-  private commandAll(event: Event): void {
-    const command = (event.currentTarget as HTMLElement).dataset["command"] as CoverCommand;
-    this.send(this.session.room.cover_targets, command);
   }
 
   private send(entityIds: readonly string[], command: CoverCommand): void {

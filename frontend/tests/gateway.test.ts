@@ -84,10 +84,11 @@ test("activates each kind of entity in its own way", async () => {
 test("switches lights, and switches that stand for one", async () => {
   const callService = vi.fn(async () => undefined);
   const { setLightPower } = createRoomActions({ callService }, vi.fn());
-  await setLightPower("light.a", true);
-  await setLightPower("switch.a", false);
+  expect(await setLightPower(["light.a"], true)).toBe(true);
+  expect(await setLightPower(["light.a", "switch.a", "light.b"], false)).toBe(true);
   expect(callService.mock.calls).toEqual([
     ["light", "turn_on", ["light.a"]],
+    ["light", "turn_off", ["light.a", "light.b"]],
     ["switch", "turn_off", ["switch.a"]],
   ]);
 });
@@ -105,6 +106,9 @@ describe("watchRoom", () => {
           climate_target: true,
           cover_actions: [],
           covers_collapsed: false,
+          lights_buttons: true,
+          lights_collapsed: false,
+          tab_names: true,
         },
       ],
       [null],

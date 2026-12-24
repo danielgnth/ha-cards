@@ -1,6 +1,5 @@
 export const en = {
   "action.failed": "That did not work. Please try again.",
-  "climate.details": "Show temperature controls",
   "climate.off": "Off",
   "climate.target": "Target temperature",
   "climate.title": "Heating",
@@ -17,6 +16,8 @@ export const en = {
   "cover.state_open": "Open",
   "cover.stop": "Stop",
   "cover.title": "Shutters",
+  "light.all_off": "All off",
+  "light.all_on": "All on",
   "light.brightness": "Brightness",
   "light.color": "Color",
   "light.color_temp": "Color temperature",
@@ -48,7 +49,6 @@ export type MessageKey = keyof typeof en;
 
 export const de: Record<MessageKey, string> = {
   "action.failed": "Das hat nicht geklappt. Bitte erneut versuchen.",
-  "climate.details": "Temperaturregler anzeigen",
   "climate.off": "Aus",
   "climate.target": "Zieltemperatur",
   "climate.title": "Heizung",
@@ -65,6 +65,8 @@ export const de: Record<MessageKey, string> = {
   "cover.state_open": "Offen",
   "cover.stop": "Stopp",
   "cover.title": "Rollläden",
+  "light.all_off": "Alle aus",
+  "light.all_on": "Alle an",
   "light.brightness": "Helligkeit",
   "light.color": "Farbe",
   "light.color_temp": "Farbtemperatur",

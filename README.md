@@ -9,8 +9,8 @@ such as the Shelly Wall Display: light scenes, lights, shutters and heating.
   frontend, only about 30 KB of script.
 - **Only relevant updates.** The page subscribes to the entities of its room. Home Assistant filters
   on the server, so the display never hears about the rest of the home.
-- **Feels like Home Assistant.** Same animations and the same popups: tap a light for
-  brightness, color and color temperature, the heating for its dial, or a shutter for its window.
+- **Feels like Home Assistant.** Same animations and the same popups: hold a light for brightness,
+  color and color temperature, tap the heating for its dial, or a shutter for its window.
 - **The same room in the sidebar** and as a dashboard card (`custom:room-panels-card`), following
   your theme.
 - **Connected with a code.** No typing of passwords on the wall, and no administrator rights for the
@@ -46,13 +46,15 @@ room follows them, or has its own when you choose **This room** there.
 | Scenes                                    | Order, name, icon and color can be set for each scene. The one activated last is highlighted, no matter how it was activated                    |
 | Lights                                    | Lights, and switches such as smart plugs with a lamp. A switch looks and works like a light without a dimmer                                    |
 | Shutters                                  | The popup offers the favorite positions chosen in Home Assistant's own popup, or 75%, 50% and 25%                                               |
-| Only the heading and buttons              | Hides the shutters. A tap on the heading shows them in a popup, or the popup of the only one                                                    |
+| Buttons for all lights                    | “All off” and “All on” next to the heading. Can be left out                                                                                     |
+| Only the heading and buttons              | Hides the lights or the shutters. A tap on the heading shows them in a popup                                                                    |
 | More buttons for all shutters             | Scenes, scripts, automations or buttons that move the shutters to other positions                                                               |
 | Other shutters for open all and close all | Only if these differ from the ones shown, for example slower variants                                                                           |
 | Thermostat                                | Filling in from an area prefers a Versatile Thermostat to the thermostat that it controls                                                       |
 | Target next to the temperature            | What the thermostat heats to, in the heading of the heating. On unless switched off                                                             |
 | Presets                                   | Which presets to show, and in which order                                                                                                       |
 | Tabs                                      | Buttons at the top that open other rooms. For things outside the room, such as the garden, add a room for them and hide it from the sidebar     |
+| Names on tabs                             | Or only icons. A room can have a shorter name for its tab, in its general settings                                                              |
 
 ## Setting up a Shelly Wall Display
 

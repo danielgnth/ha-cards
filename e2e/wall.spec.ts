@@ -94,7 +94,7 @@ test("sets the temperature in the popup of the heating", async ({ page }) => {
     socket.on("framesent", ({ payload }) => sent.push(String(payload))),
   );
   await page.reload();
-  await page.locator("rp-climate .title").tap();
+  await page.locator("rp-climate").getByRole("button", { name: "Heating" }).tap();
   const popup = page.locator("rp-climate-dialog");
   const target = popup.locator(".target");
   await expect(target).toHaveAttribute("aria-label", "18.0 °C");
@@ -123,7 +123,7 @@ for (const [width, height] of [
 ] as const) {
   test(`turns the dial of the heating at ${width}x${height}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height });
-    await page.locator("rp-climate .title").tap();
+    await page.locator("rp-climate").getByRole("button", { name: "Heating" }).tap();
     const popup = page.locator("rp-climate-dialog");
     await expect(page.getByRole("dialog")).toBeVisible();
     await page.waitForTimeout(500);
@@ -172,28 +172,58 @@ test("shows the time of the home", async ({ page }) => {
 const light = (page: Page, name: string): Locator =>
   page.locator("rp-light-tile", { hasText: name });
 
-test("switches a light with its icon", async ({ page }) => {
+const openLight = (page: Page, name: string): Promise<void> =>
+  light(page, name).getByRole("button").click({ delay: 600 });
+
+test("a tap switches a light, and holding it opens its popup", async ({ page }) => {
   const ceiling = light(page, "Ceiling");
-  const icon = ceiling.getByRole("button", { name: "Switch: Ceiling" });
-  await expect(icon).toHaveAttribute("aria-pressed", "true");
-  await icon.tap();
+  const button = ceiling.getByRole("button");
+  await expect(button).toHaveAttribute("aria-pressed", "true");
+  await button.tap();
   await expect(ceiling.locator(".status")).toHaveText("Off");
-  await icon.tap();
+  await button.tap();
   await expect(ceiling.locator(".status")).toHaveText("71%");
   await expect(page.locator("rp-light-dialog")).toHaveCount(0);
+
+  // With a finger, which stays there while the popup opens under it.
+  const box = await button.boundingBox();
+  if (!box) throw new Error("Not visible");
+  const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const client = await page.context().newCDPSession(page);
+  await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  await expect(page.getByRole("dialog", { name: "Ceiling" })).toBeVisible();
+  await page.waitForTimeout(400);
+  await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForTimeout(400);
+  await expect(page.getByRole("dialog", { name: "Ceiling" })).toBeVisible();
+  await expect(page.locator("rp-light-dialog .state")).toHaveText("71%");
 });
 
 test("shows a switch as a light", async ({ page }) => {
   await page.goto("/wall/bedroom");
   const lamp = light(page, "Wall lamp");
   await expect(lamp.locator(".status")).toHaveText("Aus");
-  // Without anything to set, the whole card switches it.
-  await lamp.getByRole("button", { name: /^Wall lamp/ }).tap();
+  await lamp.getByRole("button").tap();
   await expect(lamp.locator(".status")).toHaveText("An");
-  await expect(lamp.locator(".shape")).toHaveCSS("color", "rgb(255, 193, 7)");
-  await lamp.getByRole("button", { name: "Schalten: Wall lamp" }).tap();
+  await expect(lamp.locator(".icon")).toHaveCSS("color", "rgb(255, 193, 7)");
+  // There is nothing to open, so this is a tap too.
+  await lamp.getByRole("button").click({ delay: 600 });
   await expect(lamp.locator(".status")).toHaveText("Aus");
   await expect(page.locator("rp-light-dialog")).toHaveCount(0);
+});
+
+test("switches all lights, in buttons as large as those of the scenes", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 480 });
+  const lights = page.locator("rp-lights");
+  const status = lights.locator(".status");
+  await lights.getByRole("button", { name: "All off" }).tap();
+  // How many there are depends on the tests of the editor.
+  const count = await status.count();
+  await expect(status).toHaveText(Array(count).fill("Off"));
+  await lights.getByRole("button", { name: "All on" }).tap();
+  await expect(status).toHaveText(Array(count).fill(/^(On|\d+%)$/));
+  const height = (await lights.locator("rp-light-tile").first().boundingBox())?.height;
+  expect(height).toBe((await page.locator("rp-scenes button").first().boundingBox())?.height);
 });
 
 /** Presses in the middle of an element, at a height between 0 (top) and 1. */
@@ -211,9 +241,7 @@ for (const [width, height] of [
 ] as const) {
   test(`dims a light in its popup at ${width}x${height}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height });
-    await light(page, "Ceiling")
-      .getByRole("button", { name: /^Ceiling/ })
-      .tap();
+    await openLight(page, "Ceiling");
     const popup = page.locator("rp-light-dialog");
     await expect(page.getByRole("dialog", { name: "Ceiling" })).toBeVisible();
     // Let it move in before measuring.
@@ -367,8 +395,8 @@ test("shows focus outlines for keyboards only", async ({ page }) => {
   // Like browsers that do not focus a tapped button. They would outline the first
   // button of the popup.
   await light(page, "Ceiling")
-    .locator(".surface")
-    .evaluate((button: HTMLElement) => button.click());
+    .getByRole("button")
+    .evaluate((button: HTMLElement) => button.dispatchEvent(new Event("contextmenu")));
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.waitForTimeout(400);
   expect(await outlined(page), "after opening").toEqual([]);
@@ -384,9 +412,7 @@ test("closes the popup next to it, with Escape and by pulling it down", async ({
   await page.setViewportSize({ width: 720, height: 1280 });
   const popup = page.getByRole("dialog");
   const open = async (): Promise<void> => {
-    await light(page, "Ceiling")
-      .getByRole("button", { name: /^Ceiling/ })
-      .tap();
+    await openLight(page, "Ceiling");
     await expect(popup).toBeVisible();
     await page.waitForTimeout(400);
   };
@@ -455,14 +481,12 @@ async function swipe(page: Page, from: Locator, distance: number, stepMs = 16): 
 }
 
 test("sets color and color temperature", async ({ page }, testInfo) => {
-  await light(page, "LED strip")
-    .getByRole("button", { name: /^LED strip/ })
-    .tap();
+  await openLight(page, "LED strip");
   const popup = page.locator("rp-light-dialog");
   await popup.getByRole("radio", { name: "Color", exact: true }).tap();
   await page.waitForTimeout(400);
   await page.screenshot({ path: testInfo.outputPath("popup-color.png") });
-  const shape = light(page, "LED strip").locator(".shape");
+  const shape = light(page, "LED strip").locator(".icon");
   // Right edge of the wheel: pure red.
   await press(page, popup.getByRole("img", { name: "Color" }), 0.5, 0.98);
   await expect(shape).toHaveCSS("color", /^rgb\(255, \d{1,2}, \d{1,2}\)$/);
@@ -495,7 +519,7 @@ test("shows the shutters in a popup, and all buttons in one line", async ({ page
   await page.setViewportSize({ width: 480, height: 480 });
   await page.goto("/wall/bedroom");
   const covers = page.locator("rp-covers");
-  const buttons = covers.locator(".chip");
+  const buttons = covers.locator("rp-button-bar button");
   await expect(buttons).toHaveCount(4);
   const tiles = page.locator("rp-cover-tile");
   await expect(tiles).toHaveCount(0);

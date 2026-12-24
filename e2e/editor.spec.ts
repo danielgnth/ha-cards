@@ -77,15 +77,24 @@ test("colors a scene", async ({ page }, testInfo) => {
 
 test("changes the language and hides the shutters", async ({ page }, testInfo) => {
   await expect(preview(page).locator("rp-cover-tile")).toHaveCount(2);
-  // In the order of the page: sidebar, shutters, heating.
+  // In the order of the page: sidebar, two for the lights, shutters, heating.
   const switches = editor(page).locator(
     "rp-editor-form ha-card > ha-form ha-switch, .extra ha-switch",
   );
   await switches.nth(1).click();
+  await expect(preview(page).getByRole("button", { name: "All off" })).toHaveCount(0);
+  await switches.nth(2).click();
+  await expect(preview(page).locator("rp-light-tile")).toHaveCount(0);
+  await preview(page).getByRole("button", { name: "Lights" }).click();
+  await expect(preview(page).locator("rp-popup rp-light-tile")).not.toHaveCount(0);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("editor-lights.png") });
+  await preview(page).getByRole("button", { name: "Close", exact: true }).first().click();
+  await switches.nth(3).click();
   await expect(preview(page).locator("rp-cover-tile")).toHaveCount(0);
   const target = preview(page).locator('[data-reading="target"]');
   await expect(target).toHaveCount(1);
-  await switches.nth(2).click();
+  await switches.nth(4).click();
   await expect(target).toHaveCount(0);
 
   await group(page, "language").getByRole("radio", { name: "This room" }).click();
@@ -123,7 +132,7 @@ test("adds an entity with Home Assistant's picker", async ({ page }) => {
 
 test("creates and deletes a room", async ({ page }) => {
   await editor(page).getByRole("button", { name: "New room" }).click();
-  const name = editor(page).locator("rp-editor-form").getByRole("textbox", { name: "Name" });
+  const name = editor(page).locator("rp-editor-form").getByRole("textbox", { name: /^Name/ });
   await name.fill("Garden");
   await editor(page).locator(".save").click();
   await expect(editor(page).getByText("already is a room")).toBeVisible();
@@ -145,7 +154,7 @@ test("shows the size of the chosen display", async ({ page }, testInfo) => {
   const frame = page.locator("rp-editor-preview iframe");
   await expect(frame).toHaveCSS("width", "1280px");
   // Popups stay inside of the display.
-  await preview(page).locator("rp-light-tile .surface").first().click();
+  await preview(page).locator("rp-light-tile button").first().click({ delay: 600 });
   await expect(preview(page).getByRole("dialog")).toBeVisible();
   await page.waitForTimeout(400);
   await page.screenshot({ path: testInfo.outputPath("editor-popup.png") });

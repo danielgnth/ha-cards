@@ -27,6 +27,22 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** The buttons next to a heading, which are elements of their own. */
+const bar = async (element: LitElement) => {
+  const found = query(element, "rp-button-bar") as HTMLElementTagNameMap["rp-button-bar"];
+  await found.updateComplete;
+  const buttons = [...(found.shadowRoot?.querySelectorAll("button") ?? [])];
+  return {
+    labels: buttons.map((button) => button.textContent?.trim()),
+    press: (key: string) => query(found, `[data-key="${key}"]`).click(),
+  };
+};
+const pressHeading = async (element: LitElement) => {
+  const section = query(element, "rp-section") as HTMLElementTagNameMap["rp-section"];
+  await section.updateComplete;
+  query(section, '[aria-haspopup="dialog"]').click();
+};
+
 describe("rendering", () => {
   test("only the tile of a changed entity renders again", async () => {
     const covers = ["cover.a", "cover.b"].map((id) => ({
@@ -99,6 +115,57 @@ describe("scenes", () => {
   });
 });
 
+describe("all lights", () => {
+  const show = async (count: number, settings: { buttons?: boolean; collapsed?: boolean }) => {
+    const lights = ["light.a", "switch.b"]
+      .slice(0, count)
+      .map((id) => ({ entity: id, name: id, icon: null }));
+    const setLightPower = vi.fn(async () => true);
+    const states = {
+      "light.a": entity("on", { supported_color_modes: ["brightness"] }),
+      "switch.b": entity("on"),
+    };
+    const room = {
+      lights,
+      lights_buttons: settings.buttons ?? true,
+      lights_collapsed: settings.collapsed ?? false,
+    };
+    const element = await mount("rp-lights", session(room, states, { setLightPower }));
+    const tiles = () => [...(element.shadowRoot?.querySelectorAll("rp-light-tile") ?? [])];
+    return { element, setLightPower, tiles, ...(await bar(element)) };
+  };
+
+  test("switches all of them, and shows that at once", async () => {
+    const { labels, press, setLightPower, tiles } = await show(2, {});
+    expect(labels).toEqual(["All off", "All on"]);
+    press("off");
+    expect(setLightPower).toHaveBeenCalledExactlyOnceWith(["light.a", "switch.b"], false);
+    await Promise.all(tiles().map((tile) => tile.updateComplete));
+    expect(tiles().map((tile) => query(tile, ".status").textContent)).toEqual(["Off", "Off"]);
+  });
+
+  test("has no buttons if nobody wants them, or for a single light", async () => {
+    expect((await show(2, { buttons: false })).labels).toEqual([]);
+    expect((await show(1, {})).labels).toEqual([]);
+    expect((await show(1, { collapsed: true })).labels).toEqual(["Off", "On"]);
+  });
+
+  test("shows only the heading, and the lights in a popup", async () => {
+    const { element, tiles } = await show(2, { collapsed: true });
+    expect(tiles()).toHaveLength(0);
+    await pressHeading(element);
+    const popup = await vi.waitFor(() => query(element, "rp-popup"));
+    const [first] = tiles();
+    expect(tiles()).toHaveLength(2);
+    await first?.updateComplete;
+    if (first) query(first, "button").dispatchEvent(new Event("contextmenu"));
+    await vi.waitFor(() => query(element, "rp-light-dialog"));
+    popup.dispatchEvent(new CustomEvent("closed"));
+    await element.updateComplete;
+    expect(tiles()).toHaveLength(0);
+  });
+});
+
 describe("lights", () => {
   test("two quick taps are not undone by the answer to the first", async () => {
     const setLightPower = vi.fn(async () => true);
@@ -114,15 +181,15 @@ describe("lights", () => {
       value.entities.apply(new Map([["light.a", entity(state)]]));
       await tile.updateComplete;
     };
-    const isOn = () => query(tile, ".icon").getAttribute("aria-pressed");
+    const isOn = () => query(tile, "button").getAttribute("aria-pressed");
 
-    query(tile, ".icon").click();
+    query(tile, "button").click();
     await tile.updateComplete;
-    query(tile, ".icon").click();
+    query(tile, "button").click();
     await tile.updateComplete;
     expect(setLightPower.mock.calls).toEqual([
-      ["light.a", true],
-      ["light.a", false],
+      [["light.a"], true],
+      [["light.a"], false],
     ]);
     await report("on");
     expect(isOn()).toBe("false");
@@ -134,7 +201,7 @@ describe("lights", () => {
   });
 });
 
-describe("tapping a light", () => {
+describe("tapping and holding a light", () => {
   const setup = async (modes: string[]) => {
     const setLightPower = vi.fn(async () => true);
     const value = session(
@@ -148,9 +215,38 @@ describe("tapping a light", () => {
     return { element, setLightPower, tile };
   };
 
-  test("opens the popup of a dimmable light", async () => {
+  const point = (tile: HTMLElement, type: string, clientX = 0) =>
+    query(tile, "button").dispatchEvent(
+      new PointerEvent(type, { isPrimary: true, clientX, clientY: 0 }),
+    );
+
+  test("a tap switches it, also if it can be dimmed", async () => {
     const { element, setLightPower, tile } = await setup(["brightness"]);
-    query(tile, ".surface").click();
+    point(tile, "pointerdown");
+    point(tile, "pointerup");
+    query(tile, "button").click();
+    expect(setLightPower).toHaveBeenCalledExactlyOnceWith(["light.a"], false);
+    expect(element.shadowRoot?.querySelector("rp-light-dialog")).toBeNull();
+  });
+
+  test("holding opens the popup, and letting go does not switch it", async () => {
+    const { element, setLightPower, tile } = await setup(["brightness"]);
+    vi.useFakeTimers();
+    // This one becomes a scroll.
+    point(tile, "pointerdown");
+    point(tile, "pointermove", 30);
+    vi.advanceTimersByTime(1_000);
+    const selected = vi.fn();
+    tile.addEventListener("light-selected", selected);
+    expect(selected).not.toHaveBeenCalled();
+    point(tile, "pointerdown");
+    vi.advanceTimersByTime(500);
+    expect(selected).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+    // Android reports it as well.
+    query(tile, "button").dispatchEvent(new Event("contextmenu"));
+    expect(selected).toHaveBeenCalledOnce();
+    query(tile, "button").click();
     await vi.waitFor(() => query(element, "rp-light-dialog"));
     expect(setLightPower).not.toHaveBeenCalled();
     query(element, "rp-light-dialog").dispatchEvent(new CustomEvent("closed"));
@@ -158,10 +254,11 @@ describe("tapping a light", () => {
     expect(element.shadowRoot?.querySelector("rp-light-dialog")).toBeNull();
   });
 
-  test("switches a light without anything to adjust", async () => {
+  test("a light without anything to adjust has no popup to hold it for", async () => {
     const { setLightPower, tile } = await setup(["onoff"]);
-    query(tile, ".surface").click();
-    expect(setLightPower).toHaveBeenCalledWith("light.a", false);
+    query(tile, "button").dispatchEvent(new Event("contextmenu"));
+    query(tile, "button").click();
+    expect(setLightPower).toHaveBeenCalledWith(["light.a"], false);
   });
 });
 
@@ -278,18 +375,17 @@ describe("covers", () => {
         covers_collapsed: isCollapsed,
       };
       const element = await mount("rp-covers", session(room, states, { activate }));
-      const buttons = [...(element.shadowRoot?.querySelectorAll(".chip") ?? [])];
-      const labels = buttons.map((button) => button.textContent?.trim());
+      const { labels, press } = await bar(element);
       const tiles = () => element.shadowRoot?.querySelectorAll("rp-cover-tile").length;
-      return { activate, element, labels, tiles };
+      return { activate, element, labels, press, tiles };
     };
 
     test("shows all covers in a popup, and one of them in its own", async () => {
-      const { activate, element, labels, tiles } = await show(2, true);
+      const { activate, element, labels, press, tiles } = await show(2, true);
       expect([tiles(), labels]).toEqual([0, ["Close all", "Open all", "Half"]]);
-      query(element, '[data-entity="scene.half"]').click();
+      press("scene.half");
       expect(activate).toHaveBeenCalledExactlyOnceWith("scene.half");
-      query(element, ".title").click();
+      await pressHeading(element);
       const popup = await vi.waitFor(() => query(element, "rp-popup"));
       expect(tiles()).toBe(2);
       query(query(element, "rp-cover-tile"), ".surface").click();
@@ -302,7 +398,7 @@ describe("covers", () => {
     test("opens the popup of a single cover directly", async () => {
       const { element, labels } = await show(1, true);
       expect(labels).toEqual(["Close", "Open", "Half"]);
-      query(element, ".title").click();
+      await pressHeading(element);
       await vi.waitFor(() => query(element, "rp-cover-dialog"));
       expect(element.shadowRoot?.querySelector("rp-popup")).toBeNull();
     });
@@ -578,4 +674,18 @@ describe("clock", () => {
     await clock.updateComplete;
     expect(query(clock, "time").textContent).toMatch(/^\d\d:\d\d$/);
   });
+});
+
+test("tabs can show only icons", async () => {
+  const element = document.createElement("rp-tabs");
+  element.links = [{ slug: "garden", name: "Garden", icon: "M0" }];
+  element.localize = session({}).localize;
+  document.body.append(element);
+  await element.updateComplete;
+  const tab = () => query(element, '[data-slug="garden"]');
+  expect(tab().textContent?.trim()).toBe("Garden");
+  element.hasNames = false;
+  await element.updateComplete;
+  expect(tab().textContent?.trim()).toBe("");
+  expect(tab().getAttribute("aria-label")).toBe("Garden");
 });

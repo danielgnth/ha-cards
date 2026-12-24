@@ -1,10 +1,4 @@
-import {
-  mdiChevronRight,
-  mdiHomeThermometer,
-  mdiThermometer,
-  mdiThermostat,
-  mdiWaterPercent,
-} from "@mdi/js";
+import { mdiHomeThermometer, mdiThermometer, mdiThermostat, mdiWaterPercent } from "@mdi/js";
 import { css, html, nothing, type TemplateResult } from "lit";
 import { customElement } from "lit/decorators.js";
 import {
@@ -26,14 +20,6 @@ export class Climate extends RoomElement {
     css`
       :host {
         display: block;
-      }
-      .title {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        min-height: 32px;
-        font-size: 14px;
-        font-weight: 500;
       }
       .reading {
         display: flex;
@@ -116,8 +102,12 @@ export class Climate extends RoomElement {
     const view = climate ? climateView(climate, this.entity(climate.entity)) : undefined;
     const hasPopup = view !== undefined && (view.canSetTarget || view.canSwitch);
     return html`
-      <rp-section .icon=${mdiHomeThermometer} .heading=${localize.text("climate.title")}>
-        ${hasPopup ? this.renderTitle() : nothing}
+      <rp-section
+        .icon=${mdiHomeThermometer}
+        .heading=${localize.text("climate.title")}
+        .opensPopup=${hasPopup}
+        @heading-pressed=${this.openPopup}
+      >
         ${this.renderReadings(view)}
         ${climate && view ? this.renderControls(climate, view, hasPopup) : nothing}
       </rp-section>
@@ -129,22 +119,6 @@ export class Climate extends RoomElement {
             ></rp-climate-dialog>`
           : nothing
       }
-    `;
-  }
-
-  private renderTitle(): TemplateResult {
-    const { localize } = this.session;
-    return html`
-      <button
-        class="title"
-        slot="title"
-        aria-haspopup="dialog"
-        title=${localize.text("climate.details")}
-        @click=${this.openPopup}
-      >
-        ${localize.text("climate.title")}
-        <rp-icon .path=${mdiChevronRight}></rp-icon>
-      </button>
     `;
   }
 
