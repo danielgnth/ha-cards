@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.0](https://github.com/danielgnth/ha-cards/compare/v0.2.0...v0.3.0) (2026-12-24)
+
+### Features
+
+* **climate:** show the target next to the temperature ([a7d6ff6](https://github.com/danielgnth/ha-cards/commit/a7d6ff668ad3adc54dbb6e9a75235baa121e4f86))
+* **covers:** collapse the shutters into a popup, with own buttons for all of them ([d6c417a](https://github.com/danielgnth/ha-cards/commit/d6c417a64be557bbf2132c8e53279d3116ef8fbc))
+* **editor:** choose the color of a scene from matching ones ([4aa8898](https://github.com/danielgnth/ha-cards/commit/4aa88981cac8f7d6e131c6fa5d01602d1c0c89cc))
+* **offline:** show a screen while Home Assistant is out of reach ([b800576](https://github.com/danielgnth/ha-cards/commit/b800576c335ae99c7f8ef8e916ea2b41cfb6f6c6))
+* **popup:** close popups by pulling them down anywhere ([f593e39](https://github.com/danielgnth/ha-cards/commit/f593e39556feb33fec049542c176f1d67ef7f0f2))
+* **room:** set the language for all displays or per room, and slide between tabs ([d19fd92](https://github.com/danielgnth/ha-cards/commit/d19fd924afaaa4cda453561045e773cae07cb845))
+
+### Bug Fixes
+
+* **covers:** keep shutters where the finger lets go ([f3acf92](https://github.com/danielgnth/ha-cards/commit/f3acf9235a1d5c68df72d4657a48e1f034de0ea4))
+* **lights:** fill the whole row ([f033974](https://github.com/danielgnth/ha-cards/commit/f033974746895b8471c9c9f924e0ac7545c61861))
+
 ## [0.2.0](https://github.com/danielgnth/ha-cards/compare/v0.1.0...v0.2.0) (2026-12-24)
 
 ### Features
