@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/danielgnth/ha-cards/compare/v0.5.0...v0.6.0) (2026-12-24)
+
+### Features
+
+* **actions:** switch modes and run scripts, also for the lights and shutters of all rooms ([912dbfa](https://github.com/danielgnth/ha-cards/commit/912dbfa5cc722186dbf356ce34691f1f155473f7))
+* **cameras:** show pictures of cameras, and live video in a popup ([c0f4c34](https://github.com/danielgnth/ha-cards/commit/c0f4c34c5fbb48d2c191843602b7a47412e5165f))
+* **editor:** add pages that belong to the house instead of a room ([0670de2](https://github.com/danielgnth/ha-cards/commit/0670de21ee8dbe06f95c3a46b3e3bb06a045d877))
+* **status:** show low batteries, open windows, updates and more of the whole house ([07d41d2](https://github.com/danielgnth/ha-cards/commit/07d41d232f79b8809041058868b452829778d9d6))
+
+### Bug Fixes
+
+* **room:** share the lines of scenes and lights evenly ([f1fdf2a](https://github.com/danielgnth/ha-cards/commit/f1fdf2aeef15887f220ab8e574bd11699781d01c))
+
 ## [0.5.0](https://github.com/danielgnth/ha-cards/compare/v0.4.0...v0.5.0) (2026-12-24)
 
 ### Features

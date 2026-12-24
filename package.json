@@ -1,6 +1,6 @@
 {
   "name": "ha-room-panels",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
   "description": "Fast per-room dashboards for Home Assistant wall panels",
   "license": "MIT",
