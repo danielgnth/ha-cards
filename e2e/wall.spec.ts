@@ -70,30 +70,86 @@ test("moves one shutter or all of them", async ({ page }) => {
   await expect(first.locator(".status")).toHaveText("Open · 50%");
 });
 
-test("controls the heating", async ({ page }) => {
-  const climate = page.locator("rp-climate");
-  await climate.getByRole("button", { name: "Eco" }).tap();
-  await expect(climate.getByRole("button", { name: "Eco" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await climate.getByRole("button", { name: "Heating" }).tap();
-  await expect(climate.locator(".target")).toHaveText("18.0 °C");
+test("sets the temperature in the popup of the heating", async ({ page }) => {
+  await page.locator("rp-climate").getByRole("button", { name: "Eco" }).tap();
+  await expect(
+    page.locator("rp-climate .card").getByRole("button", { name: "Eco" }),
+  ).toHaveAttribute("aria-pressed", "true");
   const sent: string[] = [];
   page.on("websocket", (socket) =>
     socket.on("framesent", ({ payload }) => sent.push(String(payload))),
   );
   await page.reload();
-  await climate.getByRole("button", { name: "Heating" }).tap();
-  await climate.getByRole("button", { name: "Raise temperature" }).tap();
-  await climate.getByRole("button", { name: "Raise temperature" }).tap();
-  await expect(climate.locator(".target")).toHaveText("19.0 °C");
+  await page.locator("rp-climate .title").tap();
+  const popup = page.locator("rp-climate-dialog");
+  const target = popup.locator(".target");
+  await expect(target).toHaveAttribute("aria-label", "18.0 °C");
+  await popup.getByRole("button", { name: "Raise temperature" }).tap();
+  await popup.getByRole("button", { name: "Raise temperature" }).tap();
+  await expect(target).toHaveAttribute("aria-label", "19.0 °C");
   const commands = (): string[] => sent.filter((frame) => frame.includes("set_temperature"));
   await expect.poll(() => commands().length).toBe(1);
   expect(commands()[0]).toContain('"temperature":19');
-  await page.reload();
-  await climate.getByRole("button", { name: "Heating" }).tap();
-  await expect(climate.locator(".target")).toHaveText("19.0 °C");
+
+  await popup.getByRole("radio", { name: "Comfort" }).tap();
+  await expect(target).toHaveAttribute("aria-label", "21.0 °C");
+  await popup.getByRole("button", { name: "Turn heating off" }).tap();
+  await expect(popup.locator(".target")).toHaveText("Off");
+  await popup.getByRole("button", { name: "Turn heating on" }).tap();
+  await expect(target).toHaveAttribute("aria-label", "21.0 °C");
+  await popup.getByRole("button", { name: "Close" }).tap();
+  await expect(popup).toHaveCount(0);
+});
+
+for (const [width, height] of [
+  [480, 480],
+  [960, 480],
+  [720, 1280],
+  [1280, 800],
+] as const) {
+  test(`turns the dial of the heating at ${width}x${height}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await page.locator("rp-climate .title").tap();
+    const popup = page.locator("rp-climate-dialog");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: testInfo.outputPath(`heating-${width}x${height}.png`) });
+    // Everything is reachable without scrolling.
+    await expect(popup.locator("rp-button-group")).toBeInViewport({ ratio: 1 });
+    await expect(popup.getByRole("button", { name: "Close" })).toBeInViewport({ ratio: 1 });
+
+    const box = await popup.locator("rp-dial svg").boundingBox();
+    if (!box) throw new Error("Not visible");
+    const at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const;
+    // The top is the middle of the range, which is 7 to 35 degrees.
+    await page.mouse.click(...at(0.5, 0.047));
+    await expect(popup.locator(".target")).toHaveAttribute("aria-label", "21.0 °C");
+    // Dragged past the end on the right, it stays at the maximum.
+    await page.mouse.move(...at(0.5, 0.047));
+    await page.mouse.down();
+    await page.mouse.move(...at(0.953, 0.5), { steps: 5 });
+    await page.mouse.move(...at(0.7, 0.95), { steps: 5 });
+    await expect(popup.locator(".target")).toHaveAttribute("aria-label", "35.0 °C");
+    await page.mouse.move(...at(0.047, 0.5), { steps: 8 });
+    await page.mouse.up();
+    await expect(popup.locator(".target")).toHaveAttribute("aria-label", /^1[12]\.\d °C$/);
+  });
+}
+
+test("shows the time of the home", async ({ page }) => {
+  const now = await page.evaluate(() =>
+    new Date().toLocaleTimeString("de", {
+      timeZone: "Europe/Berlin",
+      hour: "2-digit",
+      minute: "2-digit",
+    }),
+  );
+  const shown = await page.locator("rp-clock time").textContent();
+  const minutes = (time: string | null): number => {
+    const [hour = 0, minute = 0] = (time ?? "").split(":").map(Number);
+    return hour * 60 + minute;
+  };
+  expect(Math.abs(minutes(shown) - minutes(now))).toBeLessThanOrEqual(1);
 });
 
 const light = (page: Page, name: string): Locator =>

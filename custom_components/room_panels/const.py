@@ -8,6 +8,7 @@ CONF_DEV_SERVER: Final = "dev_server"
 
 CONF_AREA: Final = "area"
 CONF_CLIMATE: Final = "climate"
+CONF_CLOCK: Final = "clock"
 CONF_CLIMATE_PRESETS: Final = "climate_presets"
 CONF_COLOR: Final = "color"
 CONF_COVERS: Final = "covers"
@@ -15,6 +16,7 @@ CONF_COVER_TARGETS: Final = "cover_targets"
 CONF_ENTITY: Final = "entity"
 CONF_HUMIDITY: Final = "humidity"
 CONF_ICON: Final = "icon"
+CONF_LAYOUT: Final = "layout"
 CONF_LIGHTS: Final = "lights"
 CONF_LINKS: Final = "links"
 CONF_NAME: Final = "name"
@@ -22,6 +24,8 @@ CONF_ROOMS: Final = "rooms"
 CONF_SCENES: Final = "scenes"
 CONF_SHOW_IN_SIDEBAR: Final = "show_in_sidebar"
 CONF_TEMPERATURE: Final = "temperature"
+
+SECTIONS: Final = ("scenes", "lights", "covers", "climate")
 
 DEFAULT_ROOM_ICON: Final = "mdi:sofa"
 

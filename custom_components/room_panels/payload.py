@@ -49,7 +49,10 @@ async def async_room_payload(
         "name": room.name,
         "language": hass.config.language,
         "temperature_unit": hass.config.units.temperature_unit,
+        "time_zone": hass.config.time_zone,
         "build": build,
+        "clock": room.clock,
+        "layout": room.layout,
         "scenes": [
             {**item_payload(scene), "color": scene.color} for scene in room.scenes
         ],

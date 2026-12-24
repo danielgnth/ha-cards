@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { Room } from "#domain";
 import type { HomeAssistantGateway } from "#gateway";
-import { type RoomDraft, withSuggestion } from "../src/editor/draft";
+import { moveSection, type RoomDraft, withSuggestion } from "../src/editor/draft";
 import { createPreviewGateway, PREVIEW_SLUG } from "../src/editor/preview-gateway";
 import { errorText, textsFor } from "../src/editor/texts";
 import { room } from "./helpers";
@@ -66,4 +66,13 @@ test("explains errors, also unexpected ones", () => {
   const texts = textsFor("en");
   expect(errorText(texts, "name_taken")).toContain("already");
   expect(errorText(texts, "timeout")).toBe(texts.error_unknown);
+});
+
+test("moves sections within and between columns", () => {
+  const layout = { left: ["scenes", "lights"], right: ["covers", "climate"] } as const;
+  expect(moveSection(layout, "scenes", "left", 1).left).toEqual(["lights", "scenes"]);
+  expect(moveSection(layout, "climate", "left", 0)).toEqual({
+    left: ["climate", "scenes", "lights"],
+    right: ["covers"],
+  });
 });

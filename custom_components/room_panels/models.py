@@ -1,6 +1,6 @@
 """The configured room, independent of how Home Assistant stores it."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Self
 
@@ -8,12 +8,14 @@ from .const import (
     CONF_AREA,
     CONF_CLIMATE,
     CONF_CLIMATE_PRESETS,
+    CONF_CLOCK,
     CONF_COLOR,
     CONF_COVER_TARGETS,
     CONF_COVERS,
     CONF_ENTITY,
     CONF_HUMIDITY,
     CONF_ICON,
+    CONF_LAYOUT,
     CONF_LIGHTS,
     CONF_LINKS,
     CONF_NAME,
@@ -54,6 +56,9 @@ class RoomConfig:
     icon: str = DEFAULT_ROOM_ICON
     show_in_sidebar: bool = True
     area: str | None = None
+    clock: bool = False
+    layout: Mapping[str, Sequence[str]] | None = None
+    """Sections by column, `left` and `right`. Without it, displays decide."""
     scenes: tuple[RoomItem, ...] = ()
     lights: tuple[RoomItem, ...] = ()
     covers: tuple[RoomItem, ...] = ()
@@ -79,6 +84,8 @@ class RoomConfig:
             icon=config.get(CONF_ICON) or DEFAULT_ROOM_ICON,
             show_in_sidebar=config.get(CONF_SHOW_IN_SIDEBAR, True),
             area=config.get(CONF_AREA),
+            clock=config.get(CONF_CLOCK, False),
+            layout=config.get(CONF_LAYOUT),
             scenes=items(CONF_SCENES),
             lights=items(CONF_LIGHTS),
             covers=covers,

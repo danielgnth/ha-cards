@@ -52,6 +52,7 @@ async def test_adds_changes_and_removes_rooms(call, loaded) -> None:
         ({"slug": "gone", "name": "A", "config": {}}, "room_missing"),
         ({"name": "A", "config": {"climate": "nonsense"}}, "invalid"),
         ({"name": "A", "config": {"unknown": 1}}, "invalid"),
+        ({"name": "A", "config": {"layout": {"left": ["nonsense"]}}}, "invalid"),
     ],
 )
 async def test_refuses_unusable_rooms(call, loaded, data, code) -> None:
@@ -68,12 +69,17 @@ async def test_previews_without_saving(hass: HomeAssistant, call, loaded) -> Non
         "area": area.id,
         "scenes": [{"entity": "scene.a", "icon": "mdi:sofa", "color": [1, 2, 3]}],
         "links": ["living_room"],
+        "clock": True,
+        # Empty columns are left out by the form.
+        "layout": {"left": ["climate", "scenes"], "right": []},
     }
     room = (await call("preview", name="New", config=config))["result"]
     assert (room["slug"], room["name"]) == ("preview", "New")
     assert room["scenes"][0]["color"] == "rgb(1, 2, 3)"
     assert room["scenes"][0]["icon"].startswith("M")
     assert room["links"][0]["name"] == "Living room"
+    assert (room["clock"], room["time_zone"]) == (True, hass.config.time_zone)
+    assert room["layout"] == {"left": ["climate", "scenes"], "right": []}
     assert dict(loaded.data) == before
 
 

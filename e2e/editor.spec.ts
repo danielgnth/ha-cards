@@ -101,3 +101,49 @@ test("shows the size of the chosen display", async ({ page }, testInfo) => {
   await page.waitForTimeout(400);
   await page.screenshot({ path: testInfo.outputPath("editor-popup.png") });
 });
+
+test("arranges the sections by dragging and with buttons", async ({ page }) => {
+  const layout = editor(page).locator("rp-editor-layout");
+  const sections = (side: string): Locator => layout.locator(`ul[data-side="${side}"] li`);
+  const names = (side: string): Promise<(string | null)[]> =>
+    sections(side).evaluateAll((items) => items.map((item) => item.getAttribute("data-section")));
+  await editor(page)
+    .getByRole("combobox")
+    .selectOption({ label: "Shelly Wall Display X2 (960 × 480)" });
+  const columns = preview(page).locator("rp-room-content .column");
+  await expect(columns).toHaveCount(2);
+  await expect(columns.nth(0).locator("rp-climate")).toHaveCount(0);
+
+  // Drag the heating to the top of the left column.
+  const from = await layout.locator('li[data-section="climate"] .handle').boundingBox();
+  const to = await layout.locator('li[data-section="scenes"] .handle').boundingBox();
+  if (!from || !to) throw new Error("Not visible");
+  await page.mouse.move(from.x + 40, from.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 20, from.y + 10, { steps: 5 });
+  await page.mouse.move(to.x + 40, to.y + 8, { steps: 15 });
+  await page.waitForTimeout(300);
+  await page.mouse.up();
+  await expect.poll(() => names("left")).toEqual(["climate", "scenes", "lights"]);
+  await expect.poll(() => names("right")).toEqual(["covers"]);
+  await expect(columns.nth(0).locator("rp-climate")).toHaveCount(1);
+
+  // And back with the button.
+  await layout
+    .locator('li[data-section="climate"]')
+    .getByRole("button", { name: "Move to the other column" })
+    .click();
+  await expect.poll(() => names("right")).toEqual(["climate", "covers"]);
+  await expect(columns.nth(1).locator("rp-climate")).toHaveCount(1);
+  await editor(page).locator(".discard").click();
+  await expect.poll(() => names("right")).toEqual(["covers", "climate"]);
+});
+
+test("switches the clock on and off", async ({ page }) => {
+  await expect(preview(page).locator("rp-clock")).toBeVisible();
+  // The first switch of the form.
+  await editor(page).locator("rp-editor-form ha-switch").first().click();
+  await expect(preview(page).locator("rp-clock")).toHaveCount(0);
+  await editor(page).locator(".discard").click();
+  await expect(preview(page).locator("rp-clock")).toBeVisible();
+});

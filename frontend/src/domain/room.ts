@@ -21,6 +21,16 @@ export interface RoomClimate {
   readonly presets: readonly string[];
 }
 
+/** The parts of a room, by name of their feature. */
+export const SECTIONS = ["scenes", "lights", "covers", "climate"] as const;
+export type Section = (typeof SECTIONS)[number];
+
+/** On narrow displays, the right column follows below the left one. */
+export interface RoomLayout {
+  readonly left: readonly Section[];
+  readonly right: readonly Section[];
+}
+
 /** Another room that can be opened from this one. */
 export interface RoomLink {
   readonly slug: string;
@@ -33,8 +43,13 @@ export interface Room {
   readonly name: string;
   readonly language: string;
   readonly temperature_unit: string;
+  /** IANA name, as displays may be set to another one. */
+  readonly time_zone: string;
   /** Changes whenever the served frontend changes. */
   readonly build: string;
+  readonly clock: boolean;
+  /** `null` until someone arranges the sections. */
+  readonly layout: RoomLayout | null;
   readonly scenes: readonly RoomScene[];
   readonly lights: readonly RoomEntity[];
   readonly covers: readonly RoomEntity[];
@@ -62,4 +77,26 @@ export function watchedEntityIds(room: Room): string[] {
     room.humidity,
   ];
   return [...new Set(ids.filter((id): id is string => Boolean(id)))].sort();
+}
+
+const DEFAULT_LAYOUT: RoomLayout = { left: ["scenes", "lights"], right: ["covers", "climate"] };
+
+/** Every section exactly once, also those that did not exist when the layout was saved. */
+export function completeLayout(layout: RoomLayout | null | undefined): RoomLayout {
+  if (!layout) return DEFAULT_LAYOUT;
+  const placed = new Set<Section>();
+  const place = (sections: readonly Section[]): Section[] =>
+    sections.filter((section) => {
+      const isNew = SECTIONS.includes(section) && !placed.has(section);
+      placed.add(section);
+      return isNew;
+    });
+  const left = place(layout.left);
+  const right = place(layout.right);
+  const missing = (column: readonly Section[]): Section[] =>
+    column.filter((section) => !placed.has(section));
+  return {
+    left: [...left, ...missing(DEFAULT_LAYOUT.left)],
+    right: [...right, ...missing(DEFAULT_LAYOUT.right)],
+  };
 }

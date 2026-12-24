@@ -176,12 +176,11 @@ describe("climate", () => {
     };
     const states = { "climate.a": thermostat(20), "climate.b": thermostat(10) };
     const value = session({ climate: { entity: "climate.a", presets: [] } }, states, actions);
-    const element = await mount("rp-climate", value);
-    query(element, ".title").click();
-    await element.updateComplete;
+    await import("../src/features/climate/dialog/climate-dialog");
+    const element = await mount("rp-climate-dialog", value);
     return { ...actions, element, value };
   };
-  const target = (element: Element) => query(element, ".target").textContent?.trim();
+  const target = (element: Element) => query(element, ".target").getAttribute("aria-label");
 
   test("sends quick taps as one command and waits for the thermostat", async () => {
     const { element, value, setClimateTarget } = await setup();
@@ -214,10 +213,43 @@ describe("climate", () => {
   test("a preset replaces a pending target", async () => {
     const { element, setClimateTarget, setClimatePreset } = await setup();
     query(element, '[data-direction="1"]').click();
-    query(element, '[data-preset="eco"]').click();
+    query(element, "rp-button-group").dispatchEvent(
+      new CustomEvent("choice-pressed", { detail: "eco" }),
+    );
     await vi.advanceTimersByTimeAsync(1_000);
     expect(setClimatePreset).toHaveBeenCalledWith("climate.a", "eco");
     expect(setClimateTarget).not.toHaveBeenCalled();
+  });
+
+  test("the dial sends its value at once", async () => {
+    const { element, setClimateTarget } = await setup();
+    const dial = query(element, "rp-dial");
+    dial.dispatchEvent(new CustomEvent("slider-moved", { detail: 23.5 }));
+    await element.updateComplete;
+    expect(target(element)).toBe("23.5 °C");
+    expect(setClimateTarget).not.toHaveBeenCalled();
+    dial.dispatchEvent(new CustomEvent("slider-moved"));
+    dial.dispatchEvent(new CustomEvent("slider-changed", { detail: 23.5 }));
+    expect(setClimateTarget).toHaveBeenCalledExactlyOnceWith("climate.a", 23.5);
+    await element.updateComplete;
+    expect(target(element)).toBe("23.5 °C");
+  });
+
+  test("closing the popup does not lose a change", async () => {
+    const { element, setClimateTarget } = await setup();
+    query(element, '[data-direction="1"]').click();
+    element.remove();
+    expect(setClimateTarget).toHaveBeenCalledExactlyOnceWith("climate.a", 20.5);
+  });
+
+  test("a thermostat without presets shows its target", async () => {
+    const thermostat = entity("heat", { temperature: 20, supported_features: ALL_FEATURES });
+    const value = session(
+      { climate: { entity: "climate.a", presets: [] } },
+      { "climate.a": thermostat },
+    );
+    const element = await mount("rp-climate", value);
+    expect(query(element, ".open").textContent).toContain("20.0 °C");
   });
 
   test("shows a sensor in its own unit", async () => {
@@ -229,5 +261,27 @@ describe("climate", () => {
       ),
     );
     expect(query(element, '[data-reading="temperature"]').textContent?.trim()).toBe("68.0 °F");
+  });
+});
+
+describe("clock", () => {
+  test("shows the time of the home and follows it", async () => {
+    vi.useFakeTimers({ now: new Date("2026-07-01T10:59:30Z") });
+    const clock = document.createElement("rp-clock");
+    clock.timeZone = "Europe/Berlin";
+    document.body.append(clock);
+    await clock.updateComplete;
+    const time = () => query(clock, "time").textContent;
+    expect(time()).toBe("12:59");
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(time()).toBe("13:00");
+  });
+
+  test("copes with an unknown time zone", async () => {
+    const clock = document.createElement("rp-clock");
+    clock.timeZone = "Mars/Base";
+    document.body.append(clock);
+    await clock.updateComplete;
+    expect(query(clock, "time").textContent).toMatch(/^\d\d:\d\d$/);
   });
 });

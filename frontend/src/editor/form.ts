@@ -1,9 +1,11 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
+import { completeLayout, type RoomLayout } from "#domain";
 import type { DraftItem, RoomConfig, RoomDraft } from "./draft";
 import type { Hass } from "./hass";
 import type { EditorTexts } from "./texts";
 import "./items";
+import "./layout";
 
 type ListKey = "scenes" | "lights" | "covers";
 
@@ -52,6 +54,7 @@ export class EditorForm extends LitElement {
           { name: "name", required: true, selector: { text: {} } },
           { name: "area", selector: { area: {} } },
           { name: "icon", selector: { icon: {} } },
+          { name: "clock", selector: { boolean: {} } },
           { name: "show_in_sidebar", selector: { boolean: {} } },
         ])}
         ${
@@ -61,6 +64,15 @@ export class EditorForm extends LitElement {
               </ha-button>`
             : html`<p>${texts.area_help}</p>`
         }
+      </ha-card>
+      <ha-card>
+        <h2>${texts.layout}</h2>
+        <rp-editor-layout
+          .texts=${texts}
+          .layout=${completeLayout(config.layout)}
+          @layout-changed=${this.changeLayout}
+        ></rp-editor-layout>
+        <p>${texts.layout_help}</p>
       </ha-card>
       ${this.renderList("scenes", texts.scenes, texts.add_scene, "scene")}
       ${this.renderList("lights", texts.lights, texts.add_light, "light")}
@@ -167,6 +179,10 @@ export class EditorForm extends LitElement {
   private changeList(event: CustomEvent<readonly DraftItem[]>): void {
     const key = (event.currentTarget as HTMLElement).dataset["list"] as ListKey;
     this.announce({ ...this.draft, config: { ...this.draft.config, [key]: event.detail } });
+  }
+
+  private changeLayout(event: CustomEvent<RoomLayout>): void {
+    this.announce({ ...this.draft, config: { ...this.draft.config, layout: event.detail } });
   }
 
   private fill(): void {

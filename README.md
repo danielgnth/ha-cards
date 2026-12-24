@@ -9,8 +9,8 @@ such as the Shelly Wall Display: light scenes, lights, shutters and heating.
   frontend, only about 28 KB of script.
 - **Only relevant updates.** The page subscribes to the entities of its room. Home Assistant filters
   on the server, so the display never hears about the rest of the home.
-- **Feels like Home Assistant.** Same animations and the same popup for lights: tap the icon to
-  switch, the tile for brightness, color and color temperature.
+- **Feels like Home Assistant.** Same animations and the same popups: tap a light for
+  brightness, color and color temperature, or the heating for its dial.
 - **The same room in the sidebar** and as a dashboard card (`custom:room-panels-card`), following
   your theme.
 - **Made to be left alone.** Displays reconnect after restarts, follow configuration changes and
@@ -34,6 +34,8 @@ Rooms can be changed at any time. Open displays update on their own.
 | Setting                                   | Use                                                                                                                                             |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | Area                                      | Its temperature and humidity sensors are used, also when you change them later in the settings of the area. The fields for sensors replace them |
+| Time in the top right                     | In the time zone of Home Assistant                                                                                                              |
+| Layout                                    | Drag the sections within and between two columns. Narrow displays show the left column first, then the right one                                |
 | Scenes                                    | Order, name, icon and color can be set for each scene. The one activated last is highlighted, no matter how it was activated                    |
 | Other shutters for open all and close all | Only if these differ from the ones shown, for example slower variants                                                                           |
 | Presets                                   | Which presets to show, and in which order                                                                                                       |
