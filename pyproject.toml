@@ -9,7 +9,7 @@ dev = [
     # Pins the matching Home Assistant release.
     "pytest-homeassistant-custom-component==0.13.375",
     # The frontend that release asks for. Needed to run Home Assistant locally.
-    "home-assistant-frontend==20260930.5",
+    "home-assistant-frontend==20261125.7",
     "import-linter>=2.18",
     "mypy>=2.5",
     "ruff>=0.17",
