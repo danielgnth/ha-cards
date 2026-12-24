@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import {
   activeSceneId,
   climateView,
+  completeLayout,
   coverView,
   lightView,
   steppedTarget,
@@ -28,6 +29,23 @@ describe("watchedEntityIds", () => {
       }),
     );
     expect(ids).toEqual(["climate.room", "cover.window", "sensor.temperature"]);
+  });
+});
+
+describe("completeLayout", () => {
+  test("has a default", () => {
+    expect(completeLayout(null)).toEqual({
+      left: ["scenes", "lights"],
+      right: ["covers", "climate"],
+    });
+  });
+
+  test("shows every section once, whatever was stored", () => {
+    const stored = { left: ["climate", "climate", "gone"], right: ["scenes", "climate"] };
+    expect(completeLayout(stored as unknown as Parameters<typeof completeLayout>[0])).toEqual({
+      left: ["climate", "lights"],
+      right: ["scenes", "covers"],
+    });
   });
 });
 

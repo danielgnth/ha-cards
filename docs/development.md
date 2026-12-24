@@ -78,7 +78,8 @@ Things that are easy to get wrong:
 Home Assistant's elements only exist inside its frontend, so ours imitate them. Sizes, colors and
 timings come from its sources: `ha-control-slider`, `ha-tile-icon`, `ha-adaptive-dialog`, the
 Material ripple. Use `<rp-ripple>` in every button, `<rp-popup>` for popups, and 180 ms
-`ease-in-out` for changes of state. Load popups with a dynamic `import()`, as the lights do.
+`ease-in-out` for changes of state. Open popups through `LazyPopup`, which
+loads their code separately.
 
 ### The editor
 
@@ -94,19 +95,19 @@ there is nothing to keep in sync when the look of a room changes.
 Each directory in `frontend/src` is a module. Its `index.ts` is the facade and the only file others
 may import, as `#name`. `.dependency-cruiser.mjs` defines who may use whom and enforces it.
 
-| Module       | Role                                                                | May use                          |
-| ------------ | ------------------------------------------------------------------- | -------------------------------- |
-| `domain`     | Room and entity logic, plain functions                              |                                  |
-| `i18n`       | Texts and number formats                                            |                                  |
-| `ui`         | Design tokens, icon, section, ripple                                |                                  |
-| `popup`      | Dialog or bottom sheet, like Home Assistant's                       | ui                               |
-| `session`    | What features get: states, actions, texts. `RoomElement` base class | domain, i18n                     |
-| `gateway`    | The only code that talks to Home Assistant                          | domain, session                  |
-| `features/*` | Scenes, lights, covers, climate, tabs. Do not know each other       | domain, i18n, session, ui, popup |
-| `room`       | Puts the features together                                          | all of the above                 |
-| `editor`     | The page in the sidebar: form, preview, and its own commands        | domain, gateway, room, ui        |
-| `lovelace`   | Adapters for the Home Assistant frontend                            | gateway, room, ui                |
-| `entries`    | What browsers load                                                  | gateway, room, lovelace, editor  |
+| Module       | Role                                                                 | May use                          |
+| ------------ | -------------------------------------------------------------------- | -------------------------------- |
+| `domain`     | Room and entity logic, plain functions                               |                                  |
+| `i18n`       | Texts and number formats                                             |                                  |
+| `ui`         | Design tokens, icon, section, ripple                                 |                                  |
+| `popup`      | Dialog or bottom sheet, like Home Assistant's                        | ui                               |
+| `session`    | What features get: states, actions, texts. `RoomElement` base class  | domain, i18n                     |
+| `gateway`    | The only code that talks to Home Assistant                           | domain, session                  |
+| `features/*` | Scenes, lights, covers, climate, tabs, clock. Do not know each other | domain, i18n, session, ui, popup |
+| `room`       | Puts the features together                                           | all of the above                 |
+| `editor`     | The page in the sidebar: form, preview, and its own commands         | domain, gateway, room, ui        |
+| `lovelace`   | Adapters for the Home Assistant frontend                             | gateway, room, ui                |
+| `entries`    | What browsers load                                                   | gateway, room, lovelace, editor  |
 
 The Python modules have layers too, defined in `pyproject.toml` and enforced by import-linter.
 
@@ -116,7 +117,8 @@ The Python modules have layers too, defined in `pyproject.toml` and enforced by 
    entities to `watchedEntityIds()`, or the page will not receive them.
 2. Create `features/<name>/` with an element extending `RoomElement`. Return the entities it shows
    from `entityIds()`: it renders again only when one of those changes.
-3. Import it in `features/index.ts` and place it in `room/room-content.ts`.
+3. Import it in `features/index.ts`. If it is a section, add it to `SECTIONS` in `const.py` and
+   `domain/room.ts`, and to `room/room-content.ts`.
 4. Add its fields to `editor/draft.ts`, `editor/form.ts` and `editor/texts.ts`.
 
 ## Lint rules

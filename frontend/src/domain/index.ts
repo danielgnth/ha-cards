@@ -12,11 +12,15 @@ export {
 } from "./entity";
 export { type LightView, lightView } from "./light";
 export {
+  completeLayout,
   type Room,
   type RoomClimate,
   type RoomEntity,
+  type RoomLayout,
   type RoomLink,
   type RoomScene,
+  SECTIONS,
+  type Section,
   watchedEntityIds,
 } from "./room";
 export { activeSceneId } from "./scene";

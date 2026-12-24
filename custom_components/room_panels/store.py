@@ -15,12 +15,14 @@ from .const import (
     CONF_AREA,
     CONF_CLIMATE,
     CONF_CLIMATE_PRESETS,
+    CONF_CLOCK,
     CONF_COLOR,
     CONF_COVER_TARGETS,
     CONF_COVERS,
     CONF_ENTITY,
     CONF_HUMIDITY,
     CONF_ICON,
+    CONF_LAYOUT,
     CONF_LIGHTS,
     CONF_LINKS,
     CONF_NAME,
@@ -28,6 +30,7 @@ from .const import (
     CONF_SCENES,
     CONF_SHOW_IN_SIDEBAR,
     CONF_TEMPERATURE,
+    SECTIONS,
 )
 from .models import RoomConfig
 
@@ -41,11 +44,18 @@ _ITEMS = [
     }
 ]
 
+_LAYOUT = {
+    probatio.Optional("left", default=list): [probatio.In(SECTIONS)],
+    probatio.Optional("right", default=list): [probatio.In(SECTIONS)],
+}
+
 _CONFIG_SCHEMA = probatio.Schema(
     {
         probatio.Optional(CONF_AREA): cv.string,
         probatio.Optional(CONF_ICON): cv.icon,
         probatio.Optional(CONF_SHOW_IN_SIDEBAR, default=True): cv.boolean,
+        probatio.Optional(CONF_CLOCK): cv.boolean,
+        probatio.Optional(CONF_LAYOUT): _LAYOUT,
         probatio.Optional(CONF_SCENES): _ITEMS,
         probatio.Optional(CONF_LIGHTS): _ITEMS,
         probatio.Optional(CONF_COVERS): _ITEMS,

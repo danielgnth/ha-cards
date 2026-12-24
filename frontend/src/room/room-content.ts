@@ -1,6 +1,7 @@
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import type { Room } from "#domain";
+import { repeat } from "lit/directives/repeat.js";
+import { completeLayout, type Room, type Section } from "#domain";
 import type { HomeAssistantGateway } from "#gateway";
 import { createLocalizer, type MessageKey } from "#i18n";
 import type { RoomSession } from "#session";
@@ -14,12 +15,18 @@ export class RoomContent extends LitElement {
       :host {
         display: block;
       }
-      .sections {
+      .columns {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
         align-items: start;
         gap: 20px 16px;
       animation: appear 180ms ease-in-out;
+      }
+      .column {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        min-width: 0;
       }
       .message {
         margin: 0;
@@ -79,17 +86,28 @@ export class RoomContent extends LitElement {
 
   private renderRoom(session: RoomSession): TemplateResult {
     const { room, localize } = session;
-    const hasClimate = room.climate || room.temperature || room.humidity;
-    const sections = [
-      room.scenes.length > 0 ? html`<rp-scenes .session=${session}></rp-scenes>` : nothing,
-      room.lights.length > 0 ? html`<rp-lights .session=${session}></rp-lights>` : nothing,
-      room.covers.length > 0 ? html`<rp-covers .session=${session}></rp-covers>` : nothing,
-      hasClimate ? html`<rp-climate .session=${session}></rp-climate>` : nothing,
-    ];
-    if (sections.every((section) => section === nothing)) {
+    const { left, right } = completeLayout(room.layout);
+    const columns = [left, right]
+      .map((sections) => sections.filter((section) => hasContent(room, section)))
+      .filter((sections) => sections.length > 0);
+    if (columns.length === 0) {
       return html`<p class="message">${localize.text("room.empty")}</p>`;
     }
-    return html`<div class="sections">${sections}</div>`;
+    return html`
+      <div class="columns">
+        ${columns.map(
+          (sections) => html`
+            <div class="column">
+              ${repeat(
+                sections,
+                (section) => section,
+                (section) => renderSection(section, session),
+              )}
+            </div>
+          `,
+        )}
+      </div>
+    `;
   }
 
   private renderNotice(text: (key: MessageKey) => string): TemplateResult | typeof nothing {
@@ -106,6 +124,24 @@ export class RoomContent extends LitElement {
     this.dispatchEvent(
       new CustomEvent<Room>("room-loaded", { bubbles: true, composed: true, detail: room }),
     );
+  }
+}
+
+function hasContent(room: Room, section: Section): boolean {
+  if (section === "climate") return Boolean(room.climate || room.temperature || room.humidity);
+  return room[section].length > 0;
+}
+
+function renderSection(section: Section, session: RoomSession): TemplateResult {
+  switch (section) {
+    case "scenes":
+      return html`<rp-scenes .session=${session}></rp-scenes>`;
+    case "lights":
+      return html`<rp-lights .session=${session}></rp-lights>`;
+    case "covers":
+      return html`<rp-covers .session=${session}></rp-covers>`;
+    case "climate":
+      return html`<rp-climate .session=${session}></rp-climate>`;
   }
 }
 

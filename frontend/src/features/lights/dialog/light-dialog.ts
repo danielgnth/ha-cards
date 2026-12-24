@@ -1,5 +1,5 @@
-import { mdiBrightness6, mdiPalette, mdiPower, mdiThermometer } from "@mdi/js";
-import { css, html, nothing, type TemplateResult } from "lit";
+import { mdiBrightness6, mdiPalette, mdiThermometer } from "@mdi/js";
+import { css, html, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import {
   cssColor,
@@ -11,8 +11,8 @@ import {
   type RoomEntity,
 } from "#domain";
 import type { MessageKey } from "#i18n";
+import type { Choice } from "#popup";
 import { OptimisticValue, RoomElement } from "#session";
-import { buttonReset } from "#ui";
 import "#popup";
 import "./color-wheel";
 import "./slider";
@@ -33,7 +33,6 @@ const GRADIENT_STEPS = 8;
 @customElement("rp-light-dialog")
 export class LightDialog extends RoomElement {
   static override styles = [
-    buttonReset,
     css`
       p {
         margin: 0;
@@ -66,48 +65,6 @@ export class LightDialog extends RoomElement {
         width: 45vh;
         min-width: 200px;
         max-width: 320px;
-      }
-      .group {
-        position: relative;
-        display: flex;
-        border-radius: 28px;
-        background: var(--rp-control);
-      }
-      .group button {
-        position: relative;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 48px;
-        height: 48px;
-        overflow: hidden;
-        border-radius: 50%;
-        transition: color 180ms ease-in-out;
-      }
-      .group button[aria-checked="true"] {
-        color: var(--rp-background);
-      }
-      .group button:disabled {
-        opacity: 0.4;
-      }
-      .separator {
-        width: 1px;
-        margin: 4px 1px;
-        background: var(--rp-control-active);
-      }
-      .choices {
-        position: relative;
-        display: flex;
-      }
-      .thumb {
-        position: absolute;
-        top: 4px;
-        left: 4px;
-        width: 40px;
-        height: 40px;
-        border-radius: 50%;
-        background: var(--rp-text);
-        transition: transform 180ms ease-in-out;
       }
       @keyframes appear {
         from {
@@ -239,44 +196,26 @@ export class LightDialog extends RoomElement {
 
   private renderGroup(view: LightView, isOn: boolean): TemplateResult {
     const { localize } = this.session;
-    const choices: Control[] = ["brightness"];
-    if (view.hueSaturation) choices.push("color");
-    if (view.kelvin) choices.push("color_temp");
-    const offset = Math.max(0, choices.indexOf(this.control)) * 48;
+    const controls: Control[] = ["brightness"];
+    if (view.hueSaturation) controls.push("color");
+    if (view.kelvin) controls.push("color_temp");
+    const choices = controls.map(
+      (value): Choice => ({
+        value,
+        icon: CONTROLS[value].icon,
+        label: localize.text(CONTROLS[value].label),
+      }),
+    );
     return html`
-      <div class="group">
-        <button
-          aria-label=${localize.text("light.toggle")}
-          aria-pressed=${isOn}
-          ?disabled=${!view.available}
-          @click=${this.toggle}
-        >
-          <rp-icon .path=${mdiPower}></rp-icon><rp-ripple></rp-ripple>
-        </button>
-        ${
-          choices.length === 1
-            ? nothing
-            : html`
-                <span class="separator"></span>
-                <div class="choices" role="radiogroup">
-                  <span class="thumb" style="transform:translateX(${offset}px)"></span>
-                  ${choices.map(
-                    (choice) => html`
-                      <button
-                        role="radio"
-                        aria-label=${localize.text(CONTROLS[choice].label)}
-                        aria-checked=${choice === this.control}
-                        data-control=${choice}
-                        @click=${this.choose}
-                      >
-                        <rp-icon .path=${CONTROLS[choice].icon}></rp-icon><rp-ripple></rp-ripple>
-                      </button>
-                    `,
-                  )}
-                </div>
-              `
-        }
-      </div>
+      <rp-button-group
+        .isOn=${isOn}
+        .powerLabel=${localize.text("light.toggle")}
+        .choices=${choices.length > 1 ? choices : []}
+        .value=${this.control}
+        .disabled=${!view.available}
+        @power-pressed=${this.toggle}
+        @choice-pressed=${this.choose}
+      ></rp-button-group>
     `;
   }
 
@@ -284,12 +223,12 @@ export class LightDialog extends RoomElement {
     this.dispatchEvent(new CustomEvent("closed"));
   }
 
-  private choose(event: Event): void {
-    this.control = (event.currentTarget as HTMLElement).dataset["control"] as Control;
+  private choose({ detail }: CustomEvent<Control>): void {
+    this.control = detail;
   }
 
-  private toggle(event: Event): void {
-    const turnOn = (event.currentTarget as HTMLElement).getAttribute("aria-pressed") !== "true";
+  private toggle(): void {
+    const turnOn = !this.power.resolve(lightView(this.entity(this.light.entity)).isOn);
     this.brightness.clear();
     void this.power.run(turnOn, this.session.actions.setLightPower(this.light.entity, turnOn));
   }

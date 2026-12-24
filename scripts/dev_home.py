@@ -29,6 +29,7 @@ USER = {"name": "Developer", "username": "dev", "password": "dev", "language": "
 ROOM = {
     "icon": "mdi:sofa",
     "show_in_sidebar": True,
+    "clock": True,
     "scenes": [
         {"entity": "scene.on", "color": [255, 235, 59]},
         {"entity": "scene.relaxing", "color": [255, 165, 0]},

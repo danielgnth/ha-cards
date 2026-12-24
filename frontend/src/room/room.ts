@@ -25,9 +25,19 @@ export class RoomView extends LitElement {
         user-select: none;
         -webkit-user-select: none;
       }
-      rp-tabs {
-        display: block;
+      .top {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        min-height: 44px;
         margin: 4px 0 16px;
+      }
+      rp-tabs {
+        flex: 1;
+        min-width: 0;
+      }
+      rp-clock {
+        margin: 0 4px 0 auto;
       }
     `,
   ];
@@ -50,21 +60,32 @@ export class RoomView extends LitElement {
   protected override render(): TemplateResult {
     const { home } = this;
     return html`
-      ${
-        home && (home.links.length > 0 || this.page !== undefined)
-          ? html`<rp-tabs
-              .links=${home.links}
-              .current=${this.page}
-              .localize=${createLocalizer(home.language)}
-              @page-selected=${this.open}
-            ></rp-tabs>`
-          : nothing
-      }
+      ${home ? this.renderTop(home) : nothing}
       <rp-room-content
         .gateway=${this.gateway}
         .slug=${this.page ?? this.slug}
         @room-loaded=${this.remember}
       ></rp-room-content>
+    `;
+  }
+
+  private renderTop(home: Room): TemplateResult | typeof nothing {
+    const hasTabs = home.links.length > 0 || this.page !== undefined;
+    if (!hasTabs && !home.clock) return nothing;
+    return html`
+      <div class="top">
+        ${
+          hasTabs
+            ? html`<rp-tabs
+                .links=${home.links}
+                .current=${this.page}
+                .localize=${createLocalizer(home.language)}
+                @page-selected=${this.open}
+              ></rp-tabs>`
+            : nothing
+        }
+        ${home.clock ? html`<rp-clock .timeZone=${home.time_zone}></rp-clock>` : nothing}
+      </div>
     `;
   }
 

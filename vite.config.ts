@@ -28,7 +28,7 @@ export default defineConfig({
   plugins: [
     litHmr(),
     splitIcons(),
-    releaseAssets({ budgets: { wall: 28 * KIB, lovelace: 28 * KIB } }),
+    releaseAssets({ budgets: { wall: 32 * KIB, lovelace: 32 * KIB } }),
   ],
   server: {
     port: 5173,
