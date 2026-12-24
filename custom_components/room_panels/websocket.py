@@ -156,8 +156,7 @@ class RoomSubscription:
                 self._hass,
                 registry.icons,
                 room,
-                # Rooms that were removed since are left out.
-                [registry.rooms[slug] for slug in room.links if slug in registry.rooms],
+                registry.linked_from(room),
                 assets.build,
             )
             if registry.assets is assets:

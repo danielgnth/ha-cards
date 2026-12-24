@@ -8,7 +8,7 @@ from pytest_homeassistant_custom_component.common import async_fire_time_changed
 from custom_components.room_panels.websocket import RELOAD_GRACE_SECONDS
 from homeassistant.auth.permissions import PolicyPermissions
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import area_registry as ar, entity_registry as er
 from homeassistant.util import dt as dt_util
 
 
@@ -156,3 +156,24 @@ async def test_follows_the_sensors_of_the_area(
     areas.async_delete(area.id)
     await client.send_json_auto_id({"type": "ping"})
     assert (await client.receive_json())["type"] == "pong"
+
+
+async def test_sends_the_favorite_positions_of_covers(
+    hass: HomeAssistant, loaded, client
+) -> None:
+    registry = er.async_get(hass)
+    entry = registry.async_get_or_create(
+        "cover", "test", "1", suggested_object_id="window"
+    )
+    room = await subscribe(client, "living_room")
+    assert room["covers"][0]["positions"] is None
+
+    options = {"favorite_positions": [80, 15, 80, 120]}
+    registry.async_update_entity_options(entry.entity_id, "cover", options)
+    room = (await client.receive_json())["event"]["room"]
+    assert room["covers"][0]["positions"] == [15, 80, 100]
+
+    options = {"favorite_positions": []}
+    registry.async_update_entity_options(entry.entity_id, "cover", options)
+    room = (await client.receive_json())["event"]["room"]
+    assert room["covers"][0]["positions"] == []

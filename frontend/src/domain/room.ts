@@ -15,6 +15,11 @@ export interface RoomScene extends RoomEntity {
   readonly color: string | null;
 }
 
+export interface RoomCover extends RoomEntity {
+  /** Favorite positions from Home Assistant, from closed to open. `null` if nobody chose any. */
+  readonly positions: readonly number[] | null;
+}
+
 export interface RoomClimate {
   readonly entity: string;
   /** Presets to offer, in order. Empty means everything the thermostat supports. */
@@ -50,9 +55,15 @@ export interface Room {
   readonly clock: boolean;
   /** `null` until someone arranges the sections. */
   readonly layout: RoomLayout | null;
+  /** Between two sections, in pixels. */
+  readonly section_spacing: number;
+  /** Above everything else. */
+  readonly top_spacing: number;
+  /** Above a popup that fills the display. */
+  readonly popup_spacing: number;
   readonly scenes: readonly RoomScene[];
   readonly lights: readonly RoomEntity[];
-  readonly covers: readonly RoomEntity[];
+  readonly covers: readonly RoomCover[];
   /** Covers driven by "open all" / "close all". */
   readonly cover_targets: readonly string[];
   readonly climate: RoomClimate | null;

@@ -19,6 +19,7 @@ from .const import (
     CONF_COLOR,
     CONF_COVER_TARGETS,
     CONF_COVERS,
+    CONF_DEFAULTS,
     CONF_ENTITY,
     CONF_HUMIDITY,
     CONF_ICON,
@@ -26,10 +27,17 @@ from .const import (
     CONF_LIGHTS,
     CONF_LINKS,
     CONF_NAME,
+    CONF_POPUP_SPACING,
     CONF_ROOMS,
     CONF_SCENES,
+    CONF_SECTION_SPACING,
     CONF_SHOW_IN_SIDEBAR,
     CONF_TEMPERATURE,
+    CONF_TOP_SPACING,
+    DEFAULT_POPUP_SPACING,
+    DEFAULT_SECTION_SPACING,
+    DEFAULT_TOP_SPACING,
+    MAX_SPACING,
     SECTIONS,
 )
 from .models import RoomConfig
@@ -49,24 +57,39 @@ _LAYOUT = {
     probatio.Optional("right", default=list): [probatio.In(SECTIONS)],
 }
 
+_SPACING = probatio.All(probatio.Coerce(int), probatio.Range(min=0, max=MAX_SPACING))
+
+# What can be set for all rooms. A room without one of these follows the default.
+_SHARED: dict[Any, Any] = {
+    probatio.Optional(CONF_CLOCK): cv.boolean,
+    probatio.Optional(CONF_LAYOUT): _LAYOUT,
+    probatio.Optional(CONF_SECTION_SPACING): _SPACING,
+    probatio.Optional(CONF_TOP_SPACING): _SPACING,
+    probatio.Optional(CONF_POPUP_SPACING): _SPACING,
+    probatio.Optional(CONF_CLIMATE_PRESETS): [cv.string],
+    probatio.Optional(CONF_LINKS): [cv.string],
+}
+
+_DEFAULTS_SCHEMA = probatio.Schema(_SHARED)
+
 _CONFIG_SCHEMA = probatio.Schema(
     {
+        **_SHARED,
         probatio.Optional(CONF_AREA): cv.string,
         probatio.Optional(CONF_ICON): cv.icon,
         probatio.Optional(CONF_SHOW_IN_SIDEBAR, default=True): cv.boolean,
-        probatio.Optional(CONF_CLOCK): cv.boolean,
-        probatio.Optional(CONF_LAYOUT): _LAYOUT,
         probatio.Optional(CONF_SCENES): _ITEMS,
         probatio.Optional(CONF_LIGHTS): _ITEMS,
         probatio.Optional(CONF_COVERS): _ITEMS,
         probatio.Optional(CONF_COVER_TARGETS): [cv.entity_id],
         probatio.Optional(CONF_CLIMATE): cv.entity_id,
-        probatio.Optional(CONF_CLIMATE_PRESETS): [cv.string],
         probatio.Optional(CONF_TEMPERATURE): cv.entity_id,
         probatio.Optional(CONF_HUMIDITY): cv.entity_id,
-        probatio.Optional(CONF_LINKS): [cv.string],
     }
 )
+
+# Here an empty list differs from following the default: no tabs, or all presets.
+_MAY_BE_EMPTY = (CONF_CLIMATE_PRESETS, CONF_LINKS)
 
 
 class RoomError(StrEnum):
@@ -99,13 +122,36 @@ def _without_empty(value: Any) -> Any:
     return value
 
 
-def clean_config(config: Mapping[str, Any]) -> dict[str, Any]:
-    """Return a valid configuration, or raise InvalidRoomError."""
+def _clean(schema: probatio.Schema, config: Mapping[str, Any]) -> dict[str, Any]:
+    empty: dict[str, Any] = {key: [] for key in _MAY_BE_EMPTY if config.get(key) == []}
     try:
-        cleaned: dict[str, Any] = _CONFIG_SCHEMA(_without_empty(config))
+        cleaned: dict[str, Any] = schema({**_without_empty(config), **empty})
     except probatio.Invalid as err:
         raise InvalidRoomError(RoomError.INVALID) from err
     return cleaned
+
+
+def clean_config(config: Mapping[str, Any]) -> dict[str, Any]:
+    """Return the valid configuration of a room, or raise InvalidRoomError."""
+    return _clean(_CONFIG_SCHEMA, config)
+
+
+def clean_defaults(defaults: Mapping[str, Any]) -> dict[str, Any]:
+    """Return valid settings for all rooms, or raise InvalidRoomError."""
+    return _clean(_DEFAULTS_SCHEMA, defaults)
+
+
+def stored_defaults(entry: ConfigEntry) -> dict[str, Any]:
+    """Return the settings for all rooms. Only the layout can be missing."""
+    return {
+        CONF_CLOCK: False,
+        CONF_SECTION_SPACING: DEFAULT_SECTION_SPACING,
+        CONF_TOP_SPACING: DEFAULT_TOP_SPACING,
+        CONF_POPUP_SPACING: DEFAULT_POPUP_SPACING,
+        CONF_CLIMATE_PRESETS: [],
+        CONF_LINKS: [],
+        **entry.data.get(CONF_DEFAULTS, {}),
+    }
 
 
 def stored_rooms(entry: ConfigEntry) -> dict[str, dict[str, Any]]:
@@ -114,9 +160,10 @@ def stored_rooms(entry: ConfigEntry) -> dict[str, dict[str, Any]]:
 
 
 def load_rooms(entry: ConfigEntry) -> list[RoomConfig]:
-    """Return all rooms."""
+    """Return all rooms, with the defaults for what they do not set themselves."""
+    defaults = stored_defaults(entry)
     return [
-        RoomConfig.from_config(slug, room[CONF_NAME], room)
+        RoomConfig.from_config(slug, room[CONF_NAME], {**defaults, **room})
         for slug, room in stored_rooms(entry).items()
     ]
 
@@ -144,31 +191,41 @@ def async_save_room(
     elif slug not in rooms:
         raise InvalidRoomError(RoomError.ROOM_MISSING)
     rooms[slug] = {CONF_NAME: name, **clean_config(config)}
-    _async_store(hass, entry, rooms)
+    _async_store(hass, entry, {CONF_ROOMS: rooms})
     return slug
 
 
 @callback
 def async_delete_room(hass: HomeAssistant, entry: ConfigEntry, slug: str) -> None:
-    """Remove a room, also from the tabs of other rooms."""
+    """Remove a room, also from all tabs."""
+
+    def without_link(config: Mapping[str, Any]) -> dict[str, Any]:
+        if CONF_LINKS not in config:
+            return dict(config)
+        return {**config, CONF_LINKS: [x for x in config[CONF_LINKS] if x != slug]}
+
     rooms = {
-        other: {
-            **room,
-            CONF_LINKS: [link for link in room.get(CONF_LINKS, ()) if link != slug],
-        }
+        other: without_link(room)
         for other, room in stored_rooms(entry).items()
         if other != slug
     }
-    _async_store(hass, entry, rooms)
+    defaults = without_link(entry.data.get(CONF_DEFAULTS, {}))
+    _async_store(hass, entry, {CONF_ROOMS: rooms, CONF_DEFAULTS: defaults})
+
+
+@callback
+def async_save_defaults(
+    hass: HomeAssistant, entry: ConfigEntry, defaults: Mapping[str, Any]
+) -> None:
+    """Change the settings for all rooms."""
+    _async_store(hass, entry, {CONF_DEFAULTS: clean_defaults(defaults)})
 
 
 @callback
 def _async_store(
-    hass: HomeAssistant, entry: ConfigEntry, rooms: dict[str, dict[str, Any]]
+    hass: HomeAssistant, entry: ConfigEntry, changes: dict[str, dict[str, Any]]
 ) -> None:
-    hass.config_entries.async_update_entry(
-        entry, data={**entry.data, CONF_ROOMS: rooms}
-    )
+    hass.config_entries.async_update_entry(entry, data={**entry.data, **changes})
 
 
 @callback

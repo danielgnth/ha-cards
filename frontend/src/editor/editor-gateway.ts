@@ -1,6 +1,7 @@
 import type { Room } from "#domain";
 import type { Connection } from "#gateway";
-import type { RoomConfig, RoomDraft, RoomSuggestion } from "./draft";
+import type { RoomDraft, RoomSuggestion } from "./draft";
+import type { Defaults } from "./shared-config";
 
 /** A display that logged in with a code. */
 export interface Display {
@@ -16,10 +17,13 @@ export interface EditorGateway {
   list(): Promise<readonly RoomDraft[]>;
   suggest(area: string): Promise<RoomSuggestion>;
   /** The room as a display would receive it, without saving it. */
-  preview(name: string, config: RoomConfig): Promise<Room>;
+  preview(draft: RoomDraft, defaults: Defaults): Promise<Room>;
   /** Resolves to the slug, which is part of the address of the room. */
   save(draft: RoomDraft): Promise<string>;
   remove(slug: string): Promise<void>;
+  /** The global settings. */
+  defaults(): Promise<Defaults>;
+  saveDefaults(defaults: Defaults): Promise<void>;
   displays(): Promise<readonly Display[]>;
   /** Logs in the display that shows this code. */
   pairDisplay(code: string): Promise<Display>;
@@ -32,9 +36,11 @@ export function createEditorGateway(connection: Connection): EditorGateway {
   return {
     list: () => send("list"),
     suggest: (area) => send("suggest", { area }),
-    preview: (name, config) => send("preview", { name, config }),
+    preview: (draft, defaults) => send("preview", { ...draft, defaults }),
     save: async (draft) => (await send<{ slug: string }>("save", { ...draft })).slug,
     remove: (slug) => send("delete", { slug }),
+    defaults: () => send("defaults"),
+    saveDefaults: (defaults) => send("save_defaults", { defaults }),
     displays: () => send("displays"),
     pairDisplay: (code) => send("pair_display", { code }),
     removeDisplay: (id) => send("remove_display", { display_id: id }),

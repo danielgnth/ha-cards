@@ -31,7 +31,7 @@ export class Climate extends RoomElement {
         display: flex;
         align-items: center;
         gap: 10px;
-        min-height: 40px;
+        min-height: 36px;
         font-size: 14px;
         font-weight: 500;
       }

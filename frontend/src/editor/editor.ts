@@ -7,14 +7,18 @@ import { buttonReset, tokens } from "#ui";
 import { type RoomDraft, withSuggestion } from "./draft";
 import { createEditorGateway, type EditorGateway, errorCode } from "./editor-gateway";
 import type { Hass } from "./hass";
+import type { Defaults } from "./shared-config";
 import { type EditorTexts, errorText, textsFor } from "./texts";
 import "./displays";
 import "./form";
+import "./global-form";
 import "./preview";
 
 const PREVIEW_DELAY_MS = 150;
 /** Key of the room that is not saved yet. Slugs cannot contain a space. */
 const NEW = "new room";
+/** Key of the settings for all rooms. */
+const GLOBAL = "all rooms";
 
 const EMPTY: RoomDraft = { slug: null, name: "", config: {} };
 
@@ -137,6 +141,9 @@ export class RoomPanelsEditor extends LitElement {
   @state() private saved: readonly RoomDraft[] = [];
   /** Changes that are not saved, by slug. Switching rooms does not lose them. */
   @state() private drafts: ReadonlyMap<string, RoomDraft> = new Map();
+  @state() private savedDefaults?: Defaults;
+  /** Changes to the global settings that are not saved. */
+  @state() private changedDefaults?: Defaults;
   @state() private selected = NEW;
   @state() private room?: Room;
   @state() private notice?: { readonly type: "success" | "error"; readonly text: string };
@@ -148,7 +155,7 @@ export class RoomPanelsEditor extends LitElement {
   private gateway!: HomeAssistantGateway;
   private editorGateway!: EditorGateway;
   private previewTimer = 0;
-  private previewed?: RoomDraft;
+  private previewed?: { readonly draft: RoomDraft; readonly defaults: Defaults };
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -163,7 +170,7 @@ export class RoomPanelsEditor extends LitElement {
 
   /** Asks before closing the page while something is not saved. */
   handleEvent(event: Event): void {
-    if (this.drafts.size > 0) event.preventDefault();
+    if (this.drafts.size > 0 || this.changedDefaults) event.preventDefault();
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
@@ -183,6 +190,16 @@ export class RoomPanelsEditor extends LitElement {
     return textsFor(this.hass.locale.language);
   }
 
+  private get defaults(): Defaults | undefined {
+    return this.changedDefaults ?? this.savedDefaults;
+  }
+
+  private get hasChanges(): boolean {
+    return this.selected === GLOBAL
+      ? this.changedDefaults !== undefined
+      : this.drafts.has(this.selected);
+  }
+
   private get draft(): RoomDraft {
     return (
       this.drafts.get(this.selected) ??
@@ -192,7 +209,7 @@ export class RoomPanelsEditor extends LitElement {
   }
 
   protected override render(): TemplateResult {
-    const { texts, draft, saved } = this;
+    const { texts, saved } = this;
     return html`
       <header>
         <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
@@ -217,6 +234,20 @@ export class RoomPanelsEditor extends LitElement {
             : nothing
         }
         <nav class="rooms">
+          <button
+            class="room"
+            aria-current=${this.selected === GLOBAL}
+            data-key=${GLOBAL}
+            @click=${this.select}
+          >
+            <strong>${texts.global_title}</strong>
+            ${
+              this.changedDefaults
+                ? html`<small class="unsaved">${texts.unsaved}</small>`
+                : html`<small>${texts.global_tile}</small>`
+            }
+            <rp-ripple></rp-ripple>
+          </button>
           ${saved.map((room) => this.renderRoom(room))}
           <button
             class="room new"
@@ -230,21 +261,36 @@ export class RoomPanelsEditor extends LitElement {
           </button>
         </nav>
         <div class="columns">
-          ${keyed(
-            this.selected,
-            html`<rp-editor-form
-              .hass=${this.hass}
-              .texts=${texts}
-              .draft=${draft}
-              .others=${saved.filter((room) => room.slug !== draft.slug)}
-              @draft-changed=${this.change}
-              @fill-from-area=${this.fillFromArea}
-            ></rp-editor-form>`,
-          )}
+          ${this.defaults ? this.renderForm(this.defaults) : html`<div></div>`}
           ${this.renderSide()}
         </div>
       </main>
     `;
+  }
+
+  private renderForm(defaults: Defaults): TemplateResult {
+    const { texts, draft, saved } = this;
+    if (this.selected === GLOBAL) {
+      return html`<rp-editor-global
+        .hass=${this.hass}
+        .texts=${texts}
+        .defaults=${defaults}
+        .rooms=${saved}
+        @defaults-changed=${this.changeDefaults}
+      ></rp-editor-global>`;
+    }
+    return html`${keyed(
+      this.selected,
+      html`<rp-editor-form
+        .hass=${this.hass}
+        .texts=${texts}
+        .draft=${draft}
+        .defaults=${defaults}
+        .others=${saved.filter((room) => room.slug !== draft.slug)}
+        @draft-changed=${this.change}
+        @fill-from-area=${this.fillFromArea}
+      ></rp-editor-form>`,
+    )}`;
   }
 
   private renderRoom({ slug, name }: RoomDraft): TemplateResult {
@@ -268,8 +314,7 @@ export class RoomPanelsEditor extends LitElement {
   }
 
   private renderSide(): TemplateResult {
-    const { texts, draft, notice } = this;
-    const hasChanges = this.drafts.has(this.selected);
+    const { texts, draft, notice, hasChanges } = this;
     const address = draft.slug ? `${location.origin}/wall/${draft.slug}` : undefined;
     return html`
       <ha-card class="side">
@@ -318,7 +363,10 @@ export class RoomPanelsEditor extends LitElement {
   }
 
   private async load(selected?: string): Promise<void> {
-    this.saved = await this.editorGateway.list();
+    [this.saved, this.savedDefaults] = await Promise.all([
+      this.editorGateway.list(),
+      this.editorGateway.defaults(),
+    ]);
     this.isLoaded = true;
     this.selected = selected ?? this.saved[0]?.slug ?? NEW;
   }
@@ -331,6 +379,11 @@ export class RoomPanelsEditor extends LitElement {
     this.selected = (event.currentTarget as HTMLElement).dataset["key"] ?? NEW;
     this.notice = undefined;
     this.isDeleting = false;
+  }
+
+  private changeDefaults(event: CustomEvent<Defaults>): void {
+    this.changedDefaults = event.detail;
+    this.notice = undefined;
   }
 
   private async change(event: CustomEvent<RoomDraft>): Promise<void> {
@@ -365,16 +418,23 @@ export class RoomPanelsEditor extends LitElement {
   }
 
   private discard(): void {
-    this.forget(this.selected);
+    if (this.selected === GLOBAL) this.changedDefaults = undefined;
+    else this.forget(this.selected);
     this.notice = undefined;
   }
 
   private async save(): Promise<void> {
-    const key = this.selected;
+    const { selected: key, changedDefaults } = this;
     await this.attempt(async () => {
-      const slug = await this.editorGateway.save(this.draft);
-      this.forget(key);
-      await this.load(slug);
+      if (key === GLOBAL) {
+        if (changedDefaults) await this.editorGateway.saveDefaults(changedDefaults);
+        this.changedDefaults = undefined;
+        await this.load(GLOBAL);
+      } else {
+        const slug = await this.editorGateway.save(this.draft);
+        this.forget(key);
+        await this.load(slug);
+      }
       this.notice = { type: "success", text: this.texts.saved };
     });
   }
@@ -402,23 +462,40 @@ export class RoomPanelsEditor extends LitElement {
     }
   }
 
-  private schedulePreview(): void {
-    const { draft } = this;
-    if (!this.isLoaded || draft === this.previewed) return;
-    this.previewed = draft;
-    window.clearTimeout(this.previewTimer);
-    this.previewTimer = window.setTimeout(() => void this.loadPreview(draft), PREVIEW_DELAY_MS);
+  /** Shows the global settings, which have no room of their own: the one with the most in it. */
+  private get exampleRoom(): RoomDraft {
+    const rooms = this.saved.map((room) => this.drafts.get(room.slug ?? NEW) ?? room);
+    return rooms.reduce(
+      (best, room) => (contentSize(room) > contentSize(best) ? room : best),
+      EMPTY,
+    );
   }
 
-  private async loadPreview(draft: RoomDraft): Promise<void> {
+  private schedulePreview(): void {
+    const { defaults, previewed } = this;
+    if (!defaults) return;
+    const draft = this.selected === GLOBAL ? this.exampleRoom : this.draft;
+    if (draft === previewed?.draft && defaults === previewed.defaults) return;
+    this.previewed = { draft, defaults };
+    window.clearTimeout(this.previewTimer);
+    this.previewTimer = window.setTimeout(() => void this.loadPreview(), PREVIEW_DELAY_MS);
+  }
+
+  private async loadPreview(): Promise<void> {
+    const { previewed } = this;
+    if (!previewed) return;
     try {
-      const room = await this.editorGateway.preview(draft.name, draft.config);
-      if (draft === this.previewed) this.room = room;
+      const room = await this.editorGateway.preview(previewed.draft, previewed.defaults);
+      if (previewed === this.previewed) this.room = room;
     } catch {
       // Something is half typed. Keep showing the last valid state.
     }
   }
 }
+
+const contentSize = ({ slug, config }: RoomDraft): number =>
+  (slug ? 1 : 0) +
+  [config.scenes, config.lights, config.covers].reduce((sum, list) => sum + (list?.length ?? 0), 0);
 
 declare global {
   interface HTMLElementTagNameMap {

@@ -6,6 +6,7 @@ import type { EntityReader } from "./entity-store";
 export interface RoomActions {
   activateScene(entityId: string): Promise<boolean>;
   commandCovers(entityIds: readonly string[], command: CoverCommand): Promise<boolean>;
+  setCoverPosition(entityId: string, percent: number): Promise<boolean>;
   setClimatePower(entityId: string, on: boolean): Promise<boolean>;
   setClimatePreset(entityId: string, preset: string): Promise<boolean>;
   setClimateTarget(entityId: string, temperature: number): Promise<boolean>;

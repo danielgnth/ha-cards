@@ -3,6 +3,7 @@ import {
   activeSceneId,
   climateView,
   completeLayout,
+  coverPositions,
   coverView,
   lightView,
   steppedTarget,
@@ -21,7 +22,7 @@ describe("watchedEntityIds", () => {
   test("lists what is shown, once, and not what is only commanded", () => {
     const ids = watchedEntityIds(
       room({
-        covers: [{ entity: "cover.window", name: null, icon: null }],
+        covers: [{ entity: "cover.window", name: null, icon: null, positions: null }],
         cover_targets: ["cover.window_slow"],
         climate: { entity: "climate.room", presets: [] },
         temperature: "sensor.temperature",
@@ -87,6 +88,37 @@ describe("coverView", () => {
   ])("%s with %o", (state, attributes, expected) => {
     const cover = entity(state, { supported_features: 15, ...attributes });
     expect(coverView(cover)).toMatchObject(expected);
+  });
+
+  test.each([
+    ["closed", 4, 0, true],
+    ["opening", 15, 35, true],
+    ["open", 11, 40, false],
+    ["open", 4, undefined, false],
+    ["unknown", 15, 40, false],
+    ["unavailable", 15, 40, false],
+  ])(
+    "position control for %s with features %i and position %s",
+    (state, features, position, expected) => {
+      const cover = entity(state, { supported_features: features, current_position: position });
+      expect(coverView(cover).canSetPosition).toBe(expected);
+    },
+  );
+
+  test("offers positions in the order in which the cover reaches them", () => {
+    const shutter = coverView(entity("open", { device_class: "shutter" }));
+    expect(coverPositions(null, shutter)).toEqual([100, 75, 50, 25, 0]);
+    expect(coverPositions([10, 60], shutter)).toEqual([60, 10]);
+    // Removed on purpose.
+    expect(coverPositions([], shutter)).toEqual([]);
+    const awning = coverView(entity("open", { device_class: "awning" }));
+    expect(coverPositions([10, 60], awning)).toEqual([10, 60]);
+  });
+
+  test("guesses how far it is open without a position", () => {
+    const openness = (state: string) => coverView(entity(state)).openness;
+    expect(["open", "closing", "closed", "opening"].map(openness)).toEqual([100, 100, 0, 0]);
+    expect(openness("unknown")).toBeUndefined();
   });
 
   test("offers only commands the cover supports", () => {

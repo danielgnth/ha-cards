@@ -19,10 +19,16 @@ from .const import (
     CONF_LIGHTS,
     CONF_LINKS,
     CONF_NAME,
+    CONF_POPUP_SPACING,
     CONF_SCENES,
+    CONF_SECTION_SPACING,
     CONF_SHOW_IN_SIDEBAR,
     CONF_TEMPERATURE,
+    CONF_TOP_SPACING,
+    DEFAULT_POPUP_SPACING,
     DEFAULT_ROOM_ICON,
+    DEFAULT_SECTION_SPACING,
+    DEFAULT_TOP_SPACING,
 )
 
 
@@ -59,6 +65,9 @@ class RoomConfig:
     clock: bool = False
     layout: Mapping[str, Sequence[str]] | None = None
     """Sections by column, `left` and `right`. Without it, displays decide."""
+    section_spacing: int = DEFAULT_SECTION_SPACING
+    top_spacing: int = DEFAULT_TOP_SPACING
+    popup_spacing: int = DEFAULT_POPUP_SPACING
     scenes: tuple[RoomItem, ...] = ()
     lights: tuple[RoomItem, ...] = ()
     covers: tuple[RoomItem, ...] = ()
@@ -86,6 +95,9 @@ class RoomConfig:
             area=config.get(CONF_AREA),
             clock=config.get(CONF_CLOCK, False),
             layout=config.get(CONF_LAYOUT),
+            section_spacing=config.get(CONF_SECTION_SPACING, DEFAULT_SECTION_SPACING),
+            top_spacing=config.get(CONF_TOP_SPACING, DEFAULT_TOP_SPACING),
+            popup_spacing=config.get(CONF_POPUP_SPACING, DEFAULT_POPUP_SPACING),
             scenes=items(CONF_SCENES),
             lights=items(CONF_LIGHTS),
             covers=covers,

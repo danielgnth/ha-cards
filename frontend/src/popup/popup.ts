@@ -29,7 +29,7 @@ export class Popup extends LitElement {
         box-sizing: border-box;
         width: 580px;
         max-width: 95%;
-        max-height: calc(100% - 48px);
+        max-height: calc(100% - 2 * var(--rp-popup-space, 24px));
         margin: auto;
         padding: 0;
         overflow: hidden;
@@ -92,6 +92,7 @@ export class Popup extends LitElement {
           top: auto;
           width: 100%;
           max-width: none;
+          max-height: calc(100% - var(--rp-popup-space, 24px));
           margin: 0;
           border-radius: 20px 20px 0 0;
           animation: slide-in 300ms ease both;
@@ -123,7 +124,11 @@ export class Popup extends LitElement {
           padding: 16px 24px 24px;
         }
       }
+      /* Uses all there is, for controls that are as large as possible. */
       @media (max-height: 500px) {
+        dialog {
+          height: 100%;
+        }
         .body {
           padding: 0 24px 16px;
         }

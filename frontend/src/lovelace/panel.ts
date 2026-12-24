@@ -32,7 +32,7 @@ export class RoomPanel extends LitElement {
       rp-room {
         max-width: 1200px;
         margin: 0 auto;
-        padding: 8px;
+        padding: 0 8px 8px;
       }
     `,
   ];

@@ -2,6 +2,7 @@
 
 import pytest
 
+from custom_components.room_panels.registry import DATA_REGISTRY
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar, entity_registry as er
 
@@ -44,6 +45,59 @@ async def test_adds_changes_and_removes_rooms(call, loaded) -> None:
     assert room["config"]["links"] == []
 
 
+async def test_rooms_follow_the_defaults_unless_they_set_their_own(
+    hass: HomeAssistant, call, loaded
+) -> None:
+    def rooms():
+        return hass.data[DATA_REGISTRY].rooms
+
+    defaults = (await call("defaults"))["result"]
+    assert (defaults["section_spacing"], defaults["clock"]) == (12, False)
+    await call("save", name="Garden", config={})
+    await call("save", name="Office", config={"links": [], "section_spacing": 30})
+    changed = {
+        **defaults,
+        "clock": True,
+        "section_spacing": 0,
+        "links": ["garden"],
+        "climate_presets": ["eco"],
+        "layout": {"left": ["covers"], "right": []},
+    }
+    assert (await call("save_defaults", defaults=changed))["success"]
+    assert (await call("defaults"))["result"] == {
+        **changed,
+        "layout": {"left": ["covers"], "right": []},
+    }
+
+    living_room, office = rooms()["living_room"], rooms()["office"]
+    assert (living_room.clock, living_room.section_spacing) == (True, 0)
+    assert living_room.layout["left"] == ["covers"]
+    assert living_room.climate_presets == ("eco",)
+    # Set to none, which is not the same as not set.
+    assert (office.clock, office.section_spacing, office.links) == (True, 30, ())
+
+    # A tab never opens the room it is on.
+    registry = hass.data[DATA_REGISTRY]
+    assert [link.slug for link in registry.linked_from(living_room)] == ["garden"]
+    assert registry.linked_from(rooms()["garden"]) == []
+
+    # Rooms that follow the defaults still do so after another room was deleted.
+    await call("delete", slug="garden")
+    assert (await call("defaults"))["result"]["links"] == []
+    stored = {room["slug"]: room["config"] for room in (await call("list"))["result"]}
+    assert "links" not in stored["living_room"]
+
+
+@pytest.mark.parametrize(
+    "defaults", [{"section_spacing": -1}, {"top_spacing": 999}, {"climate": "a.b"}]
+)
+async def test_refuses_unusable_defaults(call, loaded, defaults) -> None:
+    before = dict(loaded.data)
+    error = (await call("save_defaults", defaults=defaults))["error"]
+    assert error["code"] == "invalid"
+    assert dict(loaded.data) == before
+
+
 @pytest.mark.parametrize(
     ("data", "code"),
     [
@@ -73,12 +127,20 @@ async def test_previews_without_saving(hass: HomeAssistant, call, loaded) -> Non
         # Empty columns are left out by the form.
         "layout": {"left": ["climate", "scenes"], "right": []},
     }
-    room = (await call("preview", name="New", config=config))["result"]
+    room = (
+        await call(
+            "preview",
+            name="New",
+            config=config,
+            defaults={"clock": False, "popup_spacing": 40},
+        )
+    )["result"]
     assert (room["slug"], room["name"]) == ("preview", "New")
     assert room["scenes"][0]["color"] == "rgb(1, 2, 3)"
     assert room["scenes"][0]["icon"].startswith("M")
     assert room["links"][0]["name"] == "Living room"
     assert (room["clock"], room["time_zone"]) == (True, hass.config.time_zone)
+    assert (room["popup_spacing"], room["section_spacing"]) == (40, 12)
     assert room["layout"] == {"left": ["climate", "scenes"], "right": []}
     assert dict(loaded.data) == before
 
@@ -101,7 +163,9 @@ async def test_is_only_for_administrators(
     for command, data in {
         "list": {},
         "suggest": {"area": "a"},
-        "preview": {"name": "a", "config": {}},
+        "preview": {"name": "a", "config": {}, "defaults": {}},
+        "defaults": {},
+        "save_defaults": {"defaults": {}},
         "save": {"name": "a", "config": {}},
         "delete": {"slug": "living_room"},
     }.items():

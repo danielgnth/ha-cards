@@ -1,6 +1,12 @@
 export { type ClimateView, climateView, steppedTarget } from "./climate";
 export { cssColor, type HueSaturation, kelvinToRgb } from "./color";
-export { type CoverCommand, type CoverStatus, type CoverView, coverView } from "./cover";
+export {
+  type CoverCommand,
+  type CoverStatus,
+  type CoverView,
+  coverPositions,
+  coverView,
+} from "./cover";
 export {
   displayName,
   type EntityChanges,
@@ -15,6 +21,7 @@ export {
   completeLayout,
   type Room,
   type RoomClimate,
+  type RoomCover,
   type RoomEntity,
   type RoomLayout,
   type RoomLink,

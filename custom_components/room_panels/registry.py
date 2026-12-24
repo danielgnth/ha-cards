@@ -31,6 +31,14 @@ class RoomRegistry:
         """Return the rooms by slug."""
         return self._rooms
 
+    def linked_from(self, room: RoomConfig) -> list[RoomConfig]:
+        """Return the rooms behind the tabs. Default tabs may name the room itself."""
+        return [
+            self._rooms[slug]
+            for slug in room.links
+            if slug in self._rooms and slug != room.slug
+        ]
+
     @callback
     def async_load(self, rooms: Iterable[RoomConfig], assets: Assets) -> None:
         """Publish rooms and tell open panels."""

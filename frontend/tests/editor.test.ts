@@ -3,6 +3,13 @@ import type { Room } from "#domain";
 import type { HomeAssistantGateway } from "#gateway";
 import { moveSection, type RoomDraft, withSuggestion } from "../src/editor/draft";
 import { createPreviewGateway, PREVIEW_SLUG } from "../src/editor/preview-gateway";
+import {
+  type Defaults,
+  detach,
+  follow,
+  isFollowing,
+  type SharedConfig,
+} from "../src/editor/shared-config";
 import { errorText, textsFor } from "../src/editor/texts";
 import { room } from "./helpers";
 
@@ -75,4 +82,27 @@ test("moves sections within and between columns", () => {
     left: ["climate", "scenes", "lights"],
     right: ["covers"],
   });
+});
+
+test("a room follows the global settings group by group", () => {
+  const defaults: Defaults = {
+    clock: true,
+    section_spacing: 1,
+    top_spacing: 2,
+    popup_spacing: 3,
+    climate_presets: [],
+    links: ["garden"],
+  };
+  const config = { icon: "mdi:desk", links: [] };
+  // No tabs is a choice too.
+  expect(isFollowing(config, "tabs")).toBe(false);
+  expect(follow(config, "tabs")).toEqual({ icon: "mdi:desk" });
+
+  const own = detach(config, defaults, "spacing");
+  expect(own).toEqual({ ...config, section_spacing: 1, top_spacing: 2, popup_spacing: 3 });
+  expect(isFollowing(own, "spacing")).toBe(false);
+  expect(isFollowing(own, "clock")).toBe(true);
+  expect(follow(own, "spacing")).toEqual(config);
+  // Without a global layout, it starts with the one displays use.
+  expect(detach<SharedConfig>({}, defaults, "layout").layout?.left).toEqual(["scenes", "lights"]);
 });

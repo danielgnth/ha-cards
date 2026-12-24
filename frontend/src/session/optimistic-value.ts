@@ -53,8 +53,16 @@ export class OptimisticValue<T> implements ReactiveController {
 
   async run(value: T, action: Promise<boolean>): Promise<void> {
     const guess = this.#start(value);
-    this.#timer = setTimeout(() => this.#drop(guess), TIMEOUT_MS);
+    this.extend();
     if (!(await action)) this.#drop(guess);
+  }
+
+  /** Restart the timeout when a slow device reports progress towards the guess. */
+  extend(): void {
+    const guess = this.#guess;
+    if (!guess) return;
+    clearTimeout(this.#timer);
+    this.#timer = setTimeout(() => this.#drop(guess), TIMEOUT_MS);
   }
 
   clear(): void {

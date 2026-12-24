@@ -114,6 +114,12 @@ test("arranges the sections by dragging and with buttons", async ({ page }) => {
   await expect(columns).toHaveCount(2);
   await expect(columns.nth(0).locator("rp-climate")).toHaveCount(0);
 
+  await editor(page)
+    .locator('rp-editor-shared[data-group="layout"]')
+    .getByRole("radio", { name: "This room" })
+    .click();
+  await layout.scrollIntoViewIfNeeded();
+
   // Drag the heating to the top of the left column.
   const from = await layout.locator('li[data-section="climate"] .handle').boundingBox();
   const to = await layout.locator('li[data-section="scenes"] .handle').boundingBox();
@@ -136,14 +142,56 @@ test("arranges the sections by dragging and with buttons", async ({ page }) => {
   await expect.poll(() => names("right")).toEqual(["climate", "covers"]);
   await expect(columns.nth(1).locator("rp-climate")).toHaveCount(1);
   await editor(page).locator(".discard").click();
-  await expect.poll(() => names("right")).toEqual(["covers", "climate"]);
+  await expect(layout).toHaveCount(0);
+  await expect(columns.nth(0).locator("rp-climate")).toHaveCount(0);
 });
 
-test("switches the clock on and off", async ({ page }) => {
-  await expect(preview(page).locator("rp-clock")).toBeVisible();
-  // The first switch of the form.
-  await editor(page).locator("rp-editor-form ha-switch").first().click();
-  await expect(preview(page).locator("rp-clock")).toHaveCount(0);
+const group = (page: Page, name: string): Locator =>
+  editor(page).locator(`rp-editor-shared[data-group="${name}"]`);
+
+test("rooms follow the global settings or have their own", async ({ page }, testInfo) => {
+  const clock = preview(page).locator("rp-clock");
+  // This room has its own setting, the clock is on.
+  await expect(clock).toBeVisible();
+  await group(page, "clock").getByRole("radio", { name: "Global" }).click();
+  await expect(clock).toHaveCount(0);
+
+  const space = (): Promise<string> =>
+    preview(page)
+      .locator("rp-room-content .column")
+      .first()
+      .evaluate((column) => getComputedStyle(column).rowGap);
+  expect(await space()).toBe("12px");
+  await roomCard(page, "Global settings").click();
+  await group(page, "clock").locator("ha-switch").click();
+  const spacing = group(page, "spacing").getByRole("slider");
+  await spacing.nth(1).focus();
+  await page.keyboard.press("Home");
+  await expect.poll(space).toBe("0px");
+  await expect(roomCard(page, "Global settings")).toContainText("Not saved");
+  await page.screenshot({ path: testInfo.outputPath("global.png"), fullPage: true });
+  await editor(page).locator(".save").click();
+  await expect(editor(page).getByText("Saved.")).toBeVisible();
+
+  // The room follows, until it gets its own setting, which starts with the same.
+  await roomCard(page, "Living room").click();
+  await expect(clock).toBeVisible();
+  expect(await space()).toBe("0px");
+  await group(page, "spacing").getByRole("radio", { name: "This room" }).click();
+  expect(await space()).toBe("0px");
+  await group(page, "spacing").getByRole("slider").nth(1).focus();
+  await page.keyboard.press("End");
+  await expect.poll(space).toBe("40px");
+  await page.screenshot({ path: testInfo.outputPath("room.png"), fullPage: true });
   await editor(page).locator(".discard").click();
-  await expect(preview(page).locator("rp-clock")).toBeVisible();
+  await expect.poll(space).toBe("0px");
+
+  // As it was, for the other tests.
+  await roomCard(page, "Global settings").click();
+  await group(page, "clock").locator("ha-switch").click();
+  await group(page, "spacing").getByRole("slider").nth(1).focus();
+  for (let step = 0; step < 6; step++) await page.keyboard.press("ArrowRight");
+  await expect.poll(space).toBe("12px");
+  await editor(page).locator(".save").click();
+  await expect(editor(page).getByText("Saved.")).toBeVisible();
 });

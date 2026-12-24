@@ -20,8 +20,11 @@ from .registry import DATA_REGISTRY
 from .store import (
     InvalidRoomError,
     async_delete_room,
+    async_save_defaults,
     async_save_room,
     clean_config,
+    clean_defaults,
+    stored_defaults,
     stored_rooms,
 )
 from .suggestions import async_suggest_room
@@ -41,6 +44,8 @@ def async_register_editor(hass: HomeAssistant) -> None:
     """Register all commands."""
     for command in (
         handle_list,
+        handle_defaults,
+        handle_save_defaults,
         handle_suggest,
         handle_preview,
         handle_save,
@@ -98,6 +103,42 @@ def handle_list(
 
 
 @websocket_api.websocket_command(
+    {probatio.Required("type"): "room_panels/editor/defaults"}
+)
+@websocket_api.require_admin
+@callback
+@_with_entry
+def handle_defaults(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    entry: ConfigEntry,
+) -> None:
+    """Return the settings for all rooms."""
+    connection.send_result(msg["id"], stored_defaults(entry))
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/editor/save_defaults",
+        probatio.Required("defaults"): dict,
+    }
+)
+@websocket_api.require_admin
+@callback
+@_with_entry
+def handle_save_defaults(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    entry: ConfigEntry,
+) -> None:
+    """Change the settings for all rooms."""
+    async_save_defaults(hass, entry, msg["defaults"])
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
     {
         probatio.Required("type"): "room_panels/editor/suggest",
         probatio.Required("area"): str,
@@ -125,6 +166,9 @@ def handle_suggest(
         probatio.Required("type"): "room_panels/editor/preview",
         probatio.Required("name"): str,
         probatio.Required("config"): dict,
+        # The settings for all rooms, which may not be saved either.
+        probatio.Required("defaults"): dict,
+        probatio.Optional("slug"): probatio.Any(str, None),
     }
 )
 @websocket_api.require_admin
@@ -137,14 +181,16 @@ async def handle_preview(
     """Return a room as displays would receive it, without saving it."""
     registry = hass.data[DATA_REGISTRY]
     try:
-        config = clean_config(msg["config"])
+        config = {**clean_defaults(msg["defaults"]), **clean_config(msg["config"])}
     except InvalidRoomError as err:
         connection.send_error(msg["id"], err.reason, "Invalid room")
         return
     room = async_bind_area(
         hass, RoomConfig.from_config(PREVIEW_SLUG, msg["name"], config)
     )
-    links = [registry.rooms[slug] for slug in room.links if slug in registry.rooms]
+    links = [
+        link for link in registry.linked_from(room) if link.slug != msg.get("slug")
+    ]
     connection.send_result(
         msg["id"],
         await async_room_payload(hass, registry.icons, room, links, PREVIEW_SLUG),

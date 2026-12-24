@@ -27,6 +27,8 @@ export function createRoomActions(
   return {
     activateScene: (entityId) => call("scene", "turn_on", [entityId]),
     commandCovers: (entityIds, command) => call("cover", COVER_SERVICES[command], entityIds),
+    setCoverPosition: (entityId, position) =>
+      call("cover", "set_cover_position", [entityId], { position }),
     setClimatePower: (entityId, on) => call("climate", on ? "turn_on" : "turn_off", [entityId]),
     setClimatePreset: (entityId, preset) =>
       call("climate", "set_preset_mode", [entityId], { preset_mode: preset }),

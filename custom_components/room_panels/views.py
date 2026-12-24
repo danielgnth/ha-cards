@@ -33,7 +33,7 @@ _PAGE: Final = """<!doctype html>
 <style>
 html {{ height: 100%; background: #111111; }}
 body {{ min-height: 100%; margin: 0; overscroll-behavior: none; }}
-rp-room {{ display: block; max-width: 1200px; margin: 0 auto; padding: 8px; }}
+rp-room {{ display: block; max-width: 1200px; margin: 0 auto; padding: 0 8px 8px; }}
 /* Larger displays are looked at from further away. */
 @media (min-width: 1000px) {{ rp-room {{ zoom: 1.2; }} }}
 @media (min-width: 700px) and (min-height: 1000px) {{ rp-room {{ zoom: 1.35; }} }}

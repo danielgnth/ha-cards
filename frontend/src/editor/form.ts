@@ -1,15 +1,21 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import { completeLayout, type RoomLayout } from "#domain";
 import type { DraftItem, RoomConfig, RoomDraft } from "./draft";
 import type { Hass } from "./hass";
+import {
+  type Defaults,
+  detach,
+  follow,
+  type Group,
+  isFollowing,
+  type SharedConfig,
+} from "./shared-config";
+import type { EditorShared } from "./shared-fields";
 import type { EditorTexts } from "./texts";
 import "./items";
-import "./layout";
+import "./shared-fields";
 
 type ListKey = "scenes" | "lights" | "covers";
-
-const PRESETS = ["none", "frost", "eco", "comfort", "boost", "away", "sleep"];
 
 /** Everything that can be set for a room. Fires `draft-changed` with the new draft. */
 @customElement("rp-editor-form")
@@ -28,7 +34,9 @@ export class EditorForm extends LitElement {
       font-size: 18px;
       font-weight: 500;
     }
-    .extra {
+    .extra,
+    ha-form + rp-editor-shared,
+    rp-editor-shared + rp-editor-shared {
       margin-top: 16px;
     }
     p {
@@ -41,6 +49,8 @@ export class EditorForm extends LitElement {
   @property({ attribute: false }) hass!: Hass;
   @property({ attribute: false }) texts!: EditorTexts;
   @property({ attribute: false }) draft!: RoomDraft;
+  /** The global settings, which the room follows where it has none of its own. */
+  @property({ attribute: false }) defaults!: Defaults;
   /** Rooms this one can link to. */
   @property({ attribute: false }) others: readonly RoomDraft[] = [];
 
@@ -54,7 +64,6 @@ export class EditorForm extends LitElement {
           { name: "name", required: true, selector: { text: {} } },
           { name: "area", selector: { area: {} } },
           { name: "icon", selector: { icon: {} } },
-          { name: "clock", selector: { boolean: {} } },
           { name: "show_in_sidebar", selector: { boolean: {} } },
         ])}
         ${
@@ -67,12 +76,8 @@ export class EditorForm extends LitElement {
       </ha-card>
       <ha-card>
         <h2>${texts.layout}</h2>
-        <rp-editor-layout
-          .texts=${texts}
-          .layout=${completeLayout(config.layout)}
-          @layout-changed=${this.changeLayout}
-        ></rp-editor-layout>
-        <p>${texts.layout_help}</p>
+        ${this.renderShared("layout")} ${this.renderShared("spacing")}
+        ${this.renderShared("clock")}
       </ha-card>
       ${this.renderList("scenes", texts.scenes, texts.add_scene, "scene")}
       ${this.renderList("lights", texts.lights, texts.add_light, "light")}
@@ -92,39 +97,31 @@ export class EditorForm extends LitElement {
         <h2>${texts.heating}</h2>
         ${this.renderFields(config, [
           { name: "climate", selector: { entity: { filter: { domain: "climate" } } } },
-          {
-            name: "climate_presets",
-            selector: {
-              select: { options: PRESETS, multiple: true, custom_value: true, reorder: true },
-            },
-          },
           ...["temperature", "humidity"].map((name) => ({
             name,
             selector: { entity: { filter: { domain: "sensor", device_class: name } } },
           })),
         ])}
+        ${this.renderShared("climate_presets")}
       </ha-card>
-      <ha-card>
-        <h2>${texts.tabs}</h2>
-        ${
-          this.others.length > 0
-            ? this.renderFields(config, [
-                {
-                  name: "links",
-                  selector: {
-                    select: {
-                      multiple: true,
-                      reorder: true,
-                      mode: "dropdown",
-                      options: this.others.map(({ slug, name }) => ({ value: slug, label: name })),
-                    },
-                  },
-                },
-              ])
-            : nothing
-        }
-        <p>${texts.tabs_help}</p>
-      </ha-card>
+      <ha-card>${this.renderShared("tabs")}</ha-card>
+    `;
+  }
+
+  private renderShared(group: Group): TemplateResult {
+    const { config } = this.draft;
+    return html`
+      <rp-editor-shared
+        data-group=${group}
+        .hass=${this.hass}
+        .texts=${this.texts}
+        .group=${group}
+        .config=${config}
+        .following=${isFollowing(config, group)}
+        .others=${this.others}
+        @shared-changed=${this.changeShared}
+        @following-changed=${this.changeFollowing}
+      ></rp-editor-shared>
     `;
   }
 
@@ -181,8 +178,17 @@ export class EditorForm extends LitElement {
     this.announce({ ...this.draft, config: { ...this.draft.config, [key]: event.detail } });
   }
 
-  private changeLayout(event: CustomEvent<RoomLayout>): void {
-    this.announce({ ...this.draft, config: { ...this.draft.config, layout: event.detail } });
+  private changeShared(event: CustomEvent<SharedConfig>): void {
+    this.announce({ ...this.draft, config: { ...this.draft.config, ...event.detail } });
+  }
+
+  private changeFollowing(event: CustomEvent<boolean>): void {
+    const { group } = event.currentTarget as EditorShared;
+    const { config } = this.draft;
+    this.announce({
+      ...this.draft,
+      config: event.detail ? follow(config, group) : detach(config, this.defaults, group),
+    });
   }
 
   private fill(): void {

@@ -26,6 +26,16 @@ def _icon_name(hass: HomeAssistant, item: RoomItem) -> str | None:
     return None
 
 
+def _favorite_positions(hass: HomeAssistant, entity_id: str) -> list[int] | None:
+    """Return the favorites from the popup of Home Assistant, unless never changed."""
+    entry = er.async_get(hass).async_get(entity_id)
+    options = entry.options.get("cover") if entry else None
+    positions = options.get("favorite_positions") if options else None
+    if positions is None:
+        return None
+    return sorted({min(100, max(0, round(position))) for position in positions})
+
+
 async def async_room_payload(
     hass: HomeAssistant,
     icons: IconLibrary,
@@ -53,11 +63,20 @@ async def async_room_payload(
         "build": build,
         "clock": room.clock,
         "layout": room.layout,
+        "section_spacing": room.section_spacing,
+        "top_spacing": room.top_spacing,
+        "popup_spacing": room.popup_spacing,
         "scenes": [
             {**item_payload(scene), "color": scene.color} for scene in room.scenes
         ],
         "lights": [item_payload(light) for light in room.lights],
-        "covers": [item_payload(cover) for cover in room.covers],
+        "covers": [
+            {
+                **item_payload(cover),
+                "positions": _favorite_positions(hass, cover.entity),
+            }
+            for cover in room.covers
+        ],
         "cover_targets": list(room.cover_targets),
         "climate": (
             {"entity": room.climate, "presets": list(room.climate_presets)}

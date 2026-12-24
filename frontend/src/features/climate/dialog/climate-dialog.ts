@@ -127,13 +127,15 @@ export class ClimateDialog extends RoomElement {
         .controls {
           gap: 14px;
         }
+        /* What the rest of the popup leaves. */
         .dial {
-          width: 280px;
-          height: 264px;
+          --size: min(320px, max(200px, calc(100vh - var(--rp-popup-space, 24px) - 128px)));
+          width: var(--size);
+          height: calc(var(--size) - 16px);
         }
         .info {
           gap: 4px;
-          height: 264px;
+          height: calc(var(--size) - 16px);
         }
         .inside {
           display: flex;

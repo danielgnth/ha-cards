@@ -13,6 +13,7 @@ CONF_CLIMATE_PRESETS: Final = "climate_presets"
 CONF_COLOR: Final = "color"
 CONF_COVERS: Final = "covers"
 CONF_COVER_TARGETS: Final = "cover_targets"
+CONF_DEFAULTS: Final = "defaults"
 CONF_DISPLAY_USER: Final = "display_user"
 CONF_ENTITY: Final = "entity"
 CONF_HUMIDITY: Final = "humidity"
@@ -21,14 +22,22 @@ CONF_LAYOUT: Final = "layout"
 CONF_LIGHTS: Final = "lights"
 CONF_LINKS: Final = "links"
 CONF_NAME: Final = "name"
+CONF_POPUP_SPACING: Final = "popup_spacing"
 CONF_ROOMS: Final = "rooms"
 CONF_SCENES: Final = "scenes"
+CONF_SECTION_SPACING: Final = "section_spacing"
 CONF_SHOW_IN_SIDEBAR: Final = "show_in_sidebar"
 CONF_TEMPERATURE: Final = "temperature"
+CONF_TOP_SPACING: Final = "top_spacing"
 
 SECTIONS: Final = ("scenes", "lights", "covers", "climate")
 
 DEFAULT_ROOM_ICON: Final = "mdi:sofa"
+# In pixels, before displays scale the page.
+DEFAULT_SECTION_SPACING: Final = 12
+DEFAULT_TOP_SPACING: Final = 4
+DEFAULT_POPUP_SPACING: Final = 24
+MAX_SPACING: Final = 120
 
 STATIC_URL: Final = "/room_panels_static"
 WALL_URL: Final = "/wall"

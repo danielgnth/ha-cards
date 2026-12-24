@@ -1,9 +1,6 @@
 import type { RoomLayout, Section } from "#domain";
+import type { SharedConfig } from "./shared-config";
 
-/**
- * A room as it is edited and stored, before the integration resolves it into a
- * `Room`. Keep in sync with `custom_components/room_panels/store.py`.
- */
 export type Side = keyof RoomLayout;
 
 export interface DraftItem {
@@ -13,21 +10,21 @@ export interface DraftItem {
   readonly color?: readonly [red: number, green: number, blue: number];
 }
 
-export interface RoomConfig {
+/**
+ * A room as it is edited and stored, before the integration resolves it into a
+ * `Room`. Keep in sync with `custom_components/room_panels/store.py`.
+ */
+export interface RoomConfig extends SharedConfig {
   readonly area?: string;
   readonly icon?: string;
   readonly show_in_sidebar?: boolean;
-  readonly clock?: boolean;
-  readonly layout?: RoomLayout;
   readonly scenes?: readonly DraftItem[];
   readonly lights?: readonly DraftItem[];
   readonly covers?: readonly DraftItem[];
   readonly cover_targets?: readonly string[];
   readonly climate?: string;
-  readonly climate_presets?: readonly string[];
   readonly temperature?: string;
   readonly humidity?: string;
-  readonly links?: readonly string[];
 }
 
 export interface RoomDraft {

@@ -84,13 +84,18 @@ export class LightDialog extends RoomElement {
         .controls {
           gap: 16px;
         }
+        /* What the rest of the popup leaves. */
+        .controls {
+          --size: max(120px, calc(100vh - var(--rp-popup-space, 24px) - 214px));
+        }
         rp-slider,
         rp-color-wheel {
-          height: 200px;
+          height: var(--size);
           min-height: 0;
         }
         rp-color-wheel {
-          width: 200px;
+          width: var(--size);
+          min-width: 0;
         }
       }
     `,

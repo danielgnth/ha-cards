@@ -10,6 +10,7 @@ for slow wall displays. Read `docs/development.md` before changing structure.
 - Never make a page receive entities it does not show. A new entity goes into `watchedEntityIds()`.
 - `frontend/src/domain/room.ts` and `payload.py` describe the same data, as do
   `frontend/src/editor/draft.ts` and `store.py`. Change them together.
+- Settings that also exist globally: `_SHARED` in `store.py` and `editor/shared-config.ts`.
 - Home Assistant uses `probatio` instead of `voluptuous` since 2026.10.
 - Texts exist in English and German: `frontend/src/i18n/messages.ts`, `frontend/src/editor/texts.ts`
   and `translations/`.
