@@ -1,13 +1,17 @@
 import { describe, expect, test } from "vitest";
 import {
   activeSceneId,
+  type CoverView,
   climateView,
   completeLayout,
   coverPositions,
   coverView,
+  followMove,
   lightView,
+  startMove,
   steppedTarget,
   watchedEntityIds,
+  withMove,
 } from "#domain";
 import { entity, room } from "./helpers";
 
@@ -94,7 +98,7 @@ describe("coverView", () => {
     ["closed", 4, 0, true],
     ["opening", 15, 35, true],
     ["open", 11, 40, false],
-    ["open", 4, undefined, false],
+    ["open", 4, undefined, true],
     ["unknown", 15, 40, false],
     ["unavailable", 15, 40, false],
   ])(
@@ -107,8 +111,8 @@ describe("coverView", () => {
 
   test("offers positions in the order in which the cover reaches them", () => {
     const shutter = coverView(entity("open", { device_class: "shutter" }));
-    expect(coverPositions(null, shutter)).toEqual([100, 75, 50, 25, 0]);
-    expect(coverPositions([10, 60], shutter)).toEqual([60, 10]);
+    expect(coverPositions(null, shutter)).toEqual([75, 50, 25]);
+    expect(coverPositions([0, 10, 60, 100], shutter)).toEqual([60, 10]);
     // Removed on purpose.
     expect(coverPositions([], shutter)).toEqual([]);
     const awning = coverView(entity("open", { device_class: "awning" }));
@@ -124,6 +128,102 @@ describe("coverView", () => {
   test("offers only commands the cover supports", () => {
     const cover = entity("open", { current_position: 50, supported_features: 3 });
     expect(coverView(cover)).toMatchObject({ canOpen: true, canClose: true, canStop: false });
+  });
+});
+
+describe("a move of a cover", () => {
+  const cover = (state: string, position?: number) =>
+    coverView(entity(state, { supported_features: 15, current_position: position }));
+
+  /** Reports by seconds since the command. Returns what is shown at each of them. */
+  function play(
+    before: CoverView,
+    target: number | undefined,
+    reports: readonly [second: number, view: CoverView][],
+  ): string[] {
+    let move = startMove(before, target, 0);
+    const describe = (view: CoverView) => `${view.status} ${view.target ?? view.position}`;
+    const shown = [describe(withMove(before, move))];
+    for (const [second, view] of reports) {
+      if (move && second * 1_000 >= move.until) move = undefined;
+      move = move && followMove(move, view, second * 1_000);
+      shown.push(describe(withMove(view, move)));
+    }
+    return shown;
+  }
+
+  test("is steady with a motor that starts late and only reports the end", () => {
+    const shown = play(cover("open", 75), 30, [
+      // It has not even started.
+      [2, cover("open", 30)],
+      [3, cover("open", 75)],
+      [9, cover("closing", 75)],
+      [40, cover("open", 75)],
+      [41, cover("open", 29)],
+      [45, cover("open", 29)],
+    ]);
+    expect(shown).toEqual([
+      "closing 30",
+      "open 30",
+      "closing 30",
+      "closing 30",
+      "closing 30",
+      "open 29",
+      "open 29",
+    ]);
+  });
+
+  test("ignores the end of the movement before", () => {
+    const shown = play(cover("opening", 40), 10, [
+      [1, cover("opening", 48)],
+      [2, cover("open", 52)],
+      [4, cover("closing", 45)],
+      [8, cover("closed", 0)],
+    ]);
+    expect(shown.slice(0, 4)).toEqual(["closing 10", "closing 10", "closing 10", "closing 10"]);
+  });
+
+  test("ends when it stops early or someone sends it back", () => {
+    const stopped = play(cover("open", 0), 100, [
+      [2, cover("opening", 10)],
+      [6, cover("open", 40)],
+      [10, cover("open", 40)],
+    ]);
+    expect(stopped).toEqual(["opening 100", "opening 100", "opening 100", "open 40"]);
+    const reversed = play(cover("open", 20), 100, [
+      [2, cover("opening", 40)],
+      [6, cover("closing", 38)],
+      [8, cover("closing", 30)],
+      [10, cover("closing", 20)],
+    ]);
+    expect(reversed.slice(-3)).toEqual(["opening 100", "opening 100", "closing 20"]);
+  });
+
+  test("keeps going with positions alone", () => {
+    const shown = play(cover("open", 30), 90, [
+      [12, cover("open", 45)],
+      [24, cover("open", 60)],
+      [36, cover("open", 88)],
+    ]);
+    expect(shown).toEqual(["opening 90", "opening 90", "opening 90", "open 88"]);
+  });
+
+  test("shows a stop at once, although the cover still reports to be moving", () => {
+    const shown = play(cover("closing", 60), undefined, [
+      [1, cover("closing", 55)],
+      [2, cover("open", 52)],
+      [9, cover("closing", 50)],
+    ]);
+    expect(shown).toEqual(["open 60", "open 55", "open 52", "closing 50"]);
+  });
+
+  test("can be turned around, and does not wait for nothing", () => {
+    const closed = cover("closed", 0);
+    const opening = withMove(closed, startMove(closed, 100, 0));
+    expect(opening).toMatchObject({ canOpen: false, canClose: true, isMoving: true });
+    expect(startMove(closed, 0, 0)).toBeUndefined();
+    const move = startMove(closed, 100, 0);
+    expect(move && followMove(move, coverView(entity("unavailable")), 1)).toBeUndefined();
   });
 });
 

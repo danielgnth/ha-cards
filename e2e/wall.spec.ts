@@ -27,6 +27,7 @@ test("shows the configured room", async ({ page }) => {
   ]);
   await expect(page.locator("rp-cover-tile .name")).toHaveText(["Window", "Door"]);
   await expect(page.locator('[data-reading="temperature"]')).toHaveText("20.3 °C");
+  await expect(page.locator('[data-reading="target"]')).toHaveText("→ 21.0 °C");
   await expect(page.locator('[data-reading="humidity"]')).toHaveText("44%");
 });
 
@@ -73,7 +74,8 @@ test("stops a moving shutter", async ({ page }, testInfo) => {
   const door = page.locator("rp-cover-tile", { hasText: "Door" });
   await expect(door.getByRole("button", { name: "Stop" })).toHaveCount(0);
   await door.getByRole("button", { name: "Open", exact: true }).tap();
-  await expect(door.locator(".status")).toHaveText(/Opening · [3-6]0%/);
+  await expect(door.locator(".status")).toHaveText("Opening");
+  await page.waitForTimeout(1_000);
   await page.screenshot({ path: testInfo.outputPath("moving.png") });
   await door.getByRole("button", { name: "Stop" }).tap();
   await expect(door.locator(".status")).toHaveText(/^Open · \d0%/);
@@ -240,7 +242,7 @@ for (const [width, height] of [
     ).toBe(0);
 
     const positions = popup.getByRole("group", { name: "Position" });
-    await expect(positions.getByRole("button")).toHaveText(["Open", "75%", "50%", "25%", "Closed"]);
+    await expect(positions.getByRole("button")).toHaveText(["75%", "50%", "25%"]);
     await positions.getByRole("button", { name: "75%" }).tap();
     await expect(tile.locator(".status")).toHaveText("Open · 75%");
     await expect(positions.getByRole("button", { name: "75%" })).toHaveAttribute(
@@ -248,7 +250,7 @@ for (const [width, height] of [
       "true",
     );
 
-    // Dragged with the finger, from wherever it touches the window.
+    // The edge follows the finger.
     const slider = popup.getByRole("slider", { name: "Position" });
     await page.waitForTimeout(500);
     const box = await slider.boundingBox();
@@ -256,12 +258,17 @@ for (const [width, height] of [
     const x = box.x + box.width / 2;
     await page.mouse.move(x, box.y + box.height * 0.3);
     await page.mouse.down();
-    await page.mouse.move(x, box.y + box.height * 0.7, { steps: 6 });
-    await expect(popup.locator(".state")).toHaveText(/^\s*3\d%\s*$/);
+    await page.mouse.move(x, box.y + box.height * 0.69, { steps: 6 });
+    await expect(popup.locator(".state")).toHaveText(/^\s*3[05]%\s*$/);
     await expect(popup.locator(".changed")).toHaveText("Currently 75%");
+    const handle = await popup.locator(".handle").boundingBox();
+    expect(
+      Math.abs((handle?.y ?? 0) + (handle?.height ?? 0) / 2 - (box.y + box.height * 0.69)),
+      "distance between finger and edge",
+    ).toBeLessThan(8);
     await page.screenshot({ path: testInfo.outputPath(`dragging-${width}x${height}.png`) });
     await page.mouse.up();
-    await expect(tile.locator(".status")).toHaveText(/^Open · 3\d%$/);
+    await expect(tile.locator(".status")).toHaveText(/^Open · 3[05]%$/);
     await page.waitForTimeout(500);
     await page.screenshot({ path: testInfo.outputPath(`shutter-${width}x${height}.png`) });
     // A tap sends it there.
@@ -283,12 +290,49 @@ test("follows a moving shutter that cannot be sent to a position", async ({ page
   await expect(popup.getByRole("slider")).toHaveCount(0);
   await expect(popup.getByRole("group")).toHaveCount(0);
   await popup.getByRole("button", { name: "Open", exact: true }).tap();
-  await expect(popup.locator(".state")).toHaveText(/^\s*Opening · [3-6]0%\s*$/);
+  await expect(popup.locator(".state")).toHaveText("Open");
+  await expect(popup.locator(".changed")).toHaveText(/^Opening · Currently [3-6]0%$/);
   await page.screenshot({ path: testInfo.outputPath("shutter-moving.png") });
-  await expect(popup.locator(".state")).toHaveText("Open", { timeout: 10_000 });
+  await expect(popup.locator(".changed")).toHaveText(/seconds? ago|Just now/i, { timeout: 10_000 });
+  await expect(popup.locator(".state")).toHaveText("Open");
   await expect(popup.getByRole("button", { name: "Open", exact: true })).toBeDisabled();
   await popup.getByRole("button", { name: "Close", exact: true }).tap();
-  await expect(popup.locator(".state")).toHaveText("Closed", { timeout: 10_000 });
+  await expect(popup.locator(".changed")).toHaveText(/seconds? ago|Just now/i, { timeout: 10_000 });
+  await expect(popup.locator(".state")).toHaveText("Closed");
+});
+
+test("the window never goes back while a slow motor follows", async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 480 });
+  await page.getByRole("button", { name: "Garden" }).tap();
+  await page.getByRole("button", { name: /^Terrace/ }).tap();
+  const popup = page.locator("rp-cover-dialog");
+  const slider = popup.getByRole("slider", { name: "Position" });
+  await expect(slider).toBeVisible();
+  await page.waitForTimeout(500);
+  const box = await slider.boundingBox();
+  if (!box) throw new Error("Not visible");
+  const x = box.x + box.width / 2;
+  await page.mouse.move(x, box.y + box.height * 0.3);
+  await page.mouse.down();
+  await page.mouse.move(x, box.y + box.height * 0.69, { steps: 6 });
+  // Where the edge is, in every frame from now on.
+  await popup.locator("rp-cover-window").evaluate((element) => {
+    const seen: number[] = [];
+    Object.assign(window, { edge: seen });
+    const look = (): void => {
+      const way = element.shadowRoot?.querySelector(".way .cover");
+      if (way) seen.push(way.getBoundingClientRect().bottom);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.mouse.up();
+  await expect(popup.locator(".changed")).toHaveText("Closing · Currently 75%");
+  // It arrives a little off.
+  await expect(popup.locator(".state")).toHaveText(/^\s*Open · (29|34)%\s*$/, { timeout: 15_000 });
+  const edge = await page.evaluate(() => (window as unknown as { edge: number[] }).edge);
+  expect(edge.length).toBeGreaterThan(100);
+  expect(Math.max(...edge) - Math.min(...edge)).toBeLessThan(12);
 });
 
 /** Elements that show a focus outline, also inside of components. */
@@ -339,15 +383,63 @@ test("closes the popup next to it, with Escape and by pulling it down", async ({
   await open();
   await page.keyboard.press("Escape");
   await expect(popup).toBeHidden();
+  // At its title, and in its content, also when that begins on a button.
+  const content = page.locator("rp-light-dialog");
+  const places = [
+    popup.getByRole("heading"),
+    content.locator(".state"),
+    content.getByRole("button", { name: "Switch" }),
+  ];
+  for (const place of places) {
+    await open();
+    await swipe(page, place, 200);
+    await expect(popup).toBeHidden();
+  }
+  await expect(light(page, "Ceiling").locator(".status")).toHaveText(/%$/);
+
+  // A slider keeps the finger to itself, and a short pull springs back.
   await open();
-  const box = await popup.boundingBox();
-  if (!box) throw new Error("Not visible");
-  await page.mouse.move(360, box.y + 20);
-  await page.mouse.down();
-  await page.mouse.move(360, box.y + 300, { steps: 5 });
-  await page.mouse.up();
-  await expect(popup).toBeHidden();
+  await swipe(page, content.getByRole("slider"), 200);
+  await swipe(page, popup.getByRole("heading"), 30, 40);
+  await page.waitForTimeout(500);
+  await expect(popup).toBeVisible();
 });
+
+for (const [width, height] of [
+  [480, 480],
+  [1280, 800],
+] as const) {
+  test(`closes the popup of a shutter with a swipe at ${width}x${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.getByRole("button", { name: /^Window/ }).tap();
+    const popup = page.getByRole("dialog", { name: "Window" });
+    await expect(popup).toBeVisible();
+    await page.waitForTimeout(400);
+    await swipe(page, page.locator("rp-cover-dialog .state"), 150);
+    await expect(popup).toBeHidden();
+  });
+}
+
+/** Moves a finger down, as the browser would report it. */
+async function swipe(page: Page, from: Locator, distance: number, stepMs = 16): Promise<void> {
+  const box = await from.boundingBox();
+  if (!box) throw new Error("Not visible");
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const client = await page.context().newCDPSession(page);
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", moved = 0) =>
+    client.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x, y: y + moved }],
+    });
+  await touch("touchStart");
+  for (let step = 1; step <= 8; step++) {
+    await touch("touchMove", (distance * step) / 8);
+    await page.waitForTimeout(stepMs);
+  }
+  await touch("touchEnd");
+  await client.detach();
+}
 
 test("sets color and color temperature", async ({ page }, testInfo) => {
   await light(page, "LED strip")
@@ -374,7 +466,7 @@ test("opens another room through a tab", async ({ page }) => {
   const frames = recordFrames(page);
   await page.reload();
   await page.getByRole("button", { name: "Garden" }).tap();
-  await expect(page.locator("rp-cover-tile .name")).toHaveText(["Awning"]);
+  await expect(page.locator("rp-cover-tile .name")).toHaveText(["Awning", "Terrace"]);
   await expect(page.locator("rp-scenes")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Garden" })).toHaveAttribute(
     "aria-current",
@@ -384,6 +476,57 @@ test("opens another room through a tab", async ({ page }) => {
 
   await page.getByRole("button", { name: "Living room" }).tap();
   await expect(page.locator("rp-cover-tile .name")).toHaveText(["Window", "Door"]);
+});
+
+test("shows the shutters in a popup, and all buttons in one line", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 480, height: 480 });
+  await page.goto("/wall/bedroom");
+  const covers = page.locator("rp-covers");
+  const buttons = covers.locator(".chip");
+  await expect(buttons).toHaveCount(4);
+  const tiles = page.locator("rp-cover-tile");
+  await expect(tiles).toHaveCount(0);
+  for (const [width, height] of [
+    [480, 480],
+    [360, 480],
+    [1280, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: testInfo.outputPath(`collapsed-${width}.png`) });
+    const boxes = await buttons.evaluateAll((all) =>
+      all.map((button) => button.getBoundingClientRect().toJSON() as DOMRect),
+    );
+    expect(new Set(boxes.map(({ top }) => top)).size, "lines").toBe(1);
+    const right = Math.max(...boxes.map((box) => box.right));
+    expect(right, "end of the last button").toBeLessThanOrEqual(width - 8);
+  }
+
+  await page.setViewportSize({ width: 480, height: 480 });
+  await page.getByRole("button", { name: "Halb" }).tap();
+  await covers.getByRole("button", { name: "Rollläden", exact: true }).tap();
+  await expect(tiles).toHaveCount(2);
+  const status = tiles.first().locator(".status");
+  await expect(status).toHaveText("Offen · 50\u00a0%");
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("collapsed-popup.png") });
+  await tiles.first().locator(".surface").tap();
+  const popup = page.getByRole("dialog", { name: "Window" });
+  await expect(popup).toBeVisible();
+  await page.waitForTimeout(400);
+  await swipe(page, page.locator("rp-cover-dialog .state"), 150);
+  await expect(popup).toBeHidden();
+  // Back in the list.
+  await expect(page.getByRole("dialog", { name: "Rollläden" })).toBeVisible();
+  await page.getByRole("button", { name: "Schließen", exact: true }).first().tap();
+  await expect(tiles).toHaveCount(0);
+
+  // The display stays German, although the garden is English.
+  await page.getByRole("button", { name: "Garden" }).tap();
+  await expect(page.locator("rp-cover-tile .name")).toHaveText(["Awning", "Terrace"]);
+  await expect(page.getByRole("heading", { name: "Rollläden" })).toBeVisible();
+  await page.goto("/wall/garden");
+  await expect(page.getByRole("heading", { name: "Shutters" })).toBeVisible();
 });
 
 test("nothing jumps while rooms are opened", async ({ page }) => {
@@ -450,6 +593,7 @@ for (const [name, width, height] of [
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBe(0);
+    await page.waitForTimeout(300);
     await page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: true });
   });
 }

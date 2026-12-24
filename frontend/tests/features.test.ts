@@ -73,7 +73,7 @@ describe("scenes", () => {
 
   test("highlights a tapped scene at once and reverts when it fails", async () => {
     let finish: (success: boolean) => void = () => undefined;
-    const activateScene = vi.fn(
+    const activate = vi.fn(
       () =>
         new Promise<boolean>((resolve) => {
           finish = resolve;
@@ -84,14 +84,14 @@ describe("scenes", () => {
       session(
         { scenes },
         { "scene.on": entity("unknown"), "scene.off": entity("2026-01-01T00:00:00+00:00") },
-        { activateScene },
+        { activate },
       ),
     );
     expect(pressed(element)).toEqual(["false", "true"]);
 
     query(element, '[data-entity="scene.on"]').click();
     await element.updateComplete;
-    expect(activateScene).toHaveBeenCalledWith("scene.on");
+    expect(activate).toHaveBeenCalledWith("scene.on");
     expect(pressed(element)).toEqual(["true", "false"]);
 
     finish(false);
@@ -186,6 +186,7 @@ describe("covers", () => {
     };
     const report = async (state: string, position?: number) => {
       value.entities.apply(new Map([["cover.a", shutter(state, position)]]));
+      await element.updateComplete;
       await tile.updateComplete;
       await element.shadowRoot?.querySelector("rp-cover-dialog")?.updateComplete;
     };
@@ -207,10 +208,13 @@ describe("covers", () => {
     query(tile, '[data-command="open"]').click();
     expect(callService).toHaveBeenLastCalledWith("cover", "open_cover", ["cover.a"]);
     expect(selected).not.toHaveBeenCalled();
-    expect(query(tile, ".surface").getAttribute("aria-label")).toBe("Window, Open · 30%");
+    await element.updateComplete;
+    await tile.updateComplete;
+    expect(query(tile, ".surface").getAttribute("aria-label")).toBe("Window, Opening");
     const dialog = await open();
     expect(callService).toHaveBeenCalledTimes(1);
-    expect(state(dialog)).toBe("Open · 30%");
+    // The popup knows of the command as well.
+    expect([state(dialog), hint(dialog)]).toEqual(["Open", "Opening · Currently 30%"]);
     query(dialog, "rp-popup").dispatchEvent(new CustomEvent("closed"));
     await element.updateComplete;
     expect(element.shadowRoot?.querySelector("rp-cover-dialog")).toBeNull();
@@ -227,9 +231,10 @@ describe("covers", () => {
 
   test("offers to stop shutters that do not report moving", async () => {
     vi.useFakeTimers();
-    const { tile, report, commands, callService } = await setup();
+    const { element, tile, report, commands, callService } = await setup();
     const press = async (command: string) => {
       query(tile, `[data-command="${command}"]`).click();
+      await element.updateComplete;
       await tile.updateComplete;
     };
     await press("close");
@@ -246,8 +251,66 @@ describe("covers", () => {
 
     // Nothing was heard of it anymore.
     await press("open");
-    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(commands()).toEqual(["open", "close"]);
+  });
+
+  describe("with only the heading", () => {
+    const covers = ["cover.a", "cover.b"].map((id) => ({
+      entity: id,
+      name: id,
+      icon: null,
+      positions: null,
+    }));
+    const action = { entity: "scene.half", name: null, icon: null };
+    const states = {
+      "cover.a": shutter("open", 30),
+      "cover.b": shutter("open", 30),
+      "scene.half": entity("unknown", { friendly_name: "Half" }),
+    };
+    const show = async (count: number, isCollapsed: boolean) => {
+      const activate = vi.fn(async () => true);
+      const shown = covers.slice(0, count);
+      const room = {
+        covers: shown,
+        cover_targets: shown.map((cover) => cover.entity),
+        cover_actions: [action],
+        covers_collapsed: isCollapsed,
+      };
+      const element = await mount("rp-covers", session(room, states, { activate }));
+      const buttons = [...(element.shadowRoot?.querySelectorAll(".chip") ?? [])];
+      const labels = buttons.map((button) => button.textContent?.trim());
+      const tiles = () => element.shadowRoot?.querySelectorAll("rp-cover-tile").length;
+      return { activate, element, labels, tiles };
+    };
+
+    test("shows all covers in a popup, and one of them in its own", async () => {
+      const { activate, element, labels, tiles } = await show(2, true);
+      expect([tiles(), labels]).toEqual([0, ["Close all", "Open all", "Half"]]);
+      query(element, '[data-entity="scene.half"]').click();
+      expect(activate).toHaveBeenCalledExactlyOnceWith("scene.half");
+      query(element, ".title").click();
+      const popup = await vi.waitFor(() => query(element, "rp-popup"));
+      expect(tiles()).toBe(2);
+      query(query(element, "rp-cover-tile"), ".surface").click();
+      await vi.waitFor(() => query(element, "rp-cover-dialog"));
+      popup.dispatchEvent(new CustomEvent("closed"));
+      await element.updateComplete;
+      expect(tiles()).toBe(0);
+    });
+
+    test("opens the popup of a single cover directly", async () => {
+      const { element, labels } = await show(1, true);
+      expect(labels).toEqual(["Close", "Open", "Half"]);
+      query(element, ".title").click();
+      await vi.waitFor(() => query(element, "rp-cover-dialog"));
+      expect(element.shadowRoot?.querySelector("rp-popup")).toBeNull();
+    });
+
+    test("a single cover that is shown needs no buttons for all", async () => {
+      const { labels, tiles } = await show(1, false);
+      expect([tiles(), labels]).toEqual([1, ["Half"]]);
+    });
   });
 
   test("offers no stop for shutters that cannot", async () => {
@@ -255,71 +318,73 @@ describe("covers", () => {
     expect(commands()).toEqual(["open", "close"]);
   });
 
-  test("keeps the chosen position through a long move and follows later changes", async () => {
+  /** The slider of the window, 100 px high. */
+  const touch = (dialog: Element) => {
+    const slider = query(windowOf(dialog), '[role="slider"]');
+    const area = query(windowOf(dialog), ".area");
+    vi.spyOn(area, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 100));
+    Object.defineProperty(area, "offsetHeight", { value: 100 });
+    slider.setPointerCapture = vi.fn();
+    return async (type: string, height: number) => {
+      const init = { pointerId: 1, isPrimary: true, clientX: 50, clientY: height };
+      slider.dispatchEvent(new PointerEvent(type, init));
+      await (dialog.getRootNode() as ShadowRoot & { host: LitElement }).host.updateComplete;
+      await (dialog as LitElement).updateComplete;
+      await windowOf(dialog).updateComplete;
+    };
+  };
+  const drawnAt = (dialog: Element) =>
+    Math.round(
+      100 - 100 * Number(query(windowOf(dialog), ".way").style.getPropertyValue("--covered")),
+    );
+
+  test("follows the finger and stays where it lets go", async () => {
     vi.useFakeTimers();
-    const { open, callService, report } = await setup();
+    const { tile, open, callService, report } = await setup();
     const dialog = await open();
-    const view = windowOf(dialog);
-    view.dispatchEvent(new CustomEvent("window-dragged", { detail: 80 }));
-    await dialog.updateComplete;
+    await windowOf(dialog).updateComplete;
+    const finger = touch(dialog);
+    await finger("pointerdown", 41);
+    await finger("pointermove", 31);
+    expect(callService).not.toHaveBeenCalled();
     expect([state(dialog), hint(dialog)]).toEqual(["80%", "Currently 30%"]);
-    view.dispatchEvent(new CustomEvent("window-dragged", { detail: null }));
-    view.dispatchEvent(new CustomEvent("window-changed", { detail: 80 }));
-    await dialog.updateComplete;
+    // Reports do not pull it from under the finger.
+    await report("open", 31);
+    expect([state(dialog), hint(dialog)]).toEqual(["80%", "Currently 31%"]);
+    await finger("pointerup", 31);
     expect(callService).toHaveBeenCalledExactlyOnceWith(
       "cover",
       "set_cover_position",
       ["cover.a"],
       { position: 80 },
     );
-    expect([state(dialog), hint(dialog)]).toEqual(["Open · 30%", "On the way to 80%"]);
-    // Reports nothing for longer than guesses usually last.
-    await report("opening", 50);
-    for (let second = 0; second < 20; second++) await vi.advanceTimersByTimeAsync(1_000);
-    expect([view.value, view.target, view.moving]).toEqual([50, 80, "up"]);
-    await report("open", 80);
-    expect([view.value, view.target]).toEqual([80, undefined]);
+    expect(drawnAt(dialog)).toBe(80);
+    expect([state(dialog), hint(dialog)]).toEqual(["80%", "Opening · Currently 31%"]);
+    expect(query(tile, ".status").textContent).toBe("Opening → 80%");
+    // Nothing for a long time, and then not exactly what was asked for.
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(drawnAt(dialog)).toBe(80);
+    await report("open", 79);
+    expect([drawnAt(dialog), state(dialog)]).toEqual([79, "Open · 79%"]);
+    await vi.advanceTimersByTimeAsync(5_000);
     await report("closing", 65);
-    expect([view.value, view.target, view.moving]).toEqual([65, undefined, "down"]);
+    expect([drawnAt(dialog), state(dialog)]).toEqual([65, "Closing · 65%"]);
   });
 
-  test("releases the target on a stop, reversal or missing feedback", async () => {
-    const { open, report } = await setup();
+  test("a canceled touch changes nothing", async () => {
+    const { open, callService, report } = await setup();
     const dialog = await open();
-    vi.useFakeTimers();
-    const view = windowOf(dialog);
-    const pick = () => view.dispatchEvent(new CustomEvent("window-changed", { detail: 90 }));
-    pick();
-    await report("opening", 50);
-    expect(view.target).toBe(90);
-    await report("open", 50);
-    expect(view.target).toBeUndefined();
-    pick();
-    await report("opening", 60);
-    await report("closing", 55);
-    expect(view.target).toBeUndefined();
-    // Sent back while it still moves the other way.
-    pick();
-    await report("closing", 53);
-    expect(view.target).toBe(90);
-    await vi.advanceTimersByTimeAsync(6_000);
-    expect(view.target).toBeUndefined();
-  });
-
-  test("keeps the target of a shutter that reports only its position", async () => {
-    const { open, report } = await setup();
-    const dialog = await open();
-    vi.useFakeTimers();
-    const view = windowOf(dialog);
-    view.dispatchEvent(new CustomEvent("window-changed", { detail: 90 }));
-    for (const position of [40, 55, 70]) {
-      await vi.advanceTimersByTimeAsync(3_000);
-      await report("open", position);
-      expect(view.target).toBe(90);
-    }
-    // It was sent back.
-    await report("open", 60);
-    expect(view.target).toBeUndefined();
+    await windowOf(dialog).updateComplete;
+    const finger = touch(dialog);
+    await finger("pointerdown", 80);
+    await finger("pointercancel", 80);
+    expect(state(dialog)).toBe("Open · 30%");
+    await finger("pointerdown", 80);
+    await report("unavailable");
+    await report("open", 30);
+    await windowOf(dialog).updateComplete;
+    expect([drawnAt(dialog), state(dialog)]).toEqual([30, "Open · 30%"]);
+    expect(callService).not.toHaveBeenCalled();
   });
 
   test("shows positions on the left, the favorites if there are any", async () => {
@@ -329,8 +394,9 @@ describe("covers", () => {
       );
     const usual = await setup();
     const dialog = await usual.open();
-    expect(labels(dialog)).toEqual(["Open", "75%", "50%", "25%", "Closed"]);
+    expect(labels(dialog)).toEqual(["75%", "50%", "25%"]);
     query(dialog, '[data-position="25"]').click();
+    await usual.element.updateComplete;
     await dialog.updateComplete;
     expect(usual.callService).toHaveBeenLastCalledWith("cover", "set_cover_position", ["cover.a"], {
       position: 25,
@@ -338,7 +404,7 @@ describe("covers", () => {
     expect(query(dialog, '[aria-pressed="true"]').dataset["position"]).toBe("25");
     document.body.replaceChildren();
 
-    const own = await setup(shutter("open", 30), [15, 80]);
+    const own = await setup(shutter("open", 30), [0, 15, 80, 100]);
     expect(labels(await own.open())).toEqual(["80%", "15%"]);
     document.body.replaceChildren();
     const none = await setup(shutter("open", 30), []);
@@ -346,11 +412,12 @@ describe("covers", () => {
   });
 
   test("reverts a refused position", async () => {
-    const { open, callService } = await setup();
+    const { element, open, callService } = await setup();
     const dialog = await open();
     const view = windowOf(dialog);
     callService.mockRejectedValueOnce(new Error("Refused"));
     view.dispatchEvent(new CustomEvent("window-changed", { detail: 60 }));
+    await element.updateComplete;
     await dialog.updateComplete;
     expect(view.target).toBe(60);
     await vi.waitFor(() => expect(view.target).toBeUndefined());
@@ -391,6 +458,23 @@ describe("climate", () => {
     return { ...actions, element, value };
   };
   const target = (element: Element) => query(element, ".target").getAttribute("aria-label");
+
+  test("shows the target next to the temperature, unless switched off", async () => {
+    const show = async (state: string, isWanted = true) => {
+      const room = {
+        climate: { entity: "climate.a", presets: [] },
+        climate_target: isWanted,
+      };
+      const states = {
+        "climate.a": entity(state, { current_temperature: 20.3, temperature: 21 }),
+      };
+      const element = await mount("rp-climate", session(room, states));
+      return element.shadowRoot?.querySelector('[data-reading="target"]')?.textContent?.trim();
+    };
+    expect(await show("heat")).toBe("→ 21.0 °C");
+    expect(await show("heat", false)).toBeUndefined();
+    expect(await show("off")).toBeUndefined();
+  });
 
   test("sends quick taps as one command and waits for the thermostat", async () => {
     const { element, value, setClimateTarget } = await setup();

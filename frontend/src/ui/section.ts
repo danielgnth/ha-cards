@@ -11,16 +11,17 @@ export class Section extends LitElement {
     }
     header {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
-      gap: 4px 10px;
+      gap: 10px;
+      /* The same for every section, whatever is in it. */
       min-height: 32px;
-      padding: 0 4px 4px;
+      padding: 0 4px 6px;
       color: var(--rp-text-muted);
       --rp-icon-size: 18px;
     }
     h2 {
       margin: 0;
+      white-space: nowrap;
       font-size: 14px;
       font-weight: 500;
     }
@@ -28,7 +29,9 @@ export class Section extends LitElement {
       display: flex;
       align-items: center;
       gap: 8px;
+      min-width: 0;
       margin-left: auto;
+      white-space: nowrap;
     }
   `;
 

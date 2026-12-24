@@ -38,7 +38,7 @@ test("previews changes at once and saves them", async ({ page, context }, testIn
 
   // Switching rooms keeps the changes.
   await roomCard(page, "Garden").click();
-  await expect(preview(page).locator("rp-cover-tile .name")).toHaveText(["Awning"]);
+  await expect(preview(page).locator("rp-cover-tile .name")).toHaveText(["Awning", "Terrace"]);
   await roomCard(page, "Living room").click();
   await expect(previewed).toHaveText(["LED strip", "Ceiling"]);
 
@@ -55,6 +55,47 @@ test("renames an entity while typing", async ({ page }) => {
   await expect(preview(page).locator("rp-scenes button").nth(1)).toHaveText("Cozy");
   await editor(page).locator(".discard").click();
   await expect(preview(page).locator("rp-scenes button").nth(1)).toHaveText("Relaxing");
+});
+
+test("colors a scene", async ({ page }, testInfo) => {
+  const scenes = editor(page).locator('rp-editor-items[data-list="scenes"]');
+  await scenes.locator('li[data-entity="scene.relaxing"] .text').click();
+  const colors = scenes.getByRole("radiogroup", { name: "Color" });
+  // It was saved with a color that only looks like this one.
+  await expect(colors.getByRole("radio", { name: "Orange" })).toBeChecked();
+  await colors.getByRole("radio", { name: "Pink" }).click();
+  const icon = preview(page).locator("rp-scenes .icon").nth(1);
+  await expect(icon).toHaveCSS("color", "rgb(240, 98, 146)");
+  await expect(colors.getByRole("radio", { name: "Pink" })).toBeChecked();
+  await colors.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("editor-color.png") });
+  await colors.getByRole("radio", { name: "No color" }).click();
+  await expect(icon).toHaveCSS("color", "rgb(75, 163, 216)");
+  await editor(page).locator(".discard").click();
+  await expect(icon).toHaveCSS("color", "rgb(255, 165, 0)");
+});
+
+test("changes the language and hides the shutters", async ({ page }, testInfo) => {
+  await expect(preview(page).locator("rp-cover-tile")).toHaveCount(2);
+  // In the order of the page: sidebar, shutters, heating.
+  const switches = editor(page).locator(
+    "rp-editor-form ha-card > ha-form ha-switch, .extra ha-switch",
+  );
+  await switches.nth(1).click();
+  await expect(preview(page).locator("rp-cover-tile")).toHaveCount(0);
+  const target = preview(page).locator('[data-reading="target"]');
+  await expect(target).toHaveCount(1);
+  await switches.nth(2).click();
+  await expect(target).toHaveCount(0);
+
+  await group(page, "language").getByRole("radio", { name: "This room" }).click();
+  await group(page, "language").locator("ha-form").click();
+  await page.getByText("Deutsch", { exact: true }).last().click();
+  await expect(preview(page).getByRole("heading", { name: "Lichtszenen" })).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("editor-language.png"), fullPage: true });
+  await editor(page).locator(".discard").click();
+  await expect(preview(page).getByRole("heading", { name: "Light scenes" })).toBeVisible();
 });
 
 test("adds an entity with Home Assistant's picker", async ({ page }) => {
