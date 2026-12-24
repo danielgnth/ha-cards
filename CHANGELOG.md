@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0](https://github.com/danielgnth/ha-cards/compare/v0.1.0...v0.2.0) (2026-12-24)
+
+### Features
+
+* **covers:** add a compact card and a popup with a window ([c163db6](https://github.com/danielgnth/ha-cards/commit/c163db60068fad68846793f427d2037723ed9915))
+* **editor:** add global settings and adjustable spacing ([6e742d3](https://github.com/danielgnth/ha-cards/commit/6e742d356d9ef4d8f87b45ccbed4bbadca4dbb1d))
+
+### Bug Fixes
+
+* **room:** stop the page from jumping between tabs ([799f2c6](https://github.com/danielgnth/ha-cards/commit/799f2c67130fdb7b29b910783d380e0c1b97160e))
+
 ## 0.1.0 (2026-12-24)
 
 ### Features
