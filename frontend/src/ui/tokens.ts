@@ -60,13 +60,13 @@ export const cardSurface = css`
 
 /**
  * The large buttons of scenes and lights: an icon in a circle above a name, four next
- * to each other on the smallest display. `--color` belongs to what the button is for.
+ * to each other on the smallest display, see `evenRows()`. `--color` belongs to what the button is for.
  */
 export const bigButton = css`
   .card {
     position: relative;
     display: flex;
-    flex: 1 1 96px;
+    flex: 1 1 max(96px, var(--share, 0px));
     flex-direction: column;
     align-items: center;
     justify-content: center;

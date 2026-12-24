@@ -3,7 +3,7 @@ import { css, html, type TemplateResult } from "lit";
 import { customElement } from "lit/decorators.js";
 import { activeSceneId, displayName, type RoomScene } from "#domain";
 import { OptimisticValue, RoomElement } from "#session";
-import { bigButton, buttonReset, cardSurface } from "#ui";
+import { bigButton, buttonReset, cardSurface, evenRows } from "#ui";
 
 @customElement("rp-scenes")
 export class Scenes extends RoomElement {
@@ -41,7 +41,7 @@ export class Scenes extends RoomElement {
     const active = this.active.resolve(activeSceneId(room.scenes, (id) => this.entity(id)));
     return html`
       <rp-section .icon=${mdiLamps} .heading=${localize.text("scene.title")}>
-        <div class="scenes">
+        <div class="scenes" style=${evenRows(room.scenes.length)}>
           ${room.scenes.map((scene) => this.renderScene(scene, scene.entity === active))}
         </div>
       </rp-section>
