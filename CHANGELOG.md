@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.4.0](https://github.com/danielgnth/ha-cards/compare/v0.3.0...v0.4.0) (2026-12-24)
+
+### Features
+
+* **editor:** do not fill in again what was removed from a room ([c951859](https://github.com/danielgnth/ha-cards/commit/c951859b5b87e0e4ee75e81c7f37c3313af726fa))
+* **editor:** fill in switches of an area and prefer Versatile Thermostats ([b102a66](https://github.com/danielgnth/ha-cards/commit/b102a6620fef7b535bbac184ea87bf270c29e432))
+* **lights:** show switches as lights ([5523f86](https://github.com/danielgnth/ha-cards/commit/5523f8600cb83c02ca94ed07fafd7c53d78ea4d4))
+
 ## [0.3.0](https://github.com/danielgnth/ha-cards/compare/v0.2.0...v0.3.0) (2026-12-24)
 
 ### Features
