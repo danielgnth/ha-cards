@@ -14,7 +14,7 @@ export class Section extends LitElement {
       flex-wrap: wrap;
       align-items: center;
       gap: 4px 10px;
-      min-height: 40px;
+      min-height: 32px;
       padding: 0 4px 4px;
       color: var(--rp-text-muted);
       --rp-icon-size: 18px;

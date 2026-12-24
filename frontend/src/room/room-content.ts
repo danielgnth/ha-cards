@@ -19,13 +19,13 @@ export class RoomContent extends LitElement {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
         align-items: start;
-        gap: 20px 16px;
+        gap: var(--rp-section-space, 12px) 16px;
       animation: appear 180ms ease-in-out;
       }
       .column {
         display: flex;
         flex-direction: column;
-        gap: 20px;
+        gap: var(--rp-section-space, 12px);
         min-width: 0;
       }
       .message {

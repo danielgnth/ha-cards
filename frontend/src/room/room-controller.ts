@@ -5,13 +5,20 @@ import { createLocalizer } from "#i18n";
 import { EntityStore, type RoomActions, type RoomSession } from "#session";
 
 const FAILURE_NOTICE_MS = 4_000;
+/** How long the page may stay as it is while another room, or its states, arrive. */
+const PATIENCE_MS = 1_000;
 
 export type RoomStatus =
   | { readonly kind: "loading" }
   | { readonly kind: "missing" }
   | { readonly kind: "ready"; readonly session: RoomSession };
 
-/** Keeps one room in sync with Home Assistant for as long as its host is on the page. */
+/**
+ * Keeps one room in sync with Home Assistant for as long as its host is on the page.
+ *
+ * A room is shown once its states are there, and the one before stays until then.
+ * Otherwise the page would jump: it goes blank, and grows as states arrive.
+ */
 export class RoomController implements ReactiveController {
   status: RoomStatus = { kind: "loading" };
   connected = true;
@@ -24,6 +31,9 @@ export class RoomController implements ReactiveController {
   #subscriptions: Unsubscribe[] = [];
   #entities: { readonly key: string; readonly stop: Unsubscribe } | undefined;
   #store = new EntityStore();
+  /** Waits for its states. */
+  #pending: RoomSession | undefined;
+  #patience: ReturnType<typeof setTimeout> | undefined;
   #failureTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(host: ReactiveControllerHost, onRoom: (room: Room) => void) {
@@ -35,6 +45,8 @@ export class RoomController implements ReactiveController {
   open(gateway: HomeAssistantGateway, slug: string): void {
     if (this.#source?.gateway === gateway && this.#source.slug === slug) return;
     this.#stop();
+    // What is shown would no longer react.
+    if (this.#source?.gateway !== gateway) this.status = { kind: "loading" };
     this.#source = { gateway, slug };
     this.#start();
   }
@@ -50,8 +62,9 @@ export class RoomController implements ReactiveController {
   #start(): void {
     if (!this.#source) return;
     const { gateway, slug } = this.#source;
-    this.status = { kind: "loading" };
+    if (this.status.kind !== "ready") this.status = { kind: "loading" };
     this.#store = new EntityStore();
+    this.#waitForRoom();
     this.#actions = createRoomActions(gateway, () => this.#showFailure());
     this.#subscriptions = [
       gateway.watchConnection((connected) => {
@@ -67,31 +80,58 @@ export class RoomController implements ReactiveController {
     this.#subscriptions = [];
     this.#entities?.stop();
     this.#entities = undefined;
+    this.#pending = undefined;
+    clearTimeout(this.#patience);
     clearTimeout(this.#failureTimer);
     this.actionFailed = false;
   }
 
   #setRoom(gateway: HomeAssistantGateway, room: Room | null): void {
     if (room && this.#actions) {
-      this.status = {
-        kind: "ready",
-        session: {
-          room,
-          entities: this.#store,
-          actions: this.#actions,
-          localize: createLocalizer(room.language),
-        },
+      this.#pending = {
+        room,
+        entities: this.#store,
+        actions: this.#actions,
+        localize: createLocalizer(room.language),
       };
+      // Changes to the room on display are shown at once.
+      if (this.status.kind === "ready" && this.status.session.entities === this.#store) {
+        this.#show();
+      } else {
+        this.#waitForRoom();
+      }
       this.#watchEntities(gateway, watchedEntityIds(room));
-      this.#onRoom(room);
     } else {
       // Keep watching the room itself, it may come back.
+      this.#pending = undefined;
+      clearTimeout(this.#patience);
       this.status = { kind: "missing" };
       this.#entities?.stop();
       this.#entities = undefined;
       this.#store.replace(new Map());
     }
     this.#host.requestUpdate();
+  }
+
+  #show(): void {
+    if (!this.#pending) return;
+    this.status = { kind: "ready", session: this.#pending };
+    this.#pending = undefined;
+    clearTimeout(this.#patience);
+    this.#onRoom(this.status.session.room);
+    this.#host.requestUpdate();
+  }
+
+  #waitForRoom(): void {
+    clearTimeout(this.#patience);
+    this.#patience = setTimeout(() => {
+      if (this.#pending) {
+        this.#show();
+      } else {
+        this.status = { kind: "loading" };
+        this.#host.requestUpdate();
+      }
+    }, PATIENCE_MS);
   }
 
   #watchEntities(gateway: HomeAssistantGateway, entityIds: readonly string[]): void {
@@ -102,7 +142,10 @@ export class RoomController implements ReactiveController {
     this.#entities = {
       key,
       stop: gateway.watchEntities(entityIds, {
-        onSnapshot: (states) => store.replace(states),
+        onSnapshot: (states) => {
+          store.replace(states);
+          if (store === this.#store) this.#show();
+        },
         onChanges: (changes) => store.apply(changes),
       }),
     };

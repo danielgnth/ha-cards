@@ -25,12 +25,14 @@ export class RoomView extends LitElement {
         user-select: none;
         -webkit-user-select: none;
       }
+      .page {
+        padding-top: var(--rp-top-space, 4px);
+      }
       .top {
         display: flex;
         align-items: center;
-        gap: 16px;
-        min-height: 44px;
-        margin: 4px 0 16px;
+        gap: 12px;
+        margin-bottom: 4px;
       }
       rp-tabs {
         flex: 1;
@@ -60,23 +62,26 @@ export class RoomView extends LitElement {
   protected override render(): TemplateResult {
     const { home } = this;
     return html`
-      ${home ? this.renderTop(home) : nothing}
-      <rp-room-content
-        .gateway=${this.gateway}
-        .slug=${this.page ?? this.slug}
-        @room-loaded=${this.remember}
-      ></rp-room-content>
+      <div class="page" style=${home ? spacing(home) : nothing}>
+        ${home ? this.renderTop(home) : nothing}
+        <rp-room-content
+          .gateway=${this.gateway}
+          .slug=${this.page ?? this.slug}
+          @room-loaded=${this.remember}
+        ></rp-room-content>
+      </div>
     `;
   }
 
   private renderTop(home: Room): TemplateResult | typeof nothing {
-    const hasTabs = home.links.length > 0 || this.page !== undefined;
+    const hasTabs = home.links.length > 0;
     if (!hasTabs && !home.clock) return nothing;
     return html`
       <div class="top">
         ${
           hasTabs
             ? html`<rp-tabs
+                .home=${home.name}
                 .links=${home.links}
                 .current=${this.page}
                 .localize=${createLocalizer(home.language)}
@@ -89,14 +94,25 @@ export class RoomView extends LitElement {
     `;
   }
 
-  private open(event: CustomEvent<string | undefined>): void {
+  private open(event: CustomEvent<string | null>): void {
     this.page = event.detail ?? undefined;
   }
 
   private remember({ detail }: CustomEvent<Room>): void {
-    if (detail.slug === this.slug) this.home = detail;
+    if (detail.slug !== this.slug) return;
+    this.home = detail;
+    // The tab of the open page may be gone.
+    if (!detail.links.some(({ slug }) => slug === this.page)) this.page = undefined;
   }
 }
+
+/** Popups are inside of the page, so they inherit this too. */
+const spacing = (room: Room): string =>
+  [
+    `--rp-top-space:${room.top_spacing}px`,
+    `--rp-section-space:${room.section_spacing}px`,
+    `--rp-popup-space:${room.popup_spacing}px`,
+  ].join(";");
 
 declare global {
   interface HTMLElementTagNameMap {

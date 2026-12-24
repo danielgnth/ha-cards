@@ -8,7 +8,8 @@ const MINUTE_MS = 60_000;
 export class Clock extends LitElement {
   static override styles = css`
     time {
-      font-size: 30px;
+      display: block;
+      font-size: 24px;
       font-weight: 500;
       line-height: 1;
       white-space: nowrap;

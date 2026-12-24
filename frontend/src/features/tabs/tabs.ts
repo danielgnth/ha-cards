@@ -1,4 +1,4 @@
-import { mdiArrowLeft, mdiSofa } from "@mdi/js";
+import { mdiHome, mdiSofa } from "@mdi/js";
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import type { RoomLink } from "#domain";
@@ -6,47 +6,59 @@ import type { Localizer } from "#i18n";
 import { buttonReset } from "#ui";
 
 /**
- * Opens other rooms. Fires `page-selected` with the slug of a room, or with
- * `undefined` to go back.
+ * The room itself and others that open in its place. Always the same tabs, so that
+ * nothing moves. Fires `page-selected` with the slug of a room, or `null` for the
+ * room itself.
  */
 @customElement("rp-tabs")
 export class Tabs extends LitElement {
   static override styles = [
     buttonReset,
     css`
+      /* One line, however many there are. */
       nav {
         display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
+        gap: 6px;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      nav::-webkit-scrollbar {
+        display: none;
       }
       button {
         position: relative;
         display: flex;
+        flex: none;
         overflow: hidden;
         align-items: center;
         justify-content: center;
-        gap: 8px;
+        gap: 6px;
         box-sizing: border-box;
         min-width: 44px;
-        height: 44px;
-        padding: 0 14px;
-        border: 1px solid var(--rp-border);
-        border-radius: 22px;
-        background: var(--rp-surface);
+        height: 36px;
+        padding: 0 12px;
+        border-radius: 18px;
+        background: var(--rp-control);
         font-size: 14px;
         font-weight: 500;
-        transition: opacity 180ms ease-in-out;
-        --rp-icon-size: 20px;
+        white-space: nowrap;
+        transition:
+          background-color 180ms ease-in-out,
+          color 180ms ease-in-out;
+        --rp-icon-size: 18px;
       }
-      .back {
-        padding: 0;
+      button[aria-current="page"] {
+        background: var(--rp-accent-surface);
+        color: var(--rp-accent);
       }
-      button:disabled {
-        opacity: 0.4;
+      button:focus-visible {
+        outline-offset: -2px;
       }
     `,
   ];
 
+  /** Name of the room itself. */
+  @property({ attribute: false }) home = "";
   @property({ attribute: false }) links: readonly RoomLink[] = [];
   /** Slug of the open page, if it is not the room itself. */
   @property({ attribute: false }) current?: string;
@@ -55,23 +67,19 @@ export class Tabs extends LitElement {
   protected override render(): TemplateResult {
     return html`
       <nav aria-label=${this.localize.text("tabs.title")}>
-        ${
-          this.current === undefined
-            ? nothing
-            : html`<button
-                class="back"
-                aria-label=${this.localize.text("tabs.back")}
-                @click=${this.select}
-              >
-                <rp-icon .path=${mdiArrowLeft}></rp-icon><rp-ripple></rp-ripple>
-              </button>`
-        }
+        <button
+          class="home"
+          aria-label=${this.home}
+          aria-current=${this.current === undefined ? "page" : nothing}
+          @click=${this.select}
+        >
+          <rp-icon .path=${mdiHome}></rp-icon><rp-ripple></rp-ripple>
+        </button>
         ${this.links.map(
           ({ slug, name, icon }) => html`
             <button
               data-slug=${slug}
               aria-current=${slug === this.current ? "page" : nothing}
-              ?disabled=${slug === this.current}
               @click=${this.select}
             >
               <rp-icon .path=${icon ?? mdiSofa}></rp-icon>${name}<rp-ripple></rp-ripple>
@@ -83,7 +91,7 @@ export class Tabs extends LitElement {
   }
 
   private select(event: Event): void {
-    const detail = (event.currentTarget as HTMLElement).dataset["slug"];
+    const detail = (event.currentTarget as HTMLElement).dataset["slug"] ?? null;
     this.dispatchEvent(new CustomEvent("page-selected", { detail }));
   }
 }
