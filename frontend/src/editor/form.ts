@@ -15,7 +15,10 @@ import type { EditorTexts } from "./texts";
 import "./items";
 import "./shared-fields";
 
-type ListKey = "scenes" | "lights" | "covers";
+type ListKey = "scenes" | "lights" | "covers" | "cover_actions";
+
+/** Must match `COVER_ACTION_DOMAINS` of the integration. */
+const COVER_ACTION_DOMAINS = ["automation", "button", "input_button", "scene", "script"];
 
 /** Everything that can be set for a room. Fires `draft-changed` with the new draft. */
 @customElement("rp-editor-form")
@@ -34,7 +37,17 @@ export class EditorForm extends LitElement {
       font-size: 18px;
       font-weight: 500;
     }
+    h3 {
+      margin: 0;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    h3 + p {
+      margin: 4px 0 12px;
+    }
     .extra,
+    p + rp-editor-shared,
+    ha-button + rp-editor-shared,
     ha-form + rp-editor-shared,
     rp-editor-shared + rp-editor-shared {
       margin-top: 16px;
@@ -73,26 +86,41 @@ export class EditorForm extends LitElement {
               </ha-button>`
             : html`<p>${texts.area_help}</p>`
         }
+        ${this.renderShared("language")}
       </ha-card>
       <ha-card>
         <h2>${texts.layout}</h2>
         ${this.renderShared("layout")} ${this.renderShared("spacing")}
         ${this.renderShared("clock")}
       </ha-card>
-      ${this.renderList("scenes", texts.scenes, texts.add_scene, "scene")}
-      ${this.renderList("lights", texts.lights, texts.add_light, "light")}
-      ${this.renderList(
-        "covers",
-        texts.covers,
-        texts.add_cover,
-        "cover",
-        this.renderFields(config, [
-          {
-            name: "cover_targets",
-            selector: { entity: { multiple: true, filter: { domain: "cover" } } },
-          },
-        ]),
-      )}
+      <ha-card>
+        <h2>${texts.scenes}</h2>
+        ${this.renderList("scenes", texts.add_scene, "scene")}
+      </ha-card>
+      <ha-card>
+        <h2>${texts.lights}</h2>
+        ${this.renderList("lights", texts.add_light, "light")}
+      </ha-card>
+      <ha-card>
+        <h2>${texts.covers}</h2>
+        ${this.renderList("covers", texts.add_cover, "cover")}
+        <div class="extra">
+          ${this.renderFields(config, [{ name: "covers_collapsed", selector: { boolean: {} } }])}
+        </div>
+        <div class="extra">
+          <h3>${texts.cover_actions}</h3>
+          <p>${texts.cover_actions_help}</p>
+          ${this.renderList("cover_actions", texts.add_cover_action, COVER_ACTION_DOMAINS)}
+        </div>
+        <div class="extra">
+          ${this.renderFields(config, [
+            {
+              name: "cover_targets",
+              selector: { entity: { multiple: true, filter: { domain: "cover" } } },
+            },
+          ])}
+        </div>
+      </ha-card>
       <ha-card>
         <h2>${texts.heating}</h2>
         ${this.renderFields(config, [
@@ -102,6 +130,13 @@ export class EditorForm extends LitElement {
             selector: { entity: { filter: { domain: "sensor", device_class: name } } },
           })),
         ])}
+        ${
+          config.climate
+            ? this.renderFields({ climate_target: true, ...config }, [
+                { name: "climate_target", selector: { boolean: {} } },
+              ])
+            : nothing
+        }
         ${this.renderShared("climate_presets")}
       </ha-card>
       <ha-card>${this.renderShared("tabs")}</ha-card>
@@ -139,26 +174,20 @@ export class EditorForm extends LitElement {
 
   private renderList(
     key: ListKey,
-    title: string,
     addLabel: string,
-    domain: string,
-    extra?: TemplateResult,
+    domain: string | readonly string[],
   ): TemplateResult {
     return html`
-      <ha-card>
-        <h2>${title}</h2>
-        <rp-editor-items
-          data-list=${key}
-          .hass=${this.hass}
-          .texts=${this.texts}
-          .items=${this.draft.config[key] ?? []}
-          .domain=${domain}
-          .addLabel=${addLabel}
-          .withColor=${key === "scenes"}
-          @items-changed=${this.changeList}
-        ></rp-editor-items>
-        ${extra ? html`<div class="extra">${extra}</div>` : nothing}
-      </ha-card>
+      <rp-editor-items
+        data-list=${key}
+        .hass=${this.hass}
+        .texts=${this.texts}
+        .items=${this.draft.config[key] ?? []}
+        .domain=${domain}
+        .addLabel=${addLabel}
+        .withColor=${key === "scenes"}
+        @items-changed=${this.changeList}
+      ></rp-editor-items>
     `;
   }
 

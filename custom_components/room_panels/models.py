@@ -8,13 +8,17 @@ from .const import (
     CONF_AREA,
     CONF_CLIMATE,
     CONF_CLIMATE_PRESETS,
+    CONF_CLIMATE_TARGET,
     CONF_CLOCK,
     CONF_COLOR,
+    CONF_COVER_ACTIONS,
     CONF_COVER_TARGETS,
     CONF_COVERS,
+    CONF_COVERS_COLLAPSED,
     CONF_ENTITY,
     CONF_HUMIDITY,
     CONF_ICON,
+    CONF_LANGUAGE,
     CONF_LAYOUT,
     CONF_LIGHTS,
     CONF_LINKS,
@@ -29,6 +33,7 @@ from .const import (
     DEFAULT_ROOM_ICON,
     DEFAULT_SECTION_SPACING,
     DEFAULT_TOP_SPACING,
+    LANGUAGE_SYSTEM,
 )
 
 
@@ -62,6 +67,8 @@ class RoomConfig:
     icon: str = DEFAULT_ROOM_ICON
     show_in_sidebar: bool = True
     area: str | None = None
+    language: str | None = None
+    """Without it, the one of Home Assistant."""
     clock: bool = False
     layout: Mapping[str, Sequence[str]] | None = None
     """Sections by column, `left` and `right`. Without it, displays decide."""
@@ -72,8 +79,13 @@ class RoomConfig:
     lights: tuple[RoomItem, ...] = ()
     covers: tuple[RoomItem, ...] = ()
     cover_targets: tuple[str, ...] = ()
+    cover_actions: tuple[RoomItem, ...] = ()
+    """Move all covers in some other way than opening and closing them."""
+    covers_collapsed: bool = False
     climate: str | None = None
     climate_presets: tuple[str, ...] = ()
+    climate_target: bool = True
+    """Whether the target is shown next to the temperature."""
     temperature: str | None = None
     humidity: str | None = None
     links: tuple[str, ...] = ()
@@ -87,12 +99,14 @@ class RoomConfig:
             return tuple(RoomItem.from_config(row) for row in config.get(key) or ())
 
         covers = items(CONF_COVERS)
+        language = config.get(CONF_LANGUAGE, LANGUAGE_SYSTEM)
         return cls(
             slug=slug,
             name=name,
             icon=config.get(CONF_ICON) or DEFAULT_ROOM_ICON,
             show_in_sidebar=config.get(CONF_SHOW_IN_SIDEBAR, True),
             area=config.get(CONF_AREA),
+            language=None if language == LANGUAGE_SYSTEM else language,
             clock=config.get(CONF_CLOCK, False),
             layout=config.get(CONF_LAYOUT),
             section_spacing=config.get(CONF_SECTION_SPACING, DEFAULT_SECTION_SPACING),
@@ -104,8 +118,11 @@ class RoomConfig:
             cover_targets=tuple(
                 config.get(CONF_COVER_TARGETS) or (cover.entity for cover in covers)
             ),
+            cover_actions=items(CONF_COVER_ACTIONS),
+            covers_collapsed=config.get(CONF_COVERS_COLLAPSED, False),
             climate=config.get(CONF_CLIMATE),
             climate_presets=tuple(config.get(CONF_CLIMATE_PRESETS) or ()),
+            climate_target=config.get(CONF_CLIMATE_TARGET, True),
             temperature=config.get(CONF_TEMPERATURE),
             humidity=config.get(CONF_HUMIDITY),
             links=tuple(config.get(CONF_LINKS) or ()),
@@ -114,7 +131,7 @@ class RoomConfig:
     @property
     def items(self) -> tuple[RoomItem, ...]:
         """Return everything that is shown with a name and an icon."""
-        return (*self.scenes, *self.lights, *self.covers)
+        return (*self.scenes, *self.lights, *self.covers, *self.cover_actions)
 
     def visible_to(self, can_read: Callable[[str], bool]) -> Self:
         """Return the room without anything the user has no access to."""
@@ -130,6 +147,7 @@ class RoomConfig:
             scenes=items(self.scenes),
             lights=items(self.lights),
             covers=items(self.covers),
+            cover_actions=items(self.cover_actions),
             cover_targets=tuple(filter(can_read, self.cover_targets)),
             climate=entity(self.climate),
             temperature=entity(self.temperature),

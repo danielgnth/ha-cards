@@ -119,6 +119,9 @@ export class EditorShared extends LitElement {
   private renderFields(): TemplateResult {
     const { texts } = this;
     switch (this.group) {
+      case "language":
+        return html`${this.renderForm([this.languageField])}
+          <p>${texts.language_help}</p>`;
       case "clock":
         return this.renderForm([{ name: "clock", selector: { boolean: {} } }]);
       case "layout":
@@ -148,6 +151,19 @@ export class EditorShared extends LitElement {
           <p>${texts.tabs_help}</p>
         `;
     }
+  }
+
+  private get languageField(): object {
+    const options = [
+      { value: "system", label: this.texts.language_system },
+      { value: "de", label: "Deutsch" },
+      { value: "en", label: "English" },
+    ];
+    return {
+      name: "language",
+      required: true,
+      selector: { select: { mode: "dropdown", options } },
+    };
   }
 
   private get linksField(): object {

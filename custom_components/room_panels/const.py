@@ -10,14 +10,18 @@ CONF_AREA: Final = "area"
 CONF_CLIMATE: Final = "climate"
 CONF_CLOCK: Final = "clock"
 CONF_CLIMATE_PRESETS: Final = "climate_presets"
+CONF_CLIMATE_TARGET: Final = "climate_target"
 CONF_COLOR: Final = "color"
+CONF_COVER_ACTIONS: Final = "cover_actions"
 CONF_COVERS: Final = "covers"
+CONF_COVERS_COLLAPSED: Final = "covers_collapsed"
 CONF_COVER_TARGETS: Final = "cover_targets"
 CONF_DEFAULTS: Final = "defaults"
 CONF_DISPLAY_USER: Final = "display_user"
 CONF_ENTITY: Final = "entity"
 CONF_HUMIDITY: Final = "humidity"
 CONF_ICON: Final = "icon"
+CONF_LANGUAGE: Final = "language"
 CONF_LAYOUT: Final = "layout"
 CONF_LIGHTS: Final = "lights"
 CONF_LINKS: Final = "links"
@@ -31,6 +35,20 @@ CONF_TEMPERATURE: Final = "temperature"
 CONF_TOP_SPACING: Final = "top_spacing"
 
 SECTIONS: Final = ("scenes", "lights", "covers", "climate")
+
+# What a button next to "open all" can trigger.
+COVER_ACTION_DOMAINS: Final = (
+    "automation",
+    "button",
+    "input_button",
+    "scene",
+    "script",
+)
+
+# The one Home Assistant is set to. Not empty, because a room without a language
+# follows the default instead.
+LANGUAGE_SYSTEM: Final = "system"
+LANGUAGES: Final = (LANGUAGE_SYSTEM, "de", "en")
 
 DEFAULT_ROOM_ICON: Final = "mdi:sofa"
 # In pixels, before displays scale the page.

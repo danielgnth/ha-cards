@@ -29,6 +29,13 @@ export interface HomeAssistantGateway {
   ): Promise<void>;
 }
 
+/** What an integration that was not restarted since an update does not send yet. */
+const NEW_FIELDS = {
+  climate_target: true,
+  cover_actions: [],
+  covers_collapsed: false,
+} satisfies Partial<Room>;
+
 export function createGateway(connection: Connection): HomeAssistantGateway {
   return {
     listRooms: () =>
@@ -38,7 +45,7 @@ export function createGateway(connection: Connection): HomeAssistantGateway {
       subscribePersistently<{ room: Room | null }>(
         connection,
         { type: "room_panels/subscribe_room", slug },
-        ({ room }) => onRoom(room),
+        ({ room }) => onRoom(room && { ...NEW_FIELDS, ...room }),
       ),
 
     watchEntities: (entityIds, watcher) => {

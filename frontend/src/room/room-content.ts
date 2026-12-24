@@ -1,5 +1,5 @@
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
-import { customElement, property } from "lit/decorators.js";
+import { customElement, property, query } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import { completeLayout, type Room, type Section } from "#domain";
 import type { HomeAssistantGateway } from "#gateway";
@@ -8,30 +8,39 @@ import type { RoomSession } from "#session";
 import "#features";
 import { RoomController } from "./room-controller";
 
+/** Short, because it starts only once the room is there. */
+const SLIDE_MS = 200;
+const SLIDE_PX = 32;
+
 /** The controls of one room. Fires `room-loaded` with the room whenever its setup arrives. */
 @customElement("rp-room-content")
 export class RoomContent extends LitElement {
   static override styles = css`
-      :host {
-        display: block;
-      }
-      .columns {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
-        align-items: start;
-        gap: var(--rp-section-space, 12px) 16px;
-      animation: appear 180ms ease-in-out;
-      }
-      .column {
-        display: flex;
-        flex-direction: column;
-        gap: var(--rp-section-space, 12px);
-        min-width: 0;
-      }
-      .message {
-        margin: 0;
-        padding: 48px 16px;
-        color: var(--rp-text-muted);
+    :host {
+      display: block;
+    }
+    /* Keeps the page as wide as it is while a room slides in. Not at the cost of outlines. */
+    .stage {
+      margin: -4px;
+      padding: 4px;
+      overflow: hidden;
+    }
+    .columns {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+      align-items: start;
+      gap: var(--rp-section-space, 12px) 16px;
+    }
+    .column {
+      display: flex;
+      flex-direction: column;
+      gap: var(--rp-section-space, 12px);
+      min-width: 0;
+    }
+    .message {
+      margin: 0;
+      padding: 48px 16px;
+      color: var(--rp-text-muted);
       text-align: center;
       /* Usually the room arrives before anyone could read this. */
       animation: appear 1ms 400ms both;
@@ -41,31 +50,60 @@ export class RoomContent extends LitElement {
         opacity: 0;
       }
     }
-      .notice {
-        position: fixed;
-        z-index: 1;
-        right: 16px;
-        bottom: 16px;
-        left: 16px;
-        max-width: 420px;
-        margin: 0 auto;
-        padding: 12px 16px;
-        border-radius: 10px;
-        background: #7a2e25;
-        color: #ffffff;
-        font-size: 14px;
-        text-align: center;
-      }
-    `;
+    .notice {
+      position: fixed;
+      z-index: 1;
+      right: 16px;
+      bottom: 16px;
+      left: 16px;
+      max-width: 420px;
+      margin: 0 auto;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: #7a2e25;
+      color: #ffffff;
+      font-size: 14px;
+      text-align: center;
+    }
+  `;
 
   @property({ attribute: false }) gateway?: HomeAssistantGateway;
   @property({ attribute: false }) slug?: string;
+  /** Of the display, which can differ from the one of a room behind a tab. */
+  @property({ attribute: false }) language?: string;
+  /** Of its tab. A room comes from the side on which its tab is. */
+  @property({ attribute: false }) place = -1;
+
+  @query(".columns") private readonly columns?: HTMLElement;
+  /** What was drawn last, and at which place. */
+  private shown?: { readonly entities: RoomSession["entities"]; readonly place: number };
 
   private readonly controller = new RoomController(this, (room) => this.announce(room));
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
-    if (this.gateway && this.slug) this.controller.open(this.gateway, this.slug);
+    if (this.gateway && this.slug) {
+      this.controller.open(this.gateway, this.slug, this.language);
+    }
+  }
+
+  protected override updated(changed: PropertyValues<this>): void {
+    super.updated(changed);
+    const { status } = this.controller;
+    if (status.kind !== "ready" || status.session.entities === this.shown?.entities) return;
+    const way = this.shown ? Math.sign(this.place - this.shown.place) : 0;
+    this.shown = { entities: status.session.entities, place: this.place };
+    this.slideIn(way);
+  }
+
+  /** The graphics chip does this alone, after everything has been drawn once. */
+  private slideIn(way: number): void {
+    const isCalm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const offset = isCalm ? 0 : way * SLIDE_PX;
+    this.columns?.animate(
+      { opacity: [0, 1], transform: [`translateX(${offset}px)`, "none"] },
+      { duration: SLIDE_MS, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+    );
   }
 
   protected override render(): TemplateResult {
@@ -75,7 +113,7 @@ export class RoomContent extends LitElement {
     return html`
       ${
         status.kind === "ready"
-          ? this.renderRoom(status.session)
+          ? html`<div class="stage">${this.renderRoom(status.session)}</div>`
           : html`<p class="message">
               ${localize.text(status.kind === "missing" ? "room.missing" : "room.loading")}
             </p>`
@@ -128,6 +166,7 @@ export class RoomContent extends LitElement {
 }
 
 function hasContent(room: Room, section: Section): boolean {
+  if (section === "covers") return room.covers.length + room.cover_actions.length > 0;
   if (section === "climate") return Boolean(room.climate || room.temperature || room.humidity);
   return room[section].length > 0;
 }

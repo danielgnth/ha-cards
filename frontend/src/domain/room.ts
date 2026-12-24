@@ -66,7 +66,13 @@ export interface Room {
   readonly covers: readonly RoomCover[];
   /** Covers driven by "open all" / "close all". */
   readonly cover_targets: readonly string[];
+  /** Scenes, scripts, automations or buttons that move all covers in some other way. */
+  readonly cover_actions: readonly RoomEntity[];
+  /** Shows the covers only after a tap on the heading. */
+  readonly covers_collapsed: boolean;
   readonly climate: RoomClimate | null;
+  /** Whether the target is shown next to the temperature. */
+  readonly climate_target: boolean;
   readonly temperature: string | null;
   readonly humidity: string | null;
   /** Shown as tabs. */
@@ -83,6 +89,7 @@ export function watchedEntityIds(room: Room): string[] {
     ...room.scenes.map((scene) => scene.entity),
     ...room.lights.map((light) => light.entity),
     ...room.covers.map((cover) => cover.entity),
+    ...room.cover_actions.map((action) => action.entity),
     room.climate?.entity,
     room.temperature,
     room.humidity,

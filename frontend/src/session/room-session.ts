@@ -4,7 +4,8 @@ import type { EntityReader } from "./entity-store";
 
 /** Everything a room can do. Resolves to `false` when Home Assistant refused. */
 export interface RoomActions {
-  activateScene(entityId: string): Promise<boolean>;
+  /** Activates a scene, runs a script or an automation, or presses a button. */
+  activate(entityId: string): Promise<boolean>;
   commandCovers(entityIds: readonly string[], command: CoverCommand): Promise<boolean>;
   setCoverPosition(entityId: string, percent: number): Promise<boolean>;
   setClimatePower(entityId: string, on: boolean): Promise<boolean>;

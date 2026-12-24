@@ -54,10 +54,15 @@ async def test_rooms_follow_the_defaults_unless_they_set_their_own(
     defaults = (await call("defaults"))["result"]
     assert (defaults["section_spacing"], defaults["clock"]) == (12, False)
     await call("save", name="Garden", config={})
-    await call("save", name="Office", config={"links": [], "section_spacing": 30})
+    await call(
+        "save",
+        name="Office",
+        config={"links": [], "section_spacing": 30, "language": "system"},
+    )
     changed = {
         **defaults,
         "clock": True,
+        "language": "de",
         "section_spacing": 0,
         "links": ["garden"],
         "climate_presets": ["eco"],
@@ -76,6 +81,10 @@ async def test_rooms_follow_the_defaults_unless_they_set_their_own(
     # Set to none, which is not the same as not set.
     assert (office.clock, office.section_spacing, office.links) == (True, 30, ())
 
+    # Home Assistant's own language can be chosen in spite of the default.
+    assert (living_room.language, office.language) == ("de", None)
+    assert hass.data[DATA_REGISTRY].language == "de"
+
     # A tab never opens the room it is on.
     registry = hass.data[DATA_REGISTRY]
     assert [link.slug for link in registry.linked_from(living_room)] == ["garden"]
@@ -89,7 +98,13 @@ async def test_rooms_follow_the_defaults_unless_they_set_their_own(
 
 
 @pytest.mark.parametrize(
-    "defaults", [{"section_spacing": -1}, {"top_spacing": 999}, {"climate": "a.b"}]
+    "defaults",
+    [
+        {"section_spacing": -1},
+        {"top_spacing": 999},
+        {"climate": "a.b"},
+        {"language": "xx"},
+    ],
 )
 async def test_refuses_unusable_defaults(call, loaded, defaults) -> None:
     before = dict(loaded.data)
@@ -106,6 +121,7 @@ async def test_refuses_unusable_defaults(call, loaded, defaults) -> None:
         ({"slug": "gone", "name": "A", "config": {}}, "room_missing"),
         ({"name": "A", "config": {"climate": "nonsense"}}, "invalid"),
         ({"name": "A", "config": {"unknown": 1}}, "invalid"),
+        ({"name": "A", "config": {"cover_actions": [{"entity": "lock.a"}]}}, "invalid"),
         ({"name": "A", "config": {"layout": {"left": ["nonsense"]}}}, "invalid"),
     ],
 )

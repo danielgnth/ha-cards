@@ -57,7 +57,7 @@ async def async_room_payload(
     return {
         "slug": room.slug,
         "name": room.name,
-        "language": hass.config.language,
+        "language": room.language or hass.config.language,
         "temperature_unit": hass.config.units.temperature_unit,
         "time_zone": hass.config.time_zone,
         "build": build,
@@ -78,11 +78,14 @@ async def async_room_payload(
             for cover in room.covers
         ],
         "cover_targets": list(room.cover_targets),
+        "cover_actions": [item_payload(action) for action in room.cover_actions],
+        "covers_collapsed": room.covers_collapsed,
         "climate": (
             {"entity": room.climate, "presets": list(room.climate_presets)}
             if room.climate
             else None
         ),
+        "climate_target": room.climate_target,
         "temperature": room.temperature,
         "humidity": room.humidity,
         "links": [

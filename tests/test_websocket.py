@@ -48,6 +48,27 @@ async def test_sends_the_room(client) -> None:
     assert room["cover_targets"] == ["cover.window"]
 
 
+async def test_sends_buttons_and_language(hass: HomeAssistant, loaded, client) -> None:
+    before = await subscribe(client, "living_room")
+    assert (before["language"], before["climate_target"]) == ("en", True)
+    action = {"entity": "scene.half", "name": "Half", "icon": "mdi:sofa"}
+    room = {
+        "name": "Living room",
+        "language": "de",
+        "cover_actions": [action],
+        "covers_collapsed": True,
+        "climate_target": False,
+    }
+    set_rooms(hass, loaded, living_room=room)
+    await hass.async_block_till_done()
+    sent = (await client.receive_json())["event"]["room"]
+    assert (sent["language"], sent["covers_collapsed"]) == ("de", True)
+    assert sent["climate_target"] is False
+    [sent_action] = sent["cover_actions"]
+    assert (sent_action["entity"], sent_action["name"]) == ("scene.half", "Half")
+    assert sent_action["icon"].startswith("M")
+
+
 async def test_unknown_room_appears_once_it_is_added(client) -> None:
     assert await subscribe(client, "kitchen") is None
 

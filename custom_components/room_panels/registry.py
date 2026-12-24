@@ -24,12 +24,18 @@ class RoomRegistry:
         self._hass = hass
         self._rooms: dict[str, RoomConfig] = {}
         self.assets: Assets | None = None
+        self._language: str | None = None
         self.icons = IconLibrary(hass)
 
     @property
     def rooms(self) -> Mapping[str, RoomConfig]:
         """Return the rooms by slug."""
         return self._rooms
+
+    @property
+    def language(self) -> str:
+        """Return the language of displays that are not logged in yet."""
+        return self._language or self._hass.config.language
 
     def linked_from(self, room: RoomConfig) -> list[RoomConfig]:
         """Return the rooms behind the tabs. Default tabs may name the room itself."""
@@ -40,10 +46,13 @@ class RoomRegistry:
         ]
 
     @callback
-    def async_load(self, rooms: Iterable[RoomConfig], assets: Assets) -> None:
+    def async_load(
+        self, rooms: Iterable[RoomConfig], assets: Assets, language: str | None
+    ) -> None:
         """Publish rooms and tell open panels."""
         self._rooms = {room.slug: room for room in rooms}
         self.assets = assets
+        self._language = language
         async_dispatcher_send(self._hass, SIGNAL_ROOMS_CHANGED)
 
     @callback

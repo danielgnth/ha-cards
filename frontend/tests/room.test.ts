@@ -100,6 +100,34 @@ test("tabs open other rooms, and only the open one receives states", async () =>
   expect(content()?.querySelector("rp-lights")).not.toBeNull();
 });
 
+test("a room slides in from the side of its tab", async () => {
+  const { element, sendRoom, sendStates, tabs } = await open();
+  const animate = vi.spyOn(Element.prototype, "animate");
+  const start = () => {
+    const keyframes = animate.mock.lastCall?.[0] as { transform: string[] } | undefined;
+    return keyframes?.transform[0];
+  };
+  const links = ["garden", "bath"].map((slug) => ({ slug, name: slug, icon: null }));
+  const show = async (selector: string, slug: string) => {
+    tabs()?.querySelector<HTMLElement>(selector)?.click();
+    await element.updateComplete;
+    await sendRoom(room({ slug, lights }));
+    await sendStates();
+  };
+  await sendRoom(room({ links, lights }));
+  await sendStates();
+  expect(start()).toBe("translateX(0px)");
+  await show('[data-slug="bath"]', "bath");
+  expect(start()).toBe("translateX(32px)");
+  await show('[data-slug="garden"]', "garden");
+  expect(start()).toBe("translateX(-32px)");
+  // Changes to the open room do not move it.
+  const { length } = animate.mock.calls;
+  await sendRoom(room({ slug: "garden", lights: [] }));
+  expect(animate).toHaveBeenCalledTimes(length);
+  animate.mockRestore();
+});
+
 test("a slow room does not keep the page waiting forever", async () => {
   const { content, element, sendRoom, sendStates, tabs } = await open();
   await sendRoom(room({ lights, links: [{ slug: "garden", name: "Garden", icon: null }] }));
@@ -128,4 +156,27 @@ test("applies the spacing of the room", async () => {
   expect(style?.getPropertyValue("--rp-section-space")).toBe("7px");
   expect(style?.getPropertyValue("--rp-top-space")).toBe("0px");
   expect(style?.getPropertyValue("--rp-popup-space")).toBe("50px");
+  // From an integration that does not know them yet.
+  const { section_spacing: _, ...old } = room();
+  await sendRoom(old);
+  expect(style?.getPropertyValue("--rp-section-space")).toBe("");
+  expect(style?.getPropertyValue("--rp-top-space")).toBe("4px");
+});
+
+test("rooms behind tabs use the language of the display", async () => {
+  const { content, element, sendRoom, sendStates, tabs } = await open();
+  const links = [{ slug: "garden", name: "Garden", icon: null }];
+  const heading = async () => {
+    const lightsElement = content()?.querySelector("rp-lights");
+    await lightsElement?.updateComplete;
+    return lightsElement?.shadowRoot?.querySelector("rp-section")?.heading;
+  };
+  await sendRoom(room({ links, lights, language: "de" }));
+  await sendStates();
+  expect(await heading()).toBe("Lichter");
+  tabs()?.querySelector<HTMLElement>('[data-slug="garden"]')?.click();
+  await element.updateComplete;
+  await sendRoom(room({ slug: "garden", lights, language: "en" }));
+  await sendStates();
+  expect(await heading()).toBe("Lichter");
 });

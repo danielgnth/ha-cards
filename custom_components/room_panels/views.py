@@ -151,8 +151,9 @@ class PairingView(HomeAssistantView):
             {
                 "code": pairing.code,
                 "secret": pairing.secret,
-                # The page cannot know it before the login.
-                "language": hass.config.language,
+                # The page cannot know it before the login. Not the one of the room,
+                # which would tell whether that exists.
+                "language": hass.data[DATA_REGISTRY].language,
             },
             headers=_NOT_CACHED,
         )

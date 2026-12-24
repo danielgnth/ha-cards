@@ -22,7 +22,10 @@ export interface RoomConfig extends SharedConfig {
   readonly lights?: readonly DraftItem[];
   readonly covers?: readonly DraftItem[];
   readonly cover_targets?: readonly string[];
+  readonly cover_actions?: readonly DraftItem[];
+  readonly covers_collapsed?: boolean;
   readonly climate?: string;
+  readonly climate_target?: boolean;
   readonly temperature?: string;
   readonly humidity?: string;
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { type Connection, createGateway } from "#gateway";
+import { type Connection, createGateway, createRoomActions } from "#gateway";
 import { FakeConnection } from "./helpers";
 
 let connection: FakeConnection;
@@ -69,7 +69,37 @@ describe("watchEntities", () => {
   });
 });
 
+test("activates each kind of entity in its own way", async () => {
+  const callService = vi.fn(async () => undefined);
+  const { activate } = createRoomActions({ callService }, vi.fn());
+  for (const id of ["scene.a", "script.a", "automation.a", "input_button.a"]) await activate(id);
+  expect(callService.mock.calls).toEqual([
+    ["scene", "turn_on", ["scene.a"]],
+    ["script", "turn_on", ["script.a"]],
+    ["automation", "trigger", ["automation.a"]],
+    ["input_button", "press", ["input_button.a"]],
+  ]);
+});
+
 describe("watchRoom", () => {
+  test("fills in what an integration from before an update does not send", () => {
+    const onRoom = vi.fn();
+    gateway().watchRoom("living_room", onRoom);
+    connection.subscriptions[0]?.emit({ room: { slug: "living_room" } });
+    connection.subscriptions[0]?.emit({ room: null });
+    expect(onRoom.mock.calls).toEqual([
+      [
+        {
+          slug: "living_room",
+          climate_target: true,
+          cover_actions: [],
+          covers_collapsed: false,
+        },
+      ],
+      [null],
+    ]);
+  });
+
   test("keeps trying while Home Assistant has not loaded the integration", async () => {
     connection.rejectNext = 3;
     const onRoom = vi.fn();

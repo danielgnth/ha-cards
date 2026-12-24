@@ -67,6 +67,8 @@ export class RoomView extends LitElement {
         <rp-room-content
           .gateway=${this.gateway}
           .slug=${this.page ?? this.slug}
+          .language=${this.page && home?.language}
+          .place=${home ? home.links.findIndex(({ slug }) => slug === this.page) : -1}
           @room-loaded=${this.remember}
         ></rp-room-content>
       </div>
@@ -106,13 +108,19 @@ export class RoomView extends LitElement {
   }
 }
 
-/** Popups are inside of the page, so they inherit this too. */
+/**
+ * Popups are inside of the page, so they inherit this too. After an update, and until
+ * the restart, Home Assistant may not know a setting yet. The defaults then apply.
+ */
 const spacing = (room: Room): string =>
-  [
-    `--rp-top-space:${room.top_spacing}px`,
-    `--rp-section-space:${room.section_spacing}px`,
-    `--rp-popup-space:${room.popup_spacing}px`,
-  ].join(";");
+  Object.entries({
+    "--rp-top-space": room.top_spacing,
+    "--rp-section-space": room.section_spacing,
+    "--rp-popup-space": room.popup_spacing,
+  })
+    .filter(([, pixels]) => Number.isFinite(pixels))
+    .map(([name, pixels]) => `${name}:${pixels}px`)
+    .join(";");
 
 declare global {
   interface HTMLElementTagNameMap {

@@ -27,6 +27,7 @@ export class RoomController implements ReactiveController {
   readonly #host: ReactiveControllerHost;
   readonly #onRoom: (room: Room) => void;
   #source: { readonly gateway: HomeAssistantGateway; readonly slug: string } | undefined;
+  #language: string | undefined;
   #actions: RoomActions | undefined;
   #subscriptions: Unsubscribe[] = [];
   #entities: { readonly key: string; readonly stop: Unsubscribe } | undefined;
@@ -42,8 +43,20 @@ export class RoomController implements ReactiveController {
     host.addController(this);
   }
 
-  open(gateway: HomeAssistantGateway, slug: string): void {
-    if (this.#source?.gateway === gateway && this.#source.slug === slug) return;
+  /** Without a `language`, the one of the room is used. */
+  open(gateway: HomeAssistantGateway, slug: string, language?: string): void {
+    const isTranslated = language !== this.#language;
+    this.#language = language;
+    if (this.#source?.gateway === gateway && this.#source.slug === slug) {
+      if (isTranslated && this.status.kind === "ready") {
+        const { session } = this.status;
+        this.status = {
+          kind: "ready",
+          session: this.#createSession(session.room, session.actions),
+        };
+      }
+      return;
+    }
     this.#stop();
     // What is shown would no longer react.
     if (this.#source?.gateway !== gateway) this.status = { kind: "loading" };
@@ -88,12 +101,7 @@ export class RoomController implements ReactiveController {
 
   #setRoom(gateway: HomeAssistantGateway, room: Room | null): void {
     if (room && this.#actions) {
-      this.#pending = {
-        room,
-        entities: this.#store,
-        actions: this.#actions,
-        localize: createLocalizer(room.language),
-      };
+      this.#pending = this.#createSession(room, this.#actions);
       // Changes to the room on display are shown at once.
       if (this.status.kind === "ready" && this.status.session.entities === this.#store) {
         this.#show();
@@ -111,6 +119,11 @@ export class RoomController implements ReactiveController {
       this.#store.replace(new Map());
     }
     this.#host.requestUpdate();
+  }
+
+  #createSession(room: Room, actions: RoomActions): RoomSession {
+    const localize = createLocalizer(this.#language ?? room.language);
+    return { room, entities: this.#store, actions, localize };
   }
 
   #show(): void {

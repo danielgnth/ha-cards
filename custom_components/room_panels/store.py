@@ -15,14 +15,18 @@ from .const import (
     CONF_AREA,
     CONF_CLIMATE,
     CONF_CLIMATE_PRESETS,
+    CONF_CLIMATE_TARGET,
     CONF_CLOCK,
     CONF_COLOR,
+    CONF_COVER_ACTIONS,
     CONF_COVER_TARGETS,
     CONF_COVERS,
+    CONF_COVERS_COLLAPSED,
     CONF_DEFAULTS,
     CONF_ENTITY,
     CONF_HUMIDITY,
     CONF_ICON,
+    CONF_LANGUAGE,
     CONF_LAYOUT,
     CONF_LIGHTS,
     CONF_LINKS,
@@ -34,9 +38,12 @@ from .const import (
     CONF_SHOW_IN_SIDEBAR,
     CONF_TEMPERATURE,
     CONF_TOP_SPACING,
+    COVER_ACTION_DOMAINS,
     DEFAULT_POPUP_SPACING,
     DEFAULT_SECTION_SPACING,
     DEFAULT_TOP_SPACING,
+    LANGUAGE_SYSTEM,
+    LANGUAGES,
     MAX_SPACING,
     SECTIONS,
 )
@@ -52,6 +59,14 @@ _ITEMS = [
     }
 ]
 
+_COVER_ACTIONS = [
+    {
+        probatio.Required(CONF_ENTITY): cv.entity_domain(list(COVER_ACTION_DOMAINS)),
+        probatio.Optional(CONF_NAME): cv.string,
+        probatio.Optional(CONF_ICON): cv.icon,
+    }
+]
+
 _LAYOUT = {
     probatio.Optional("left", default=list): [probatio.In(SECTIONS)],
     probatio.Optional("right", default=list): [probatio.In(SECTIONS)],
@@ -61,6 +76,7 @@ _SPACING = probatio.All(probatio.Coerce(int), probatio.Range(min=0, max=MAX_SPAC
 
 # What can be set for all rooms. A room without one of these follows the default.
 _SHARED: dict[Any, Any] = {
+    probatio.Optional(CONF_LANGUAGE): probatio.In(LANGUAGES),
     probatio.Optional(CONF_CLOCK): cv.boolean,
     probatio.Optional(CONF_LAYOUT): _LAYOUT,
     probatio.Optional(CONF_SECTION_SPACING): _SPACING,
@@ -82,7 +98,10 @@ _CONFIG_SCHEMA = probatio.Schema(
         probatio.Optional(CONF_LIGHTS): _ITEMS,
         probatio.Optional(CONF_COVERS): _ITEMS,
         probatio.Optional(CONF_COVER_TARGETS): [cv.entity_id],
+        probatio.Optional(CONF_COVER_ACTIONS): _COVER_ACTIONS,
+        probatio.Optional(CONF_COVERS_COLLAPSED): cv.boolean,
         probatio.Optional(CONF_CLIMATE): cv.entity_id,
+        probatio.Optional(CONF_CLIMATE_TARGET): cv.boolean,
         probatio.Optional(CONF_TEMPERATURE): cv.entity_id,
         probatio.Optional(CONF_HUMIDITY): cv.entity_id,
     }
@@ -144,6 +163,7 @@ def clean_defaults(defaults: Mapping[str, Any]) -> dict[str, Any]:
 def stored_defaults(entry: ConfigEntry) -> dict[str, Any]:
     """Return the settings for all rooms. Only the layout can be missing."""
     return {
+        CONF_LANGUAGE: LANGUAGE_SYSTEM,
         CONF_CLOCK: False,
         CONF_SECTION_SPACING: DEFAULT_SECTION_SPACING,
         CONF_TOP_SPACING: DEFAULT_TOP_SPACING,
@@ -152,6 +172,12 @@ def stored_defaults(entry: ConfigEntry) -> dict[str, Any]:
         CONF_LINKS: [],
         **entry.data.get(CONF_DEFAULTS, {}),
     }
+
+
+def default_language(entry: ConfigEntry) -> str | None:
+    """Return the language for all rooms, unless it is the one of the system."""
+    language: str = stored_defaults(entry)[CONF_LANGUAGE]
+    return None if language == LANGUAGE_SYSTEM else language
 
 
 def stored_rooms(entry: ConfigEntry) -> dict[str, dict[str, Any]]:

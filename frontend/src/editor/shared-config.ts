@@ -1,7 +1,11 @@
 import { completeLayout, type RoomLayout } from "#domain";
 
+/** `system` is the one Home Assistant is set to. */
+export type Language = "system" | "de" | "en";
+
 /** What can be set for all rooms. A room without one of these follows the global setting. */
 export interface SharedConfig {
+  readonly language?: Language;
   readonly clock?: boolean;
   readonly layout?: RoomLayout;
   readonly section_spacing?: number;
@@ -16,6 +20,7 @@ export type Defaults = SharedConfig & Required<Omit<SharedConfig, "layout">>;
 
 /** Fields that follow the global settings together, or not at all. */
 export const GROUPS = {
+  language: ["language"],
   clock: ["clock"],
   layout: ["layout"],
   spacing: ["section_spacing", "top_spacing", "popup_spacing"],

@@ -16,13 +16,14 @@ export class Scenes extends RoomElement {
         display: block;
       }
       .scenes {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+        display: flex;
+        flex-wrap: wrap;
         gap: var(--rp-gap);
       }
       .card {
         position: relative;
         display: flex;
+        flex: 1 1 96px;
         flex-direction: column;
         align-items: center;
         gap: 10px;
@@ -35,12 +36,13 @@ export class Scenes extends RoomElement {
         content: "";
         position: absolute;
         inset: 0;
-        background: rgba(255, 200, 0, 0.07);
+        /* Of the icon, so that the light of the scene colors the card. */
+        background: var(--scene-color, var(--rp-accent));
         opacity: 0;
         transition: opacity 180ms ease-in-out;
       }
       .card[aria-pressed="true"]::before {
-        opacity: 1;
+        opacity: 0.12;
       }
       .card:active .icon {
         transform: scale(1.2);
@@ -106,7 +108,7 @@ export class Scenes extends RoomElement {
 
   private activate(event: Event): void {
     const entityId = (event.currentTarget as HTMLElement).dataset["entity"];
-    if (entityId) void this.active.run(entityId, this.session.actions.activateScene(entityId));
+    if (entityId) void this.active.run(entityId, this.session.actions.activate(entityId));
   }
 }
 

@@ -8,6 +8,13 @@ const COVER_SERVICES: Record<CoverCommand, string> = {
   close: "close_cover",
 };
 
+/** Everything else is turned on. */
+const ACTIVATE_SERVICES: Readonly<Record<string, string>> = {
+  automation: "trigger",
+  button: "press",
+  input_button: "press",
+};
+
 export function createRoomActions(
   gateway: Pick<HomeAssistantGateway, "callService">,
   onFailure: () => void,
@@ -25,7 +32,10 @@ export function createRoomActions(
   };
 
   return {
-    activateScene: (entityId) => call("scene", "turn_on", [entityId]),
+    activate: (entityId) => {
+      const domain = entityId.split(".")[0] ?? "";
+      return call(domain, ACTIVATE_SERVICES[domain] ?? "turn_on", [entityId]);
+    },
     commandCovers: (entityIds, command) => call("cover", COVER_SERVICES[command], entityIds),
     setCoverPosition: (entityId, position) =>
       call("cover", "set_cover_position", [entityId], { position }),

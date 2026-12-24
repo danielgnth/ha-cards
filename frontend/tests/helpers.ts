@@ -24,7 +24,10 @@ export const room = (overrides: Partial<Room> = {}): Room => ({
   lights: [],
   covers: [],
   cover_targets: [],
+  cover_actions: [],
+  covers_collapsed: false,
   climate: null,
+  climate_target: true,
   temperature: null,
   humidity: null,
   links: [],
@@ -57,6 +60,8 @@ export class FakeConnection {
     active: boolean;
   }[] = [];
   rejectNext = 0;
+  ping = async (): Promise<void> => undefined;
+  reconnect = (): void => undefined;
   private readonly listeners = new Map<string, Set<Listener>>();
 
   async subscribeMessage(

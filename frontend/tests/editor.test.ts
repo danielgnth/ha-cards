@@ -86,6 +86,7 @@ test("moves sections within and between columns", () => {
 
 test("a room follows the global settings group by group", () => {
   const defaults: Defaults = {
+    language: "system",
     clock: true,
     section_spacing: 1,
     top_spacing: 2,
