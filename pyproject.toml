@@ -79,7 +79,7 @@ exhaustive = true
 containers = ["custom_components.room_panels"]
 layers = [
     "config_flow | websocket | editor | views | sidebar",
-    "payload : pairing : registry : bindings : store",
+    "payload : pairing : registry : bindings : status : store",
     "suggestions | icons | assets | models",
     "const",
 ]

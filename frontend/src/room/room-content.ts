@@ -163,6 +163,8 @@ export class RoomContent extends LitElement {
 function hasContent(room: Room, section: Section): boolean {
   if (section === "covers") return room.covers.length + room.cover_actions.length > 0;
   if (section === "climate") return Boolean(room.climate || room.temperature || room.humidity);
+  if (section === "actions") return room.actions.length + room.house_actions.length > 0;
+  if (section === "status") return room.status.checks.length > 0;
   return room[section].length > 0;
 }
 
@@ -176,6 +178,12 @@ function renderSection(section: Section, session: RoomSession): TemplateResult {
       return html`<rp-covers .session=${session}></rp-covers>`;
     case "climate":
       return html`<rp-climate .session=${session}></rp-climate>`;
+    case "actions":
+      return html`<rp-actions .session=${session}></rp-actions>`;
+    case "status":
+      return html`<rp-status .session=${session}></rp-status>`;
+    case "cameras":
+      return html`<rp-cameras .session=${session}></rp-cameras>`;
   }
 }
 

@@ -84,6 +84,7 @@ export class EditorShared extends LitElement {
   @property({ attribute: false }) config: SharedConfig = {};
   /** `undefined` for the global settings themselves, which have nothing to follow. */
   @property({ attribute: false }) following?: boolean;
+  @property({ attribute: false }) isPage = false;
   /** Rooms that can be tabs. */
   @property({ attribute: false }) others: readonly RoomDraft[] = [];
 
@@ -96,7 +97,7 @@ export class EditorShared extends LitElement {
           following === undefined
             ? nothing
             : html`<div class="choice" role="radiogroup" aria-label=${texts[`group_${group}`]}>
-                ${this.renderChoice(true, texts.global)} ${this.renderChoice(false, texts.own)}
+                ${this.renderChoice(true, texts.global)} ${this.renderChoice(false, this.isPage ? texts.own_page : texts.own)}
               </div>`
         }
       </header>

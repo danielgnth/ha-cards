@@ -52,7 +52,7 @@ export function createRoomActions(
     setLightKelvin: (entityId, kelvin) =>
       call("light", "turn_on", [entityId], { color_temp_kelvin: kelvin }),
     // Some may be switches, which have a service of their own.
-    setLightPower: async (entityIds, on) => {
+    setPower: async (entityIds, on) => {
       const domains = [...new Set(entityIds.map(domainOf))];
       const results = await Promise.all(
         domains.map((domain) =>

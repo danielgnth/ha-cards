@@ -1,6 +1,6 @@
 import type { EntityState, Room } from "#domain";
 import { createLocalizer } from "#i18n";
-import { EntityStore, type RoomActions, type RoomSession } from "#session";
+import { EntityStore, type House, type RoomActions, type RoomSession } from "#session";
 
 export const entity = (state: string, attributes: Record<string, unknown> = {}): EntityState => ({
   state,
@@ -30,6 +30,10 @@ export const room = (overrides: Partial<Room> = {}): Room => ({
   covers_collapsed: false,
   climate: null,
   climate_target: true,
+  actions: [],
+  house_actions: [],
+  status: { checks: [], battery_below: 20, ignored: [] },
+  cameras: [],
   temperature: null,
   humidity: null,
   links: [],
@@ -41,6 +45,7 @@ export function session(
   overrides: Partial<Room>,
   states: Record<string, EntityState> = {},
   actions: Partial<RoomActions> = {},
+  house: Partial<House> = {},
 ): RoomSession & { readonly entities: EntityStore } {
   const entities = new EntityStore();
   entities.replace(new Map(Object.entries(states)));
@@ -48,6 +53,7 @@ export function session(
     room: room(overrides),
     entities,
     actions: actions as RoomActions,
+    house: house as House,
     localize: createLocalizer("en"),
   };
 }

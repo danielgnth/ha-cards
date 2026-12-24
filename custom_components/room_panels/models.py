@@ -5,7 +5,10 @@ from dataclasses import dataclass, replace
 from typing import Any, Self
 
 from .const import (
+    CONF_ACTIONS,
     CONF_AREA,
+    CONF_BATTERY_BELOW,
+    CONF_CAMERAS,
     CONF_CLIMATE,
     CONF_CLIMATE_PRESETS,
     CONF_CLIMATE_TARGET,
@@ -16,6 +19,7 @@ from .const import (
     CONF_COVERS,
     CONF_COVERS_COLLAPSED,
     CONF_ENTITY,
+    CONF_HOUSE_ACTIONS,
     CONF_HUMIDITY,
     CONF_ICON,
     CONF_LANGUAGE,
@@ -29,10 +33,13 @@ from .const import (
     CONF_SCENES,
     CONF_SECTION_SPACING,
     CONF_SHOW_IN_SIDEBAR,
+    CONF_STATUS,
+    CONF_STATUS_IGNORED,
     CONF_TAB_NAME,
     CONF_TAB_NAMES,
     CONF_TEMPERATURE,
     CONF_TOP_SPACING,
+    DEFAULT_BATTERY_BELOW,
     DEFAULT_POPUP_SPACING,
     DEFAULT_ROOM_ICON,
     DEFAULT_SECTION_SPACING,
@@ -95,6 +102,13 @@ class RoomConfig:
     """Whether the target is shown next to the temperature."""
     temperature: str | None = None
     humidity: str | None = None
+    actions: tuple[RoomItem, ...] = ()
+    house_actions: tuple[str, ...] = ()
+    status: tuple[str, ...] = ()
+    """What to check in the whole house."""
+    battery_below: int = DEFAULT_BATTERY_BELOW
+    status_ignored: tuple[str, ...] = ()
+    cameras: tuple[RoomItem, ...] = ()
     links: tuple[str, ...] = ()
     """Slugs of other rooms."""
     tab_names: bool = True
@@ -138,6 +152,12 @@ class RoomConfig:
             climate_target=config.get(CONF_CLIMATE_TARGET, True),
             temperature=config.get(CONF_TEMPERATURE),
             humidity=config.get(CONF_HUMIDITY),
+            actions=items(CONF_ACTIONS),
+            house_actions=tuple(config.get(CONF_HOUSE_ACTIONS) or ()),
+            status=tuple(config.get(CONF_STATUS) or ()),
+            battery_below=config.get(CONF_BATTERY_BELOW, DEFAULT_BATTERY_BELOW),
+            status_ignored=tuple(config.get(CONF_STATUS_IGNORED) or ()),
+            cameras=items(CONF_CAMERAS),
             links=tuple(config.get(CONF_LINKS) or ()),
             tab_names=config.get(CONF_TAB_NAMES, True),
             tab_name=config.get(CONF_TAB_NAME),
@@ -146,7 +166,14 @@ class RoomConfig:
     @property
     def items(self) -> tuple[RoomItem, ...]:
         """Return everything that is shown with a name and an icon."""
-        return (*self.scenes, *self.lights, *self.covers, *self.cover_actions)
+        return (
+            *self.scenes,
+            *self.lights,
+            *self.covers,
+            *self.cover_actions,
+            *self.actions,
+            *self.cameras,
+        )
 
     def visible_to(self, can_read: Callable[[str], bool]) -> Self:
         """Return the room without anything the user has no access to."""
@@ -163,6 +190,8 @@ class RoomConfig:
             lights=items(self.lights),
             covers=items(self.covers),
             cover_actions=items(self.cover_actions),
+            actions=items(self.actions),
+            cameras=items(self.cameras),
             cover_targets=tuple(filter(can_read, self.cover_targets)),
             climate=entity(self.climate),
             temperature=entity(self.temperature),

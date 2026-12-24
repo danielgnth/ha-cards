@@ -15,7 +15,7 @@ from .bindings import async_bind_area
 from .const import CONF_NAME, DOMAIN
 from .models import RoomConfig
 from .pairing import DATA_PAIRING, PairingFailedError
-from .payload import async_room_payload
+from .payload import House, async_room_payload
 from .registry import DATA_REGISTRY
 from .store import (
     InvalidRoomError,
@@ -193,7 +193,15 @@ async def handle_preview(
     ]
     connection.send_result(
         msg["id"],
-        await async_room_payload(hass, registry.icons, room, links, PREVIEW_SLUG),
+        await async_room_payload(
+            hass,
+            registry.icons,
+            room,
+            House(
+                links, {key: registry.house_targets(key) for key in room.house_actions}
+            ),
+            PREVIEW_SLUG,
+        ),
     )
 
 

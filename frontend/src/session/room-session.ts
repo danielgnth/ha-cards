@@ -1,4 +1,4 @@
-import type { CoverCommand, HueSaturation, Room } from "#domain";
+import type { CoverCommand, HouseStatus, HueSaturation, Room, StatusRequest } from "#domain";
 import type { Localizer } from "#i18n";
 import type { EntityReader } from "./entity-store";
 
@@ -14,7 +14,32 @@ export interface RoomActions {
   setLightBrightness(entityId: string, percent: number): Promise<boolean>;
   setLightColor(entityId: string, color: HueSaturation): Promise<boolean>;
   setLightKelvin(entityId: string, kelvin: number): Promise<boolean>;
-  setLightPower(entityIds: readonly string[], on: boolean): Promise<boolean>;
+  setPower(entityIds: readonly string[], on: boolean): Promise<boolean>;
+}
+
+/** What Home Assistant sends while a live video is set up. */
+export type StreamMessage =
+  | { readonly type: "session"; readonly session_id: string }
+  | { readonly type: "answer"; readonly answer: string }
+  | { readonly type: "candidate"; readonly candidate: RTCIceCandidateInit }
+  | { readonly type: "error"; readonly message: string };
+
+/** What features can ask for besides the states of the room. */
+export interface House {
+  /** Returns how to stop. */
+  watchStatus(request: StatusRequest, onStatus: (status: HouseStatus) => void): () => void;
+  /** How to receive live video directly. Rejects if a camera cannot do that. */
+  streamConfig(entityId: string): Promise<{
+    readonly configuration: RTCConfiguration;
+    readonly dataChannel?: string;
+  }>;
+  /** Asks for live video. Returns how to end it. */
+  offerStream(
+    entityId: string,
+    offer: string,
+    onMessage: (message: StreamMessage) => void,
+  ): () => void;
+  sendCandidate(entityId: string, sessionId: string, candidate: RTCIceCandidateInit): void;
 }
 
 /** The single object features receive. They know nothing about Home Assistant itself. */
@@ -22,5 +47,6 @@ export interface RoomSession {
   readonly room: Room;
   readonly entities: EntityReader;
   readonly actions: RoomActions;
+  readonly house: House;
   readonly localize: Localizer;
 }

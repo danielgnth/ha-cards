@@ -37,6 +37,19 @@ class RoomRegistry:
         """Return the language of displays that are not logged in yet."""
         return self._language or self._hass.config.language
 
+    def house_targets(self, action: str) -> list[str]:
+        """Return what an action for the whole house commands, from all rooms."""
+        targets = (
+            entity
+            for room in self._rooms.values()
+            for entity in (
+                (light.entity for light in room.lights)
+                if action.startswith("lights")
+                else room.cover_targets
+            )
+        )
+        return sorted(set(targets))
+
     def linked_from(self, room: RoomConfig) -> list[RoomConfig]:
         """Return the rooms behind the tabs. Default tabs may name the room itself."""
         return [

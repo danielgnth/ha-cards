@@ -6,7 +6,10 @@ DOMAIN: Final = "room_panels"
 
 CONF_DEV_SERVER: Final = "dev_server"
 
+CONF_ACTIONS: Final = "actions"
 CONF_AREA: Final = "area"
+CONF_BATTERY_BELOW: Final = "battery_below"
+CONF_CAMERAS: Final = "cameras"
 CONF_CLIMATE: Final = "climate"
 CONF_CLOCK: Final = "clock"
 CONF_CLIMATE_PRESETS: Final = "climate_presets"
@@ -19,9 +22,11 @@ CONF_COVER_TARGETS: Final = "cover_targets"
 CONF_DEFAULTS: Final = "defaults"
 CONF_DISPLAY_USER: Final = "display_user"
 CONF_ENTITY: Final = "entity"
+CONF_HOUSE_ACTIONS: Final = "house_actions"
 CONF_HUMIDITY: Final = "humidity"
 CONF_ICON: Final = "icon"
 CONF_IGNORED: Final = "ignored"
+CONF_IS_PAGE: Final = "is_page"
 CONF_LANGUAGE: Final = "language"
 CONF_LAYOUT: Final = "layout"
 CONF_LIGHTS: Final = "lights"
@@ -34,12 +39,46 @@ CONF_ROOMS: Final = "rooms"
 CONF_SCENES: Final = "scenes"
 CONF_SECTION_SPACING: Final = "section_spacing"
 CONF_SHOW_IN_SIDEBAR: Final = "show_in_sidebar"
+CONF_STATUS: Final = "status"
+CONF_STATUS_IGNORED: Final = "status_ignored"
 CONF_TAB_NAME: Final = "tab_name"
 CONF_TAB_NAMES: Final = "tab_names"
 CONF_TEMPERATURE: Final = "temperature"
 CONF_TOP_SPACING: Final = "top_spacing"
 
-SECTIONS: Final = ("scenes", "lights", "covers", "climate")
+SECTIONS: Final = (
+    "scenes",
+    "lights",
+    "covers",
+    "climate",
+    "actions",
+    "status",
+    "cameras",
+)
+
+# What a button for an action can run or switch.
+ACTION_DOMAINS: Final = (
+    "automation",
+    "button",
+    "fan",
+    "input_boolean",
+    "input_button",
+    "light",
+    "scene",
+    "script",
+    "switch",
+)
+# For the lights and covers of all rooms.
+HOUSE_ACTIONS: Final = ("lights_off", "covers_close", "covers_open")
+STATUS_CHECKS: Final = (
+    "batteries",
+    "openings",
+    "locks",
+    "alarms",
+    "lights",
+    "updates",
+)
+DEFAULT_BATTERY_BELOW: Final = 20
 
 # What a button next to "open all" can trigger.
 COVER_ACTION_DOMAINS: Final = (

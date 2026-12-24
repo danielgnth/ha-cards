@@ -12,7 +12,11 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.util import slugify
 
 from .const import (
+    ACTION_DOMAINS,
+    CONF_ACTIONS,
     CONF_AREA,
+    CONF_BATTERY_BELOW,
+    CONF_CAMERAS,
     CONF_CLIMATE,
     CONF_CLIMATE_PRESETS,
     CONF_CLIMATE_TARGET,
@@ -24,9 +28,11 @@ from .const import (
     CONF_COVERS_COLLAPSED,
     CONF_DEFAULTS,
     CONF_ENTITY,
+    CONF_HOUSE_ACTIONS,
     CONF_HUMIDITY,
     CONF_ICON,
     CONF_IGNORED,
+    CONF_IS_PAGE,
     CONF_LANGUAGE,
     CONF_LAYOUT,
     CONF_LIGHTS,
@@ -39,6 +45,8 @@ from .const import (
     CONF_SCENES,
     CONF_SECTION_SPACING,
     CONF_SHOW_IN_SIDEBAR,
+    CONF_STATUS,
+    CONF_STATUS_IGNORED,
     CONF_TAB_NAME,
     CONF_TAB_NAMES,
     CONF_TEMPERATURE,
@@ -47,30 +55,33 @@ from .const import (
     DEFAULT_POPUP_SPACING,
     DEFAULT_SECTION_SPACING,
     DEFAULT_TOP_SPACING,
+    HOUSE_ACTIONS,
     LANGUAGE_SYSTEM,
     LANGUAGES,
     MAX_SPACING,
     SECTIONS,
+    STATUS_CHECKS,
 )
 from .models import RoomConfig
 
 _COLOR = probatio.All([cv.byte], probatio.Length(min=3, max=3))
-_ITEMS = [
-    {
-        probatio.Required(CONF_ENTITY): cv.entity_id,
-        probatio.Optional(CONF_NAME): cv.string,
-        probatio.Optional(CONF_ICON): cv.icon,
-        probatio.Optional(CONF_COLOR): _COLOR,
-    }
-]
 
-_COVER_ACTIONS = [
-    {
-        probatio.Required(CONF_ENTITY): cv.entity_domain(list(COVER_ACTION_DOMAINS)),
-        probatio.Optional(CONF_NAME): cv.string,
-        probatio.Optional(CONF_ICON): cv.icon,
-    }
-]
+
+def _items(*domains: str) -> list[Any]:
+    """Return the schema of a list of entities, of any domain unless some are given."""
+    return [
+        {
+            probatio.Required(CONF_ENTITY): (
+                cv.entity_domain(list(domains)) if domains else cv.entity_id
+            ),
+            probatio.Optional(CONF_NAME): cv.string,
+            probatio.Optional(CONF_ICON): cv.icon,
+            probatio.Optional(CONF_COLOR): _COLOR,
+        }
+    ]
+
+
+_ITEMS = _items()
 
 _LAYOUT = {
     probatio.Optional("left", default=list): [probatio.In(SECTIONS)],
@@ -97,6 +108,8 @@ _DEFAULTS_SCHEMA = probatio.Schema(_SHARED)
 _CONFIG_SCHEMA = probatio.Schema(
     {
         **_SHARED,
+        # Only for the editor: a page has no area and no heating.
+        probatio.Optional(CONF_IS_PAGE): cv.boolean,
         probatio.Optional(CONF_AREA): cv.string,
         probatio.Optional(CONF_TAB_NAME): cv.string,
         probatio.Optional(CONF_ICON): cv.icon,
@@ -109,12 +122,20 @@ _CONFIG_SCHEMA = probatio.Schema(
         # Removed by someone, so filling in the area does not bring them back.
         probatio.Optional(CONF_IGNORED): [cv.entity_id],
         probatio.Optional(CONF_COVER_TARGETS): [cv.entity_id],
-        probatio.Optional(CONF_COVER_ACTIONS): _COVER_ACTIONS,
+        probatio.Optional(CONF_COVER_ACTIONS): _items(*COVER_ACTION_DOMAINS),
         probatio.Optional(CONF_COVERS_COLLAPSED): cv.boolean,
         probatio.Optional(CONF_CLIMATE): cv.entity_id,
         probatio.Optional(CONF_CLIMATE_TARGET): cv.boolean,
         probatio.Optional(CONF_TEMPERATURE): cv.entity_id,
         probatio.Optional(CONF_HUMIDITY): cv.entity_id,
+        probatio.Optional(CONF_ACTIONS): _items(*ACTION_DOMAINS),
+        probatio.Optional(CONF_HOUSE_ACTIONS): [probatio.In(HOUSE_ACTIONS)],
+        probatio.Optional(CONF_STATUS): [probatio.In(STATUS_CHECKS)],
+        probatio.Optional(CONF_BATTERY_BELOW): probatio.All(
+            probatio.Coerce(int), probatio.Range(min=1, max=100)
+        ),
+        probatio.Optional(CONF_STATUS_IGNORED): [cv.entity_id],
+        probatio.Optional(CONF_CAMERAS): _items("camera"),
     }
 )
 

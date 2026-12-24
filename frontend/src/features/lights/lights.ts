@@ -3,9 +3,8 @@ import { css, html, nothing, type TemplateResult } from "lit";
 import { customElement } from "lit/decorators.js";
 import type { RoomEntity } from "#domain";
 import { LazyPopup, RoomElement } from "#session";
-import type { BarButton } from "#ui";
+import { type BarButton, evenRows } from "#ui";
 import type { LightTile } from "./light-tile";
-import "#ui";
 import "./light-tile";
 
 @customElement("rp-lights")
@@ -20,7 +19,7 @@ export class Lights extends RoomElement {
       gap: var(--rp-gap);
     }
     rp-light-tile {
-      flex: 1 1 96px;
+      flex: 1 1 max(96px, var(--share));
       min-width: 0;
     }
   `;
@@ -79,7 +78,7 @@ export class Lights extends RoomElement {
 
   private renderLights(): TemplateResult {
     return html`
-      <div class="lights">
+      <div class="lights" style=${evenRows(this.session.room.lights.length)}>
         ${this.session.room.lights.map(
           (light) =>
             html`<rp-light-tile
@@ -118,7 +117,7 @@ export class Lights extends RoomElement {
   private switchAll({ detail }: CustomEvent<string>): void {
     const { room, actions } = this.session;
     const isOn = detail === "on";
-    const action = actions.setLightPower(
+    const action = actions.setPower(
       room.lights.map((light) => light.entity),
       isOn,
     );

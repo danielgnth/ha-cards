@@ -4,7 +4,7 @@ import { keyed } from "lit/directives/keyed.js";
 import type { Room } from "#domain";
 import { type Connection, createGateway, type HomeAssistantGateway } from "#gateway";
 import { buttonReset, tokens } from "#ui";
-import { type RoomDraft, withSuggestion } from "./draft";
+import { NEW_PAGE, type RoomDraft, withSuggestion } from "./draft";
 import { createEditorGateway, type EditorGateway, errorCode } from "./editor-gateway";
 import type { Hass } from "./hass";
 import type { Defaults } from "./shared-config";
@@ -17,6 +17,7 @@ import "./preview";
 const PREVIEW_DELAY_MS = 150;
 /** Key of the room that is not saved yet. Slugs cannot contain a space. */
 const NEW = "new room";
+const PAGE = "new page";
 /** Key of the settings for all rooms. */
 const GLOBAL = "all rooms";
 
@@ -204,7 +205,7 @@ export class RoomPanelsEditor extends LitElement {
     return (
       this.drafts.get(this.selected) ??
       this.saved.find((room) => room.slug === this.selected) ??
-      EMPTY
+      (this.selected === PAGE ? NEW_PAGE : EMPTY)
     );
   }
 
@@ -249,16 +250,8 @@ export class RoomPanelsEditor extends LitElement {
             <rp-ripple></rp-ripple>
           </button>
           ${saved.map((room) => this.renderRoom(room))}
-          <button
-            class="room new"
-            aria-current=${this.selected === NEW}
-            data-key=${NEW}
-            @click=${this.select}
-          >
-            <strong>+ ${texts.new_room}</strong>
-            <small>${saved.length === 0 && this.isLoaded ? texts.empty : "\u00a0"}</small>
-            <rp-ripple></rp-ripple>
-          </button>
+          ${this.renderNew(NEW, texts.new_room, saved.length === 0 && this.isLoaded ? texts.empty : "")}
+          ${this.renderNew(PAGE, texts.new_page, texts.new_page_help)}
         </nav>
         <div class="columns">
           ${this.defaults ? this.renderForm(this.defaults) : html`<div></div>`}
@@ -291,6 +284,21 @@ export class RoomPanelsEditor extends LitElement {
         @fill-from-area=${this.fillFromArea}
       ></rp-editor-form>`,
     )}`;
+  }
+
+  private renderNew(key: string, title: string, help: string): TemplateResult {
+    return html`
+      <button
+        class="room new"
+        aria-current=${this.selected === key}
+        data-key=${key}
+        @click=${this.select}
+      >
+        <strong>+ ${title}</strong>
+        <small>${help || "\u00a0"}</small>
+        <rp-ripple></rp-ripple>
+      </button>
+    `;
   }
 
   private renderRoom({ slug, name }: RoomDraft): TemplateResult {
@@ -344,7 +352,7 @@ export class RoomPanelsEditor extends LitElement {
                   variant="danger"
                   @click=${this.deleteRoom}
                 >
-                  ${this.isDeleting ? texts.delete_confirm : texts.delete}
+                  ${this.isDeleting ? texts.delete_confirm : draft.config.is_page ? texts.delete_page : texts.delete}
                 </ha-button>`
               : nothing
           }

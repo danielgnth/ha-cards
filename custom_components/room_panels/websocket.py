@@ -26,9 +26,11 @@ from homeassistant.helpers.event import (
 )
 
 from .bindings import async_bind_area
-from .const import SIGNAL_ROOMS_CHANGED
-from .payload import async_room_payload
+from .const import SIGNAL_ROOMS_CHANGED, STATUS_CHECKS
+from .models import RoomConfig
+from .payload import House, async_room_payload
 from .registry import DATA_REGISTRY
+from .status import StatusRequest, StatusWatcher
 
 # Changing any room reloads the integration, which must not blank the panels.
 RELOAD_GRACE_SECONDS: Final = 5
@@ -39,6 +41,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
     """Register all commands."""
     websocket_api.async_register_command(hass, handle_list_rooms)
     websocket_api.async_register_command(hass, handle_subscribe_room)
+    websocket_api.async_register_command(hass, handle_subscribe_status)
 
 
 @websocket_api.websocket_command({probatio.Required("type"): "room_panels/list_rooms"})
@@ -81,6 +84,39 @@ def handle_subscribe_room(
     connection.subscriptions[message_id] = subscription.async_stop
     connection.send_result(message_id)
     subscription.async_start()
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/subscribe_status",
+        probatio.Required("checks"): [probatio.In(STATUS_CHECKS)],
+        probatio.Required("battery_below"): int,
+        probatio.Required("ignored"): [str],
+    }
+)
+@callback
+def handle_subscribe_status(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send what needs attention in the house, now and whenever that changes."""
+    message_id, user = msg["id"], connection.user
+
+    def can_read(entity_id: str) -> bool:
+        return user.is_admin or user.permissions.check_entity(entity_id, POLICY_READ)
+
+    watcher = StatusWatcher(
+        hass,
+        StatusRequest(
+            tuple(msg["checks"]), msg["battery_below"], frozenset(msg["ignored"])
+        ),
+        can_read,
+        lambda status: connection.send_event(message_id, {"status": status}),
+    )
+    connection.subscriptions[message_id] = watcher.async_stop
+    connection.send_result(message_id)
+    watcher.async_start()
 
 
 class RoomSubscription:
@@ -156,11 +192,22 @@ class RoomSubscription:
                 self._hass,
                 registry.icons,
                 room,
-                registry.linked_from(room),
+                House(registry.linked_from(room), self._house_actions(room)),
                 assets.build,
             )
             if registry.assets is assets:
                 self._send_once(payload)
+
+    def _house_actions(self, room: RoomConfig) -> dict[str, list[str]]:
+        registry = self._hass.data[DATA_REGISTRY]
+        return {
+            key: [
+                entity
+                for entity in registry.house_targets(key)
+                if self._user.is_admin or self._can_read(entity)
+            ]
+            for key in room.house_actions
+        }
 
     @callback
     def _withdraw_room(self) -> None:

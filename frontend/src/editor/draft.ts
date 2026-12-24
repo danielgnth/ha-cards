@@ -1,4 +1,4 @@
-import type { RoomLayout, Section } from "#domain";
+import type { HouseAction, RoomLayout, Section, StatusCheck } from "#domain";
 import type { SharedConfig } from "./shared-config";
 
 export type Side = keyof RoomLayout;
@@ -15,6 +15,8 @@ export interface DraftItem {
  * `Room`. Keep in sync with `custom_components/room_panels/store.py`.
  */
 export interface RoomConfig extends SharedConfig {
+  /** A page belongs to the house, so it has no area and no heating. */
+  readonly is_page?: boolean;
   readonly area?: string;
   readonly icon?: string;
   readonly tab_name?: string;
@@ -33,6 +35,12 @@ export interface RoomConfig extends SharedConfig {
   readonly climate_target?: boolean;
   readonly temperature?: string;
   readonly humidity?: string;
+  readonly actions?: readonly DraftItem[];
+  readonly house_actions?: readonly HouseAction["key"][];
+  readonly status?: readonly StatusCheck[];
+  readonly battery_below?: number;
+  readonly status_ignored?: readonly string[];
+  readonly cameras?: readonly DraftItem[];
 }
 
 export interface RoomDraft {
@@ -41,6 +49,18 @@ export interface RoomDraft {
   readonly name: string;
   readonly config: RoomConfig;
 }
+
+/** Something to start with, as an empty page does not explain itself. */
+export const NEW_PAGE: RoomDraft = {
+  slug: null,
+  name: "",
+  config: {
+    is_page: true,
+    icon: "mdi:home",
+    house_actions: ["lights_off", "covers_close", "covers_open"],
+    status: ["batteries", "openings", "updates"],
+  },
+};
 
 export interface RoomSuggestion {
   readonly name: string;

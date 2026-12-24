@@ -3,7 +3,8 @@
 Keep in sync with `frontend/src/domain/room.ts`.
 """
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.const import ATTR_ICON
@@ -36,16 +37,28 @@ def _favorite_positions(hass: HomeAssistant, entity_id: str) -> list[int] | None
     return sorted({min(100, max(0, round(position))) for position in positions})
 
 
+@dataclass(frozen=True, slots=True)
+class House:
+    """What a room needs from outside of it."""
+
+    links: Sequence[RoomConfig]
+    """The rooms behind its tabs."""
+    actions: Mapping[str, Sequence[str]]
+    """What each of its actions for the whole house commands."""
+
+
 async def async_room_payload(
     hass: HomeAssistant,
     icons: IconLibrary,
     room: RoomConfig,
-    links: Sequence[RoomConfig],
+    house: House,
     build: str,
 ) -> dict[str, Any]:
     """Return everything a panel needs, except for the entity states."""
     names = {item.entity: _icon_name(hass, item) for item in room.items}
-    paths = await icons.async_resolve([*names.values(), *(link.icon for link in links)])
+    paths = await icons.async_resolve(
+        [*names.values(), *(link.icon for link in house.links)]
+    )
 
     def item_payload(item: RoomItem) -> dict[str, Any]:
         return {
@@ -90,13 +103,26 @@ async def async_room_payload(
         "climate_target": room.climate_target,
         "temperature": room.temperature,
         "humidity": room.humidity,
+        "actions": [
+            {**item_payload(action), "color": action.color} for action in room.actions
+        ],
+        "house_actions": [
+            {"key": key, "targets": list(targets)}
+            for key, targets in house.actions.items()
+        ],
+        "status": {
+            "checks": list(room.status),
+            "battery_below": room.battery_below,
+            "ignored": list(room.status_ignored),
+        },
+        "cameras": [item_payload(camera) for camera in room.cameras],
         "links": [
             {
                 "slug": link.slug,
                 "name": link.tab_name or link.name,
                 "icon": paths.get(link.icon),
             }
-            for link in links
+            for link in house.links
         ],
         "tab_names": room.tab_names,
     }

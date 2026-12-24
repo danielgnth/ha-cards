@@ -123,7 +123,9 @@ export class RoomController implements ReactiveController {
 
   #createSession(room: Room, actions: RoomActions): RoomSession {
     const localize = createLocalizer(this.#language ?? room.language);
-    return { room, entities: this.#store, actions, localize };
+    // The source is set before anything that needs a session.
+    const house = this.#source?.gateway as HomeAssistantGateway;
+    return { room, entities: this.#store, actions, house, localize };
   }
 
   #show(): void {

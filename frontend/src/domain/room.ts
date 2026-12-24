@@ -1,3 +1,5 @@
+import type { StatusRequest } from "./status";
+
 /**
  * The room as sent by the `room_panels/subscribe_room` command.
  * Keep in sync with `custom_components/room_panels/payload.py`.
@@ -26,8 +28,23 @@ export interface RoomClimate {
   readonly presets: readonly string[];
 }
 
+/** Does something with the lights or covers of all rooms. */
+export interface HouseAction {
+  readonly key: "lights_off" | "covers_close" | "covers_open";
+  /** Only commanded, never shown. */
+  readonly targets: readonly string[];
+}
+
 /** The parts of a room, by name of their feature. */
-export const SECTIONS = ["scenes", "lights", "covers", "climate"] as const;
+export const SECTIONS = [
+  "scenes",
+  "lights",
+  "covers",
+  "climate",
+  "actions",
+  "status",
+  "cameras",
+] as const;
 export type Section = (typeof SECTIONS)[number];
 
 /** On narrow displays, the right column follows below the left one. */
@@ -79,6 +96,11 @@ export interface Room {
   readonly climate_target: boolean;
   readonly temperature: string | null;
   readonly humidity: string | null;
+  /** Things to run, or to switch on and off. */
+  readonly actions: readonly RoomScene[];
+  readonly house_actions: readonly HouseAction[];
+  readonly status: StatusRequest;
+  readonly cameras: readonly RoomEntity[];
   /** Shown as tabs. */
   readonly links: readonly RoomLink[];
   /** Whether the tabs show names, or only icons. */
@@ -96,6 +118,8 @@ export function watchedEntityIds(room: Room): string[] {
     ...room.lights.map((light) => light.entity),
     ...room.covers.map((cover) => cover.entity),
     ...room.cover_actions.map((action) => action.entity),
+    ...room.actions.map((action) => action.entity),
+    ...room.cameras.map((camera) => camera.entity),
     room.climate?.entity,
     room.temperature,
     room.humidity,
@@ -103,7 +127,10 @@ export function watchedEntityIds(room: Room): string[] {
   return [...new Set(ids.filter((id): id is string => Boolean(id)))].sort();
 }
 
-const DEFAULT_LAYOUT: RoomLayout = { left: ["scenes", "lights"], right: ["covers", "climate"] };
+const DEFAULT_LAYOUT: RoomLayout = {
+  left: ["scenes", "lights", "actions"],
+  right: ["covers", "climate", "status", "cameras"],
+};
 
 /** Every section exactly once, also those that did not exist when the layout was saved. */
 export function completeLayout(layout: RoomLayout | null | undefined): RoomLayout {

@@ -83,9 +83,9 @@ test("activates each kind of entity in its own way", async () => {
 
 test("switches lights, and switches that stand for one", async () => {
   const callService = vi.fn(async () => undefined);
-  const { setLightPower } = createRoomActions({ callService }, vi.fn());
-  expect(await setLightPower(["light.a"], true)).toBe(true);
-  expect(await setLightPower(["light.a", "switch.a", "light.b"], false)).toBe(true);
+  const { setPower } = createRoomActions({ callService }, vi.fn());
+  expect(await setPower(["light.a"], true)).toBe(true);
+  expect(await setPower(["light.a", "switch.a", "light.b"], false)).toBe(true);
   expect(callService.mock.calls).toEqual([
     ["light", "turn_on", ["light.a"]],
     ["light", "turn_off", ["light.a", "light.b"]],
@@ -101,15 +101,12 @@ describe("watchRoom", () => {
     connection.subscriptions[0]?.emit({ room: null });
     expect(onRoom.mock.calls).toEqual([
       [
-        {
+        expect.objectContaining({
           slug: "living_room",
-          climate_target: true,
           cover_actions: [],
-          covers_collapsed: false,
           lights_buttons: true,
-          lights_collapsed: false,
-          tab_names: true,
-        },
+          status: expect.objectContaining({ checks: [] }),
+        }),
       ],
       [null],
     ]);

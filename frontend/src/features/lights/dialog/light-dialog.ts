@@ -235,7 +235,7 @@ export class LightDialog extends RoomElement {
   private toggle(): void {
     const turnOn = !this.power.resolve(lightView(this.entity(this.light.entity)).isOn);
     this.brightness.clear();
-    void this.power.run(turnOn, this.session.actions.setLightPower([this.light.entity], turnOn));
+    void this.power.run(turnOn, this.session.actions.setPower([this.light.entity], turnOn));
   }
 
   private setBrightness({ detail }: CustomEvent<number>): void {

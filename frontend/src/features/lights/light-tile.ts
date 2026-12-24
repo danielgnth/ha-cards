@@ -139,7 +139,7 @@ export class LightTile extends RoomElement {
   private toggle(): void {
     const { entity } = this.light;
     const turnOn = !this.power.resolve(lightView(this.entity(entity)).isOn, entity);
-    this.expect(turnOn, this.session.actions.setLightPower([entity], turnOn));
+    this.expect(turnOn, this.session.actions.setPower([entity], turnOn));
   }
 
   /** Shows the result of an action at once, also of one for several lights. */

@@ -1,5 +1,6 @@
 import { type Connection, callService } from "home-assistant-js-websocket";
-import type { EntityChanges, EntityState, EntityStates, Room } from "#domain";
+import type { EntityChanges, EntityState, EntityStates, HouseStatus, Room } from "#domain";
+import type { House, StreamMessage } from "#session";
 import { decodeEntitiesEvent, type EntitiesEvent } from "./entity-events";
 import { subscribePersistently, type Unsubscribe } from "./subscription";
 
@@ -15,7 +16,7 @@ export interface RoomSummary {
 }
 
 /** The only door to Home Assistant. Nothing else in the app talks to it. */
-export interface HomeAssistantGateway {
+export interface HomeAssistantGateway extends House {
   listRooms(): Promise<readonly RoomSummary[]>;
   /** `null` means the room is not configured (yet). */
   watchRoom(slug: string, onRoom: (room: Room | null) => void): Unsubscribe;
@@ -31,11 +32,15 @@ export interface HomeAssistantGateway {
 
 /** What an integration that was not restarted since an update does not send yet. */
 const NEW_FIELDS = {
+  actions: [],
+  cameras: [],
   climate_target: true,
   cover_actions: [],
   covers_collapsed: false,
+  house_actions: [],
   lights_buttons: true,
   lights_collapsed: false,
+  status: { checks: [], battery_below: 0, ignored: [] },
   tab_names: true,
 } satisfies Partial<Room>;
 
@@ -84,6 +89,39 @@ export function createGateway(connection: Connection): HomeAssistantGateway {
         connection.removeEventListener("ready", onReady);
         connection.removeEventListener("disconnected", onDisconnected);
       };
+    },
+
+    watchStatus: ({ checks, battery_below, ignored }, onStatus) =>
+      subscribePersistently<{ status: HouseStatus }>(
+        connection,
+        { type: "room_panels/subscribe_status", checks, battery_below, ignored },
+        ({ status }) => onStatus(status),
+      ),
+
+    streamConfig: (entity_id) =>
+      connection.sendMessagePromise({ type: "camera/webrtc/get_client_config", entity_id }),
+
+    offerStream: (entity_id, offer, onMessage) => {
+      let isOver = false;
+      const end = connection.subscribeMessage<StreamMessage>(
+        (message) => {
+          if (!isOver) onMessage(message);
+        },
+        { type: "camera/webrtc/offer", entity_id, offer },
+        // The other side forgets about it, so it has to be asked for again.
+        { resubscribe: false },
+      );
+      end.catch(() => onMessage({ type: "error", message: "refused" }));
+      return () => {
+        isOver = true;
+        end.then((unsubscribe) => unsubscribe()).catch(() => undefined);
+      };
+    },
+
+    sendCandidate: (entity_id, session_id, candidate) => {
+      connection
+        .sendMessagePromise({ type: "camera/webrtc/candidate", entity_id, session_id, candidate })
+        .catch(() => undefined);
     },
 
     callService: async (domain, service, entityIds, data) => {
