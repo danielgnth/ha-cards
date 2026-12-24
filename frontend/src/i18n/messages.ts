@@ -24,10 +24,6 @@ export const en = {
   "light.on": "On",
   "light.title": "Lights",
   "light.toggle": "Switch",
-  "pairing.help":
-    "In Home Assistant, open Room Panels in the sidebar, choose Displays and enter this code.",
-  "pairing.password": "Log in with a user name",
-  "pairing.title": "Connect this display",
   "popup.close": "Close",
   "preset.activity": "Activity",
   "preset.away": "Away",
@@ -76,10 +72,6 @@ export const de: Record<MessageKey, string> = {
   "light.on": "An",
   "light.title": "Lichter",
   "light.toggle": "Schalten",
-  "pairing.help":
-    "Öffne in Home Assistant in der Seitenleiste Room Panels, wähle Displays und gib diesen Code ein.",
-  "pairing.password": "Mit Benutzername anmelden",
-  "pairing.title": "Dieses Display verbinden",
   "popup.close": "Schließen",
   "preset.activity": "Aktivität",
   "preset.away": "Abwesend",

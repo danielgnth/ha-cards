@@ -1,15 +1,21 @@
 import {
   type Auth,
   type Connection,
+  type ConnectionOptions,
   createConnection,
+  createSocket,
   ERR_CANNOT_CONNECT,
   ERR_INVALID_AUTH,
   getAuth,
+  type HaWebSocket,
 } from "home-assistant-js-websocket";
+import type { ConnectionMonitor } from "./connection-monitor";
 import { loadTokens, saveTokens } from "./tokens";
 
 const RETRY_FOREVER = -1;
 const REFRESH_MS = 24 * 60 * 60 * 1_000;
+const PING_MS = 30_000;
+const PING_TIMEOUT_MS = 10_000;
 
 /** Another tab may have logged in again since, so only remove what is known to be invalid. */
 function forgetTokens({ data }: Auth): void {
@@ -60,8 +66,47 @@ function keepSessionAlive(auth: Auth): void {
   }, REFRESH_MS);
 }
 
-async function connect(auth: Auth): Promise<Connection> {
-  const connection = await createConnection({ auth, setupRetry: RETRY_FOREVER });
+/** Tries as the library would, but tells the monitor. */
+async function openSocket(
+  options: ConnectionOptions,
+  monitor: ConnectionMonitor,
+): Promise<HaWebSocket> {
+  for (;;) {
+    monitor.attemptStarted();
+    try {
+      return await createSocket({ ...options, setupRetry: 0 });
+    } catch (error) {
+      if (error === ERR_INVALID_AUTH) throw error;
+      const wait = monitor.attemptFailed();
+      // The library waits by itself, except for the very first connection.
+      if (options.setupRetry === 0) throw error;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+}
+
+/** Without a network, nobody closes the connection. It would look fine for minutes. */
+function noticeSilence(connection: Connection): void {
+  const reconnect = (): void => connection.reconnect(true);
+  window.addEventListener("offline", reconnect);
+  setInterval(async () => {
+    if (!connection.connected) return;
+    const timeout = setTimeout(reconnect, PING_TIMEOUT_MS);
+    await connection.ping().catch(() => undefined);
+    clearTimeout(timeout);
+  }, PING_MS);
+}
+
+async function connect(auth: Auth, monitor: ConnectionMonitor): Promise<Connection> {
+  const connection = await createConnection({
+    auth,
+    setupRetry: RETRY_FOREVER,
+    createSocket: (options) => openSocket(options, monitor),
+  });
+  monitor.connected();
+  connection.addEventListener("ready", () => monitor.connected());
+  connection.addEventListener("disconnected", () => monitor.lost());
+  noticeSilence(connection);
   connection.addEventListener("reconnect-error", (_connection, error) => {
     if (error !== ERR_INVALID_AUTH) return;
     forgetTokens(auth);
@@ -72,15 +117,18 @@ async function connect(auth: Auth): Promise<Connection> {
 }
 
 /** Opens a connection without the Home Assistant frontend. Calls `signIn` if a login is needed. */
-export async function connectStandalone(signIn: SignIn): Promise<Connection> {
+export async function connectStandalone(
+  signIn: SignIn,
+  monitor: ConnectionMonitor,
+): Promise<Connection> {
   const auth = await login(signIn);
   clearLoginCallback();
   try {
-    return await connect(auth);
+    return await connect(auth, monitor);
   } catch (error) {
     if (error !== ERR_INVALID_AUTH) throw error;
     // The session was ended. Uses a newer one if there is, or asks for a login.
     forgetTokens(auth);
-    return connect(await login(signIn));
+    return connect(await login(signIn), monitor);
   }
 }

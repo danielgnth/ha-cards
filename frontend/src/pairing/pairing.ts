@@ -1,8 +1,8 @@
 import { css, html, LitElement, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { PairingGateway, PairingRequest } from "#gateway";
-import { createLocalizer } from "#i18n";
 import { buttonReset, tokens } from "#ui";
+import { textsFor } from "./texts";
 
 const POLL_MS = 2_000;
 const RETRY_MS = 5_000;
@@ -77,14 +77,14 @@ export class Pairing extends LitElement {
   }
 
   protected override render(): TemplateResult {
-    const { text } = createLocalizer(this.request?.language ?? navigator.language);
+    const texts = textsFor(this.request?.language ?? navigator.language);
     const code = this.request?.code ?? "";
     return html`
-      <h1>${text("pairing.title")}</h1>
+      <h1>${texts.title}</h1>
       <div class="code" role="status">${code.slice(0, 3)}&nbsp;${code.slice(3)}</div>
-      <p>${text("pairing.help")}</p>
+      <p>${texts.help}</p>
       <button @click=${this.finish}>
-        ${text("pairing.password")}
+        ${texts.password}
         <rp-ripple></rp-ripple>
       </button>
     `;

@@ -1,11 +1,11 @@
-import type { PairingGateway } from "#gateway";
+import { type PairingGateway, pairingGateway } from "#gateway";
 import "./pairing";
 
 /** Shows a code in place of the room until the display is logged in. */
 export async function showPairing(
   room: HTMLElement,
   slug: string,
-  gateway: PairingGateway,
+  gateway: PairingGateway = pairingGateway,
 ): Promise<void> {
   const pairing = document.createElement("rp-pairing");
   pairing.slug = slug;

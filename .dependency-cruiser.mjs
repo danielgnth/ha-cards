@@ -13,17 +13,18 @@ const ALLOWED = {
   gateway: ["domain", "session"],
   features: ["domain", "i18n", "session", "ui", "popup"],
   room: ["domain", "i18n", "session", "gateway", "features", "ui"],
-  pairing: ["i18n", "gateway", "ui"],
+  pairing: ["gateway", "ui"],
+  offline: ["gateway", "ui"],
   lovelace: ["gateway", "room", "ui"],
   editor: ["domain", "gateway", "room", "ui"],
-  entries: ["gateway", "room", "pairing", "lovelace", "editor"],
+  entries: ["gateway", "room", "pairing", "offline", "lovelace", "editor"],
 };
 
 /** npm packages that only some modules may use. */
 const PACKAGES = {
   "home-assistant-js-websocket": ["gateway"],
-  lit: ["session", "ui", "popup", "features", "room", "pairing", "lovelace", "editor"],
-  "@mdi/js": ["features", "popup", "editor"],
+  lit: ["session", "ui", "popup", "features", "room", "pairing", "offline", "lovelace", "editor"],
+  "@mdi/js": ["features", "popup", "offline", "editor"],
 };
 
 const SRC = "^frontend/src";

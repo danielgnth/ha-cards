@@ -19,6 +19,7 @@
     "#room": "./frontend/src/room/index.ts",
     "#lovelace": "./frontend/src/lovelace/index.ts",
     "#popup": "./frontend/src/popup/index.ts",
+    "#offline": "./frontend/src/offline/index.ts",
     "#pairing": "./frontend/src/pairing/index.ts",
     "#editor": "./frontend/src/editor/index.ts"
   },

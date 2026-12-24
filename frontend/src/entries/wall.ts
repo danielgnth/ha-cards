@@ -1,10 +1,11 @@
 /** Standalone page for wall displays: this room, this connection, nothing else. */
-import { connectStandalone, createGateway, pairingGateway } from "#gateway";
+import { ConnectionMonitor, connectStandalone, createGateway } from "#gateway";
+import type { Locale } from "#offline";
 import "#room";
 
-const RETRY_MS = 5_000;
 const RELOADED_FOR_KEY = "room-panels-build";
 
+const monitor = new ConnectionMonitor();
 const view = document.querySelector("rp-room");
 const servedBuild = document.querySelector<HTMLMetaElement>('meta[name="room-panels-build"]');
 
@@ -21,17 +22,28 @@ function reloadWhenOutdated(build: string): void {
 async function signIn(): Promise<void> {
   if (!view) return;
   const { showPairing } = await import("#pairing");
-  await showPairing(view, view.slug ?? "", pairingGateway);
+  await showPairing(view, view.slug ?? "");
+}
+
+/** Loaded with the page, because it cannot be loaded when it is needed. */
+async function prepareForOutages(): Promise<void> {
+  let locale: Locale = { language: navigator.language };
+  view?.addEventListener("room-loaded", ({ detail }) => {
+    if (detail.slug === view.slug) locale = detail;
+  });
+  const { showOutages } = await import("#offline");
+  showOutages(monitor, () => locale);
 }
 
 async function start(): Promise<void> {
   if (!view) return;
+  monitor.attemptStarted();
   try {
-    const connection = await connectStandalone(signIn);
+    const connection = await connectStandalone(signIn, monitor);
     view.gateway = createGateway(connection);
   } catch (error) {
     console.error("Room Panels could not connect, retrying", error);
-    setTimeout(start, RETRY_MS);
+    setTimeout(start, monitor.attemptFailed());
   }
 }
 
@@ -39,4 +51,5 @@ if (view) {
   view.slug = decodeURIComponent(location.pathname.split("/").filter(Boolean).pop() ?? "");
   view.addEventListener("room-loaded", (event) => reloadWhenOutdated(event.detail.build));
   void start();
+  void prepareForOutages();
 }
