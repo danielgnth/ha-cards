@@ -113,6 +113,7 @@ test("a room follows the global settings group by group", () => {
     popup_spacing: 3,
     climate_presets: [],
     links: ["garden"],
+    tab_names: true,
   };
   const config = { icon: "mdi:desk", links: [] };
   // No tabs is a choice too.

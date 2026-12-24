@@ -21,12 +21,16 @@ from .const import (
     CONF_LANGUAGE,
     CONF_LAYOUT,
     CONF_LIGHTS,
+    CONF_LIGHTS_BUTTONS,
+    CONF_LIGHTS_COLLAPSED,
     CONF_LINKS,
     CONF_NAME,
     CONF_POPUP_SPACING,
     CONF_SCENES,
     CONF_SECTION_SPACING,
     CONF_SHOW_IN_SIDEBAR,
+    CONF_TAB_NAME,
+    CONF_TAB_NAMES,
     CONF_TEMPERATURE,
     CONF_TOP_SPACING,
     DEFAULT_POPUP_SPACING,
@@ -77,6 +81,9 @@ class RoomConfig:
     popup_spacing: int = DEFAULT_POPUP_SPACING
     scenes: tuple[RoomItem, ...] = ()
     lights: tuple[RoomItem, ...] = ()
+    lights_buttons: bool = True
+    """Whether there are buttons that switch all lights."""
+    lights_collapsed: bool = False
     covers: tuple[RoomItem, ...] = ()
     cover_targets: tuple[str, ...] = ()
     cover_actions: tuple[RoomItem, ...] = ()
@@ -90,6 +97,10 @@ class RoomConfig:
     humidity: str | None = None
     links: tuple[str, ...] = ()
     """Slugs of other rooms."""
+    tab_names: bool = True
+    """Whether its tabs show names, or only icons."""
+    tab_name: str | None = None
+    """What tabs of other rooms call this one, if not by its name."""
 
     @classmethod
     def from_config(cls, slug: str, name: str, config: Mapping[str, Any]) -> Self:
@@ -114,6 +125,8 @@ class RoomConfig:
             popup_spacing=config.get(CONF_POPUP_SPACING, DEFAULT_POPUP_SPACING),
             scenes=items(CONF_SCENES),
             lights=items(CONF_LIGHTS),
+            lights_buttons=config.get(CONF_LIGHTS_BUTTONS, True),
+            lights_collapsed=config.get(CONF_LIGHTS_COLLAPSED, False),
             covers=covers,
             cover_targets=tuple(
                 config.get(CONF_COVER_TARGETS) or (cover.entity for cover in covers)
@@ -126,6 +139,8 @@ class RoomConfig:
             temperature=config.get(CONF_TEMPERATURE),
             humidity=config.get(CONF_HUMIDITY),
             links=tuple(config.get(CONF_LINKS) or ()),
+            tab_names=config.get(CONF_TAB_NAMES, True),
+            tab_name=config.get(CONF_TAB_NAME),
         )
 
     @property

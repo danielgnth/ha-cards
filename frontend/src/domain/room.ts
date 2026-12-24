@@ -63,6 +63,10 @@ export interface Room {
   readonly popup_spacing: number;
   readonly scenes: readonly RoomScene[];
   readonly lights: readonly RoomEntity[];
+  /** Whether there are buttons that switch all lights. */
+  readonly lights_buttons: boolean;
+  /** Shows the lights only after a tap on the heading. */
+  readonly lights_collapsed: boolean;
   readonly covers: readonly RoomCover[];
   /** Covers driven by "open all" / "close all". */
   readonly cover_targets: readonly string[];
@@ -77,6 +81,8 @@ export interface Room {
   readonly humidity: string | null;
   /** Shown as tabs. */
   readonly links: readonly RoomLink[];
+  /** Whether the tabs show names, or only icons. */
+  readonly tab_names: boolean;
 }
 
 /**

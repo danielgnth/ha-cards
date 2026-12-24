@@ -30,6 +30,8 @@ from .const import (
     CONF_LANGUAGE,
     CONF_LAYOUT,
     CONF_LIGHTS,
+    CONF_LIGHTS_BUTTONS,
+    CONF_LIGHTS_COLLAPSED,
     CONF_LINKS,
     CONF_NAME,
     CONF_POPUP_SPACING,
@@ -37,6 +39,8 @@ from .const import (
     CONF_SCENES,
     CONF_SECTION_SPACING,
     CONF_SHOW_IN_SIDEBAR,
+    CONF_TAB_NAME,
+    CONF_TAB_NAMES,
     CONF_TEMPERATURE,
     CONF_TOP_SPACING,
     COVER_ACTION_DOMAINS,
@@ -85,6 +89,7 @@ _SHARED: dict[Any, Any] = {
     probatio.Optional(CONF_POPUP_SPACING): _SPACING,
     probatio.Optional(CONF_CLIMATE_PRESETS): [cv.string],
     probatio.Optional(CONF_LINKS): [cv.string],
+    probatio.Optional(CONF_TAB_NAMES): cv.boolean,
 }
 
 _DEFAULTS_SCHEMA = probatio.Schema(_SHARED)
@@ -93,10 +98,13 @@ _CONFIG_SCHEMA = probatio.Schema(
     {
         **_SHARED,
         probatio.Optional(CONF_AREA): cv.string,
+        probatio.Optional(CONF_TAB_NAME): cv.string,
         probatio.Optional(CONF_ICON): cv.icon,
         probatio.Optional(CONF_SHOW_IN_SIDEBAR, default=True): cv.boolean,
         probatio.Optional(CONF_SCENES): _ITEMS,
         probatio.Optional(CONF_LIGHTS): _ITEMS,
+        probatio.Optional(CONF_LIGHTS_BUTTONS): cv.boolean,
+        probatio.Optional(CONF_LIGHTS_COLLAPSED): cv.boolean,
         probatio.Optional(CONF_COVERS): _ITEMS,
         # Removed by someone, so filling in the area does not bring them back.
         probatio.Optional(CONF_IGNORED): [cv.entity_id],
@@ -173,6 +181,7 @@ def stored_defaults(entry: ConfigEntry) -> dict[str, Any]:
         CONF_POPUP_SPACING: DEFAULT_POPUP_SPACING,
         CONF_CLIMATE_PRESETS: [],
         CONF_LINKS: [],
+        CONF_TAB_NAMES: True,
         **entry.data.get(CONF_DEFAULTS, {}),
     }
 

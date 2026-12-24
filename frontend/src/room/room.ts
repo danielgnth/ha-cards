@@ -85,6 +85,7 @@ export class RoomView extends LitElement {
             ? html`<rp-tabs
                 .home=${home.name}
                 .links=${home.links}
+                .hasNames=${home.tab_names}
                 .current=${this.page}
                 .localize=${createLocalizer(home.language)}
                 @page-selected=${this.open}

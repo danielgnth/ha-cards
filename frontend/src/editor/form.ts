@@ -79,6 +79,7 @@ export class EditorForm extends LitElement {
         ${this.renderFields({ name: draft.name, show_in_sidebar: true, ...config }, [
           { name: "name", required: true, selector: { text: {} } },
           { name: "area", selector: { area: {} } },
+          { name: "tab_name", selector: { text: {} } },
           { name: "icon", selector: { icon: {} } },
           { name: "show_in_sidebar", selector: { boolean: {} } },
         ])}
@@ -104,6 +105,12 @@ export class EditorForm extends LitElement {
       <ha-card>
         <h2>${texts.lights}</h2>
         ${this.renderList("lights", texts.add_light, LIGHT_DOMAINS)}
+        <div class="extra">
+          ${this.renderFields({ lights_buttons: true, ...config }, [
+            { name: "lights_buttons", selector: { boolean: {} } },
+            { name: "lights_collapsed", selector: { boolean: {} } },
+          ])}
+        </div>
       </ha-card>
       <ha-card>
         <h2>${texts.covers}</h2>
@@ -155,7 +162,7 @@ export class EditorForm extends LitElement {
         .hass=${this.hass}
         .texts=${this.texts}
         .group=${group}
-        .config=${config}
+        .config=${{ ...this.defaults, ...config }}
         .following=${isFollowing(config, group)}
         .others=${this.others}
         @shared-changed=${this.changeShared}

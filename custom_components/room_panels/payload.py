@@ -70,6 +70,8 @@ async def async_room_payload(
             {**item_payload(scene), "color": scene.color} for scene in room.scenes
         ],
         "lights": [item_payload(light) for light in room.lights],
+        "lights_buttons": room.lights_buttons,
+        "lights_collapsed": room.lights_collapsed,
         "covers": [
             {
                 **item_payload(cover),
@@ -89,7 +91,12 @@ async def async_room_payload(
         "temperature": room.temperature,
         "humidity": room.humidity,
         "links": [
-            {"slug": link.slug, "name": link.name, "icon": paths.get(link.icon)}
+            {
+                "slug": link.slug,
+                "name": link.tab_name or link.name,
+                "icon": paths.get(link.icon),
+            }
             for link in links
         ],
+        "tab_names": room.tab_names,
     }

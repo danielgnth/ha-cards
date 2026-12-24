@@ -34,6 +34,9 @@ const NEW_FIELDS = {
   climate_target: true,
   cover_actions: [],
   covers_collapsed: false,
+  lights_buttons: true,
+  lights_collapsed: false,
+  tab_names: true,
 } satisfies Partial<Room>;
 
 export function createGateway(connection: Connection): HomeAssistantGateway {

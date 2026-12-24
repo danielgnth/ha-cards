@@ -1,6 +1,5 @@
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, query } from "lit/decorators.js";
-import { repeat } from "lit/directives/repeat.js";
 import { completeLayout, type Room, type Section } from "#domain";
 import type { HomeAssistantGateway } from "#gateway";
 import { createLocalizer, type MessageKey } from "#i18n";
@@ -136,11 +135,7 @@ export class RoomContent extends LitElement {
         ${columns.map(
           (sections) => html`
             <div class="column">
-              ${repeat(
-                sections,
-                (section) => section,
-                (section) => renderSection(section, session),
-              )}
+              ${sections.map((section) => renderSection(section, session))}
             </div>
           `,
         )}

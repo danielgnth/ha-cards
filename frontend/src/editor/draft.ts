@@ -17,9 +17,12 @@ export interface DraftItem {
 export interface RoomConfig extends SharedConfig {
   readonly area?: string;
   readonly icon?: string;
+  readonly tab_name?: string;
   readonly show_in_sidebar?: boolean;
   readonly scenes?: readonly DraftItem[];
   readonly lights?: readonly DraftItem[];
+  readonly lights_buttons?: boolean;
+  readonly lights_collapsed?: boolean;
   readonly covers?: readonly DraftItem[];
   /** Removed by someone, so filling in the area does not bring them back. */
   readonly ignored?: readonly string[];

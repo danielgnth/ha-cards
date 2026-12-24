@@ -60,6 +60,8 @@ export class Tabs extends LitElement {
   /** Name of the room itself. */
   @property({ attribute: false }) home = "";
   @property({ attribute: false }) links: readonly RoomLink[] = [];
+  /** Whether to show names, or only icons. */
+  @property({ attribute: false }) hasNames = true;
   /** Slug of the open page, if it is not the room itself. */
   @property({ attribute: false }) current?: string;
   @property({ attribute: false }) localize!: Localizer;
@@ -79,10 +81,11 @@ export class Tabs extends LitElement {
           ({ slug, name, icon }) => html`
             <button
               data-slug=${slug}
+              aria-label=${name}
               aria-current=${slug === this.current ? "page" : nothing}
               @click=${this.select}
             >
-              <rp-icon .path=${icon ?? mdiSofa}></rp-icon>${name}<rp-ripple></rp-ripple>
+              <rp-icon .path=${icon ?? mdiSofa}></rp-icon>${this.hasNames ? name : nothing}<rp-ripple></rp-ripple>
             </button>
           `,
         )}

@@ -14,6 +14,7 @@ const spacingField = (name: keyof SharedConfig, max: number): object => ({
   name,
   selector: { number: { min: 0, max, step: 2, mode: "slider", unit_of_measurement: "px" } },
 });
+const TAB_NAMES_FIELD = { name: "tab_names", selector: { boolean: {} } };
 const SPACING_FIELDS = [
   spacingField("top_spacing", 40),
   spacingField("section_spacing", 40),
@@ -147,7 +148,7 @@ export class EditorShared extends LitElement {
         ]);
       case "tabs":
         return html`
-          ${this.others.length > 0 ? this.renderForm([this.linksField]) : nothing}
+          ${this.others.length > 0 ? this.renderForm([this.linksField, TAB_NAMES_FIELD]) : nothing}
           <p>${texts.tabs_help}</p>
         `;
     }

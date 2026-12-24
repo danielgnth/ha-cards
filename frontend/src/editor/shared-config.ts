@@ -13,6 +13,7 @@ export interface SharedConfig {
   readonly popup_spacing?: number;
   readonly climate_presets?: readonly string[];
   readonly links?: readonly string[];
+  readonly tab_names?: boolean;
 }
 
 /** The global settings. The integration fills in all but the layout. */
@@ -25,7 +26,7 @@ export const GROUPS = {
   layout: ["layout"],
   spacing: ["section_spacing", "top_spacing", "popup_spacing"],
   climate_presets: ["climate_presets"],
-  tabs: ["links"],
+  tabs: ["links", "tab_names"],
 } as const satisfies Record<string, readonly (keyof SharedConfig)[]>;
 
 export type Group = keyof typeof GROUPS;

@@ -22,6 +22,8 @@ export const room = (overrides: Partial<Room> = {}): Room => ({
   popup_spacing: 24,
   scenes: [],
   lights: [],
+  lights_buttons: true,
+  lights_collapsed: false,
   covers: [],
   cover_targets: [],
   cover_actions: [],
@@ -31,6 +33,7 @@ export const room = (overrides: Partial<Room> = {}): Room => ({
   temperature: null,
   humidity: null,
   links: [],
+  tab_names: true,
   ...overrides,
 });
 

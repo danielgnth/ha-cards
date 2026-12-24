@@ -81,6 +81,8 @@ const en = {
     "Of the displays, also while they show another room through a tab. Names stay as they are, and this editor uses the language of your profile.",
   language_system: "Same as Home Assistant",
   lights: "Lights",
+  lights_buttons: "Buttons that switch all lights off and on",
+  lights_collapsed: "Show only the heading and buttons, and the lights in a popup",
   layout: "Layout",
   layout_help:
     "Drag the sections to where you want them. Narrow displays show the left column first, then the right one.",
@@ -104,6 +106,8 @@ const en = {
   section_spacing: "Between the sections",
   show_in_sidebar: "Show as a dashboard in the sidebar",
   spacing_help: "Larger displays enlarge the whole page, and these distances with it.",
+  tab_name: "Short name for tabs (empty: name of the room)",
+  tab_names: "Show names on the tabs, not only icons",
   tabs_help: "Add a room for things outside of this one, such as the garden, and choose it here.",
   temperature: "Temperature sensor (empty: the one of the area)",
   top_spacing: "At the very top",
@@ -197,6 +201,8 @@ const de: EditorTexts = {
     "Die der Displays, auch wenn sie über einen Tab einen anderen Raum zeigen. Namen bleiben, wie sie sind, und dieser Editor verwendet die Sprache deines Profils.",
   language_system: "Wie Home Assistant",
   lights: "Lichter",
+  lights_buttons: "Tasten, die alle Lichter aus- und einschalten",
+  lights_collapsed: "Nur Überschrift und Tasten zeigen, die Lichter in einem Popup",
   layout: "Anordnung",
   layout_help:
     "Ziehe die Abschnitte an die gewünschte Stelle. Schmale Displays zeigen erst die linke, dann die rechte Spalte.",
@@ -220,6 +226,8 @@ const de: EditorTexts = {
   section_spacing: "Zwischen den Abschnitten",
   show_in_sidebar: "Als Dashboard in der Seitenleiste anzeigen",
   spacing_help: "Größere Displays vergrößern die ganze Seite und damit auch diese Abstände.",
+  tab_name: "Kurzer Name für Tabs (leer: Name des Raums)",
+  tab_names: "Namen auf den Tabs zeigen, nicht nur Symbole",
   tabs_help:
     "Lege für Dinge außerhalb dieses Raums einen eigenen Raum an, etwa für den Garten, und wähle ihn hier.",
   temperature: "Temperatursensor (leer: der des Bereichs)",

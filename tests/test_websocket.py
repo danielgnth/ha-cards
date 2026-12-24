@@ -58,12 +58,15 @@ async def test_sends_buttons_and_language(hass: HomeAssistant, loaded, client) -
         "cover_actions": [action],
         "covers_collapsed": True,
         "climate_target": False,
+        "lights_buttons": False,
+        "lights_collapsed": True,
     }
     set_rooms(hass, loaded, living_room=room)
     await hass.async_block_till_done()
     sent = (await client.receive_json())["event"]["room"]
     assert (sent["language"], sent["covers_collapsed"]) == ("de", True)
     assert sent["climate_target"] is False
+    assert (sent["lights_buttons"], sent["lights_collapsed"]) == (False, True)
     [sent_action] = sent["cover_actions"]
     assert (sent_action["entity"], sent_action["name"]) == ("scene.half", "Half")
     assert sent_action["icon"].startswith("M")
@@ -141,11 +144,13 @@ async def test_resolves_links_to_other_rooms(
     hass: HomeAssistant, loaded, client
 ) -> None:
     living_room = {"name": "Living room", "links": ["garden", "removed"]}
-    garden = {"name": "Garden", "icon": "mdi:grass"}
+    garden = {"name": "Garden", "icon": "mdi:grass", "tab_name": "Out"}
     set_rooms(hass, loaded, living_room=living_room, garden=garden)
     await hass.async_block_till_done()
-    [link] = (await subscribe(client, "living_room"))["links"]
-    assert (link["slug"], link["name"]) == ("garden", "Garden")
+    room = await subscribe(client, "living_room")
+    [link] = room["links"]
+    assert room["tab_names"] is True
+    assert (link["slug"], link["name"]) == ("garden", "Out")
     assert link["icon"].startswith("M")
 
     set_rooms(hass, loaded, living_room=living_room)
