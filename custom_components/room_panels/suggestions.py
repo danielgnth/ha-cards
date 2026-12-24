@@ -1,7 +1,8 @@
 """Guesses what belongs on a room's panel from its area."""
 
 from collections import defaultdict
-from typing import Any
+from collections.abc import Mapping
+from typing import Any, Final
 
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.const import ATTR_DEVICE_CLASS
@@ -22,6 +23,8 @@ from .const import (
     CONF_TEMPERATURE,
 )
 
+VERSATILE_THERMOSTAT: Final = "versatile_thermostat"
+
 
 @callback
 def async_suggest_room(hass: HomeAssistant, area_id: str) -> dict[str, Any]:
@@ -36,11 +39,16 @@ def async_suggest_room(hass: HomeAssistant, area_id: str) -> dict[str, Any]:
 
     suggestions: dict[str, Any] = {
         CONF_SCENES: rows(of_domain("scene")),
-        CONF_LIGHTS: rows(_without_segments(of_domain("light"))),
+        CONF_LIGHTS: rows(
+            [
+                *_without_segments(of_domain("light")),
+                *_without_heaters(hass, of_domain("switch")),
+            ]
+        ),
         CONF_COVERS: rows(of_domain("cover")),
     }
-    if climates := of_domain("climate"):
-        suggestions[CONF_CLIMATE] = climates[0].entity_id
+    if climate := _thermostat(hass, entries):
+        suggestions[CONF_CLIMATE] = climate
 
     # The sensors chosen for the area are used anyway. Only guess without them.
     area = ar.async_get(hass).async_get_area(area_id)
@@ -59,6 +67,62 @@ def async_suggest_room(hass: HomeAssistant, area_id: str) -> dict[str, Any]:
                 suggestions[key] = entry.entity_id
                 break
     return suggestions
+
+
+def _thermostat(hass: HomeAssistant, entries: list[er.RegistryEntry]) -> str | None:
+    """Return the thermostat of an area.
+
+    A Versatile Thermostat takes the place of the one it controls, so it comes first.
+    Often only the latter is assigned to the area.
+    """
+    climates = [entry for entry in entries if entry.domain == "climate"]
+    for entry in climates:
+        if _is_versatile(entry):
+            return entry.entity_id
+    in_area = {entry.entity_id for entry in entries}
+    for entry in _versatile_thermostats(hass):
+        if in_area.intersection(_controlled_by(hass, entry.entity_id)):
+            return entry.entity_id
+    return climates[0].entity_id if climates else None
+
+
+def _versatile_thermostats(hass: HomeAssistant) -> list[er.RegistryEntry]:
+    return [
+        entry
+        for entry in er.async_get(hass).entities.values()
+        if entry.domain == "climate"
+        and _is_versatile(entry)
+        and not (entry.disabled or entry.hidden)
+    ]
+
+
+def _is_versatile(entry: er.RegistryEntry) -> bool:
+    return entry.platform == VERSATILE_THERMOSTAT or "versatile" in entry.entity_id
+
+
+def _controlled_by(hass: HomeAssistant, entity_id: str) -> set[str]:
+    """Return the climates, switches or valves behind a Versatile Thermostat."""
+    if (state := hass.states.get(entity_id)) is None:
+        return set()
+    # It depends on their kind which attribute they are in.
+    return {
+        controlled
+        for key, details in state.attributes.items()
+        if key.startswith("vtherm_over_") and isinstance(details, Mapping)
+        for controlled in details.get("underlying_entities") or ()
+    }
+
+
+def _without_heaters(
+    hass: HomeAssistant, switches: list[er.RegistryEntry]
+) -> list[er.RegistryEntry]:
+    """Drop switches that a thermostat turns on and off."""
+    heaters = {
+        controlled
+        for thermostat in _versatile_thermostats(hass)
+        for controlled in _controlled_by(hass, thermostat.entity_id)
+    }
+    return [switch for switch in switches if switch.entity_id not in heaters]
 
 
 def _area_entities(hass: HomeAssistant, area_id: str) -> list[er.RegistryEntry]:

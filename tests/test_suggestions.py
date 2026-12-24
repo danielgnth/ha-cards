@@ -32,6 +32,14 @@ async def test_suggests_what_is_in_the_area(hass: HomeAssistant, loaded) -> None
     add("light", "strip_segment_001")
     add("light", "strip_segment_002")
     add("light", "lamp")
+    add("switch", "plug")
+    add("switch", "child_lock", entity_category=er.EntityCategory.CONFIG)
+    add("switch", "heater")
+    thermostat = registry.async_get_or_create("climate", "versatile_thermostat", "1")
+    controls = {"underlying_entities": ["switch.heater"]}
+    hass.states.async_set(
+        thermostat.entity_id, "heat", {"vtherm_over_switch": controls}
+    )
     add("cover", "hidden", hidden_by=er.RegistryEntryHider.USER)
     add("sensor", "temperature", original_device_class="temperature")
 
@@ -39,6 +47,8 @@ async def test_suggests_what_is_in_the_area(hass: HomeAssistant, loaded) -> None
     assert suggestions["lights"] == [
         {"entity": "light.lamp"},
         {"entity": "light.strip"},
+        # Neither settings of devices nor what heats.
+        {"entity": "switch.plug"},
     ]
     assert suggestions["covers"] == []
     assert suggestions["temperature"] == "sensor.temperature"
@@ -48,3 +58,34 @@ async def test_suggests_what_is_in_the_area(hass: HomeAssistant, loaded) -> None
     hass.states.async_set("sensor.chosen", "20", {"device_class": "temperature"})
     ar.async_get(hass).async_update(area.id, temperature_entity_id="sensor.chosen")
     assert "temperature" not in async_suggest_room(hass, area.id)
+
+
+async def test_prefers_a_versatile_thermostat(hass: HomeAssistant) -> None:
+    area = ar.async_get(hass).async_create("Office")
+    registry = er.async_get(hass)
+
+    def add(platform: str, name: str) -> str:
+        entry = registry.async_get_or_create(
+            "climate", platform, name, suggested_object_id=name
+        )
+        return entry.entity_id
+
+    def suggested() -> str | None:
+        return async_suggest_room(hass, area.id).get("climate")
+
+    assert suggested() is None
+    valve = add("test", "a_valve")
+    registry.async_update_entity(valve, area_id=area.id)
+    other = add("versatile_thermostat", "b_other")
+    controls = {"underlying_entities": ["climate.elsewhere"]}
+    hass.states.async_set(other, "heat", {"vtherm_over_climate": controls})
+    assert suggested() == valve
+
+    # Not in the area itself, but it controls the one that is.
+    versatile = add("versatile_thermostat", "c_office")
+    controls = {"underlying_entities": [valve]}
+    hass.states.async_set(versatile, "heat", {"vtherm_over_climate": controls})
+    assert suggested() == versatile
+
+    registry.async_update_entity(other, area_id=area.id)
+    assert suggested() == other
