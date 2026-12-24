@@ -3,6 +3,8 @@ import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";
 import { buttonReset } from "#ui";
+import type { Color } from "./color-select";
+import "./color-select";
 import type { DraftItem } from "./draft";
 import type { Hass } from "./hass";
 import type { EditorTexts } from "./texts";
@@ -87,7 +89,7 @@ export class EditorItems extends LitElement {
   @property({ attribute: false }) hass!: Hass;
   @property({ attribute: false }) texts!: EditorTexts;
   @property({ attribute: false }) items: readonly DraftItem[] = [];
-  @property({ attribute: false }) domain = "";
+  @property({ attribute: false }) domain: string | readonly string[] = "";
   @property({ attribute: false }) addLabel = "";
   @property({ attribute: false }) withColor = false;
 
@@ -182,7 +184,6 @@ export class EditorItems extends LitElement {
     const schema = [
       { name: "name", selector: { text: {} } },
       { name: "icon", selector: { icon: {} }, context: { icon_entity: "entity" } },
-      ...(this.withColor ? [{ name: "color", selector: { color_rgb: {} } }] : []),
     ];
     return html`
       <div class="details">
@@ -194,6 +195,16 @@ export class EditorItems extends LitElement {
           .computeLabel=${this.label}
           @value-changed=${this.change}
         ></ha-form>
+        ${
+          this.withColor
+            ? html`<rp-editor-color
+                data-index=${index}
+                .texts=${this.texts}
+                .value=${item.color}
+                @color-selected=${this.changeColor}
+              ></rp-editor-color>`
+            : nothing
+        }
       </div>
     `;
   }
@@ -203,7 +214,6 @@ export class EditorItems extends LitElement {
     const labels: Record<string, string> = {
       name: texts.item_name,
       icon: texts.icon,
-      color: texts.color,
     };
     return ({ name }) => labels[name] ?? name;
   }
@@ -225,6 +235,17 @@ export class EditorItems extends LitElement {
     const index = indexOf(event);
     this.announce(
       this.items.map((item, at) => (at === index ? { ...item, ...event.detail.value } : item)),
+    );
+  }
+
+  private changeColor(event: CustomEvent<Color | undefined>): void {
+    const index = indexOf(event);
+    this.announce(
+      this.items.map((item, at) => {
+        if (at !== index) return item;
+        const { color: _, ...others } = item;
+        return event.detail ? { ...others, color: event.detail } : others;
+      }),
     );
   }
 
