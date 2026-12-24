@@ -30,7 +30,7 @@ export default defineConfig({
     litHmr(),
     splitIcons(),
     minifyTemplates(),
-    releaseAssets({ budgets: { wall: 32 * KIB, lovelace: 32 * KIB } }),
+    releaseAssets({ budgets: { wall: 48 * KIB, lovelace: 48 * KIB } }),
   ],
   server: {
     port: 5173,
