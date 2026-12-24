@@ -183,6 +183,19 @@ test("switches a light with its icon", async ({ page }) => {
   await expect(page.locator("rp-light-dialog")).toHaveCount(0);
 });
 
+test("shows a switch as a light", async ({ page }) => {
+  await page.goto("/wall/bedroom");
+  const lamp = light(page, "Wall lamp");
+  await expect(lamp.locator(".status")).toHaveText("Aus");
+  // Without anything to set, the whole card switches it.
+  await lamp.getByRole("button", { name: /^Wall lamp/ }).tap();
+  await expect(lamp.locator(".status")).toHaveText("An");
+  await expect(lamp.locator(".shape")).toHaveCSS("color", "rgb(255, 193, 7)");
+  await lamp.getByRole("button", { name: "Schalten: Wall lamp" }).tap();
+  await expect(lamp.locator(".status")).toHaveText("Aus");
+  await expect(page.locator("rp-light-dialog")).toHaveCount(0);
+});
+
 /** Presses in the middle of an element, at a height between 0 (top) and 1. */
 async function press(page: Page, target: Locator, height: number, width = 0.5): Promise<void> {
   const box = await target.boundingBox();

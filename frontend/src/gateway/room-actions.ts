@@ -15,6 +15,8 @@ const ACTIVATE_SERVICES: Readonly<Record<string, string>> = {
   input_button: "press",
 };
 
+const domainOf = (entityId: string): string => entityId.split(".")[0] ?? "";
+
 export function createRoomActions(
   gateway: Pick<HomeAssistantGateway, "callService">,
   onFailure: () => void,
@@ -33,7 +35,7 @@ export function createRoomActions(
 
   return {
     activate: (entityId) => {
-      const domain = entityId.split(".")[0] ?? "";
+      const domain = domainOf(entityId);
       return call(domain, ACTIVATE_SERVICES[domain] ?? "turn_on", [entityId]);
     },
     commandCovers: (entityIds, command) => call("cover", COVER_SERVICES[command], entityIds),
@@ -49,6 +51,8 @@ export function createRoomActions(
     setLightColor: (entityId, color) => call("light", "turn_on", [entityId], { hs_color: color }),
     setLightKelvin: (entityId, kelvin) =>
       call("light", "turn_on", [entityId], { color_temp_kelvin: kelvin }),
-    setLightPower: (entityId, on) => call("light", on ? "turn_on" : "turn_off", [entityId]),
+    // Can be a switch as well.
+    setLightPower: (entityId, on) =>
+      call(domainOf(entityId), on ? "turn_on" : "turn_off", [entityId]),
   };
 }

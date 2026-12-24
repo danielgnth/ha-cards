@@ -81,6 +81,17 @@ test("activates each kind of entity in its own way", async () => {
   ]);
 });
 
+test("switches lights, and switches that stand for one", async () => {
+  const callService = vi.fn(async () => undefined);
+  const { setLightPower } = createRoomActions({ callService }, vi.fn());
+  await setLightPower("light.a", true);
+  await setLightPower("switch.a", false);
+  expect(callService.mock.calls).toEqual([
+    ["light", "turn_on", ["light.a"]],
+    ["switch", "turn_off", ["switch.a"]],
+  ]);
+});
+
 describe("watchRoom", () => {
   test("fills in what an integration from before an update does not send", () => {
     const onRoom = vi.fn();

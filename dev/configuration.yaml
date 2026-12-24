@@ -38,6 +38,7 @@ input_boolean:
   ceiling: { name: Ceiling switch, initial: true }
   desk: { name: Desk switch, initial: false }
   strip: { name: Strip switch, initial: true }
+  plug: { name: Plug, initial: false }
   heater: { name: Heater, initial: false }
 
 scene:
@@ -201,6 +202,16 @@ template:
           - action: input_text.set_value
             target: { entity_id: input_text.terrace_motion }
             data: { value: idle }
+  - switch:
+      - name: Wall lamp
+        default_entity_id: switch.wall_lamp
+        state: "{{ is_state('input_boolean.plug', 'on') }}"
+        turn_on:
+          action: input_boolean.turn_on
+          target: { entity_id: input_boolean.plug }
+        turn_off:
+          action: input_boolean.turn_off
+          target: { entity_id: input_boolean.plug }
   - light:
       - name: Ceiling
         default_entity_id: light.ceiling

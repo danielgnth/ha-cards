@@ -61,11 +61,12 @@ LINKED_ROOM = {
     ],
 }
 
-# Shutters behind their heading, with buttons for positions, in German.
+# Shutters behind their heading, a lamp that is a switch, in German.
 FOLDED_ROOM = {
     "icon": "mdi:bed",
     "show_in_sidebar": False,
     "language": "de",
+    "lights": [{"entity": "switch.wall_lamp"}],
     "covers": ROOM["covers"],
     "covers_collapsed": True,
     "cover_actions": [
