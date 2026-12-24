@@ -21,6 +21,8 @@ import urllib.request
 
 import aiohttp
 
+from homeassistant.components import demo
+
 ROOT = Path(__file__).parent.parent
 STARTUP_TIMEOUT = 120
 SETUP_DONE = "set up"
@@ -74,6 +76,21 @@ FOLDED_ROOM = {
         {"entity": "script.sun_protection", "icon": "mdi:weather-sunny"},
     ],
     "links": ["garden"],
+}
+
+
+# Belongs to no room, but to the whole house.
+PAGE = {
+    "is_page": True,
+    "icon": "mdi:home",
+    "show_in_sidebar": False,
+    "actions": [
+        {"entity": "input_boolean.guests", "icon": "mdi:account-multiple"},
+        {"entity": "script.sun_protection", "color": [255, 193, 7]},
+    ],
+    "house_actions": ["lights_off", "covers_close", "covers_open"],
+    "status": ["batteries", "openings", "updates", "alarms"],
+    "cameras": [{"entity": "camera.front_door", "name": "Front door"}],
 }
 
 
@@ -139,6 +156,13 @@ class Client:
             {"client_id": client_id, "redirect_uri": client_id},
         )
 
+    def add_camera(self, picture: Path) -> None:
+        """Add a camera, which cannot be done in YAML."""
+        flows = "/api/config/config_entries/flow"
+        flow = self.request(flows, {"handler": "local_file"})
+        data = {"name": "Front door", "file_path": str(picture)}
+        self.request(f"{flows}/{flow['flow_id']}", data)
+
     def add_rooms(self, dev_server: str | None) -> None:
         """Add the integration and its rooms."""
         flows = "/api/config/config_entries"
@@ -154,6 +178,7 @@ class Client:
             ("Garden", LINKED_ROOM),
             ("Living room", ROOM),
             ("Bedroom", FOLDED_ROOM),
+            ("House", PAGE),
         ):
             self.command("room_panels/editor/save", name=name, config=room)
             # Saving reloads the integration.
@@ -225,6 +250,10 @@ def main() -> None:
     marker.touch()
     shutil.copy(ROOT / "dev" / "configuration.yaml", config)
     write_http_settings(config, arguments.port)
+    # Home Assistant only reads pictures from here.
+    (config / "www").mkdir(exist_ok=True)
+    picture = Path(demo.__file__).parent / "demo_0.jpg"
+    shutil.copy(picture, config / "www" / "camera.jpg")
     components = config / "custom_components"
     if not components.exists():
         components.symlink_to(ROOT / "custom_components", target_is_directory=True)
@@ -238,6 +267,7 @@ def main() -> None:
         if marker.read_text() != SETUP_DONE:
             client.onboard()
             client.wait_until_running()
+            client.add_camera((config / "www" / "camera.jpg").resolve())
             client.add_rooms(arguments.dev_server)
             marker.write_text(SETUP_DONE)
         print(f"\nHome Assistant  {client.url}/room-living-room  (dev / dev)")

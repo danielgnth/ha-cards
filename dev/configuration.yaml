@@ -38,6 +38,8 @@ input_boolean:
   ceiling: { name: Ceiling switch, initial: true }
   desk: { name: Desk switch, initial: false }
   strip: { name: Strip switch, initial: true }
+  guests: { name: Guest mode, initial: false }
+  kitchen_window: { name: Kitchen window contact, initial: false }
   plug: { name: Plug, initial: false }
   heater: { name: Heater, initial: false }
 
@@ -79,6 +81,26 @@ template:
         device_class: humidity
         unit_of_measurement: "%"
         state: "44"
+      - name: Remote battery
+        default_entity_id: sensor.remote_battery
+        device_class: battery
+        unit_of_measurement: "%"
+        state: "8"
+      - name: Doorbell battery
+        default_entity_id: sensor.doorbell_battery
+        device_class: battery
+        unit_of_measurement: "%"
+        state: "92"
+  - binary_sensor:
+      - name: Kitchen window
+        default_entity_id: binary_sensor.kitchen_window
+        device_class: window
+        state: "{{ is_state('input_boolean.kitchen_window', 'on') }}"
+  - update:
+      - name: Bridge firmware
+        default_entity_id: update.bridge
+        installed_version: "1.0"
+        latest_version: "1.1"
   # Stands in for a busy home. Wall pages must never receive this.
   - triggers:
       - trigger: time_pattern

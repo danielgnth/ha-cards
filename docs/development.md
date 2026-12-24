@@ -124,6 +124,18 @@ has to set `touch-action: none`, which excludes it.
 A room slides in from the side of its tab with the Web Animations API, once it is drawn. That costs the
 main thread nothing, unlike keeping the room before to move it out.
 
+### Pages for the house
+
+A page is a room with `is_page`, which only matters to the editor. Everything it can show is a section
+that rooms have as well, so tabs, layout and permissions need nothing special.
+
+What needs attention in the house is worked out by `status.py`, and only the result is sent. Do not
+subscribe a display to batteries or windows instead: that would be hundreds of entities.
+
+Live video follows Home Assistant's own player: `live-stream.ts` exchanges WebRTC offers over the
+WebSocket connection. If that fails or takes too long, the popup shows the pictures of
+`camera_proxy_stream`, which every camera has. The development home has no camera with video.
+
 ### Losing the connection
 
 The library reconnects by itself, but does not say how that goes. `openSocket()` in

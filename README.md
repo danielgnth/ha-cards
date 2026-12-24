@@ -11,6 +11,8 @@ such as the Shelly Wall Display: light scenes, lights, shutters and heating.
   on the server, so the display never hears about the rest of the home.
 - **Feels like Home Assistant.** Same animations and the same popups: hold a light for brightness,
   color and color temperature, tap the heating for its dial, or a shutter for its window.
+- **Pages for the whole house.** Switch a guest mode, run scripts, turn off all lights, see low
+  batteries, open windows and updates, and watch your cameras. Open them as a tab on any display.
 - **The same room in the sidebar** and as a dashboard card (`custom:room-panels-card`), following
   your theme.
 - **Connected with a code.** No typing of passwords on the wall, and no administrator rights for the
@@ -55,6 +57,18 @@ room follows them, or has its own when you choose **This room** there.
 | Presets                                   | Which presets to show, and in which order                                                                                                       |
 | Tabs                                      | Buttons at the top that open other rooms. For things outside the room, such as the garden, add a room for them and hide it from the sidebar     |
 | Names on tabs                             | Or only icons. A room can have a shorter name for its tab, in its general settings                                                              |
+
+### Pages
+
+**New page** adds one that belongs to no room. To open it from a display, choose it under **Tabs** in the
+global settings or in a room. Rooms can have the same things, under **More**.
+
+| Setting             | Use                                                                                                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Actions             | Switches and helpers show whether they are on. Scenes, scripts, automations and buttons just run                                                                    |
+| For the whole house | All lights off, all shutters closed or open. That means the lights, switches and shutters of all your rooms here                                                    |
+| Status of the house | Counts low batteries, open windows and doors, unlocked locks, alarms, lights and updates. A tap lists them. Home Assistant sends displays only what needs attention |
+| Cameras             | A picture every ten seconds, and live after a tap: as video if the camera supports WebRTC in Home Assistant, otherwise as a series of pictures, without sound       |
 
 ## Setting up a Shelly Wall Display
 

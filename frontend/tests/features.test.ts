@@ -1,8 +1,10 @@
 import { mdiPalette } from "@mdi/js";
 import type { LitElement } from "lit";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import type { EntityState, HouseStatus, Room, StatusRequest } from "#domain";
 import { createRoomActions } from "#gateway";
 import type { RoomSession } from "#session";
+import { evenRows } from "#ui";
 import "#features";
 import { entity, session } from "./helpers";
 
@@ -120,7 +122,7 @@ describe("all lights", () => {
     const lights = ["light.a", "switch.b"]
       .slice(0, count)
       .map((id) => ({ entity: id, name: id, icon: null }));
-    const setLightPower = vi.fn(async () => true);
+    const setPower = vi.fn(async () => true);
     const states = {
       "light.a": entity("on", { supported_color_modes: ["brightness"] }),
       "switch.b": entity("on"),
@@ -130,16 +132,16 @@ describe("all lights", () => {
       lights_buttons: settings.buttons ?? true,
       lights_collapsed: settings.collapsed ?? false,
     };
-    const element = await mount("rp-lights", session(room, states, { setLightPower }));
+    const element = await mount("rp-lights", session(room, states, { setPower }));
     const tiles = () => [...(element.shadowRoot?.querySelectorAll("rp-light-tile") ?? [])];
-    return { element, setLightPower, tiles, ...(await bar(element)) };
+    return { element, setPower, tiles, ...(await bar(element)) };
   };
 
   test("switches all of them, and shows that at once", async () => {
-    const { labels, press, setLightPower, tiles } = await show(2, {});
+    const { labels, press, setPower, tiles } = await show(2, {});
     expect(labels).toEqual(["All off", "All on"]);
     press("off");
-    expect(setLightPower).toHaveBeenCalledExactlyOnceWith(["light.a", "switch.b"], false);
+    expect(setPower).toHaveBeenCalledExactlyOnceWith(["light.a", "switch.b"], false);
     await Promise.all(tiles().map((tile) => tile.updateComplete));
     expect(tiles().map((tile) => query(tile, ".status").textContent)).toEqual(["Off", "Off"]);
   });
@@ -168,11 +170,11 @@ describe("all lights", () => {
 
 describe("lights", () => {
   test("two quick taps are not undone by the answer to the first", async () => {
-    const setLightPower = vi.fn(async () => true);
+    const setPower = vi.fn(async () => true);
     const value = session(
       { lights: [{ entity: "light.a", name: "A", icon: null }] },
       { "light.a": entity("off") },
-      { setLightPower },
+      { setPower },
     );
     const element = await mount("rp-lights", value);
     const tile = query(element, "rp-light-tile") as LitElement & HTMLElement;
@@ -187,7 +189,7 @@ describe("lights", () => {
     await tile.updateComplete;
     query(tile, "button").click();
     await tile.updateComplete;
-    expect(setLightPower.mock.calls).toEqual([
+    expect(setPower.mock.calls).toEqual([
       [["light.a"], true],
       [["light.a"], false],
     ]);
@@ -203,16 +205,16 @@ describe("lights", () => {
 
 describe("tapping and holding a light", () => {
   const setup = async (modes: string[]) => {
-    const setLightPower = vi.fn(async () => true);
+    const setPower = vi.fn(async () => true);
     const value = session(
       { lights: [{ entity: "light.a", name: "A", icon: null }] },
       { "light.a": entity("on", { supported_color_modes: modes, brightness: 100 }) },
-      { setLightPower },
+      { setPower },
     );
     const element = await mount("rp-lights", value);
     const tile = query(element, "rp-light-tile") as LitElement & HTMLElement;
     await tile.updateComplete;
-    return { element, setLightPower, tile };
+    return { element, setPower, tile };
   };
 
   const point = (tile: HTMLElement, type: string, clientX = 0) =>
@@ -221,16 +223,16 @@ describe("tapping and holding a light", () => {
     );
 
   test("a tap switches it, also if it can be dimmed", async () => {
-    const { element, setLightPower, tile } = await setup(["brightness"]);
+    const { element, setPower, tile } = await setup(["brightness"]);
     point(tile, "pointerdown");
     point(tile, "pointerup");
     query(tile, "button").click();
-    expect(setLightPower).toHaveBeenCalledExactlyOnceWith(["light.a"], false);
+    expect(setPower).toHaveBeenCalledExactlyOnceWith(["light.a"], false);
     expect(element.shadowRoot?.querySelector("rp-light-dialog")).toBeNull();
   });
 
   test("holding opens the popup, and letting go does not switch it", async () => {
-    const { element, setLightPower, tile } = await setup(["brightness"]);
+    const { element, setPower, tile } = await setup(["brightness"]);
     vi.useFakeTimers();
     // This one becomes a scroll.
     point(tile, "pointerdown");
@@ -248,17 +250,17 @@ describe("tapping and holding a light", () => {
     expect(selected).toHaveBeenCalledOnce();
     query(tile, "button").click();
     await vi.waitFor(() => query(element, "rp-light-dialog"));
-    expect(setLightPower).not.toHaveBeenCalled();
+    expect(setPower).not.toHaveBeenCalled();
     query(element, "rp-light-dialog").dispatchEvent(new CustomEvent("closed"));
     await element.updateComplete;
     expect(element.shadowRoot?.querySelector("rp-light-dialog")).toBeNull();
   });
 
   test("a light without anything to adjust has no popup to hold it for", async () => {
-    const { setLightPower, tile } = await setup(["onoff"]);
+    const { setPower, tile } = await setup(["onoff"]);
     query(tile, "button").dispatchEvent(new Event("contextmenu"));
     query(tile, "button").click();
-    expect(setLightPower).toHaveBeenCalledWith(["light.a"], false);
+    expect(setPower).toHaveBeenCalledWith(["light.a"], false);
   });
 });
 
@@ -688,4 +690,127 @@ test("tabs can show only icons", async () => {
   await element.updateComplete;
   expect(tab().textContent?.trim()).toBe("");
   expect(tab().getAttribute("aria-label")).toBe("Garden");
+});
+
+describe("actions", () => {
+  const show = async (
+    room: Partial<Room>,
+    states: Record<string, EntityState>,
+    actions: object,
+  ) => {
+    const element = await mount("rp-actions", session(room, states, actions));
+    const tiles = [...(element.shadowRoot?.querySelectorAll("rp-action-tile") ?? [])];
+    await Promise.all(tiles.map((tile) => tile.updateComplete));
+    return tiles;
+  };
+  const action = (id: string) => ({ entity: id, name: null, icon: null, color: null });
+
+  test("a mode shows whether it is on, and is switched", async () => {
+    const setPower = vi.fn(async () => true);
+    const states = { "input_boolean.guests": entity("off", { friendly_name: "Guest mode" }) };
+    const [tile] = await show({ actions: [action("input_boolean.guests")] }, states, { setPower });
+    if (!tile) throw new Error("Missing tile");
+    expect(query(tile, ".status").textContent).toBe("Off");
+    query(tile, "button").click();
+    await tile.updateComplete;
+    expect(setPower).toHaveBeenCalledExactlyOnceWith(["input_boolean.guests"], true);
+    expect(query(tile, "button").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  test("something that runs once says when it worked", async () => {
+    const activate = vi.fn(async (id: string) => id === "script.good");
+    const tiles = await show(
+      { actions: [action("script.good"), action("script.bad")] },
+      {},
+      { activate },
+    );
+    const icons = () =>
+      tiles.map((tile) => (query(tile, "rp-icon") as HTMLElementTagNameMap["rp-icon"]).path);
+    const before = icons();
+    for (const tile of tiles) query(tile, "button").click();
+    await vi.waitFor(() => expect(icons()[0]).not.toBe(before[0]));
+    expect(icons()[1]).toBe(before[1]);
+  });
+
+  test("actions for the house command what is in the rooms", async () => {
+    const setPower = vi.fn(async () => true);
+    const commandCovers = vi.fn(async () => true);
+    const tiles = await show(
+      {
+        house_actions: [
+          { key: "lights_off", targets: ["light.a", "switch.b"] },
+          { key: "covers_open", targets: ["cover.a"] },
+        ],
+      },
+      {},
+      { setPower, commandCovers },
+    );
+    expect(tiles.map((tile) => query(tile, ".name").textContent)).toEqual([
+      "All lights off",
+      "Open all shutters",
+    ]);
+    for (const tile of tiles) query(tile, "button").click();
+    expect(setPower).toHaveBeenCalledExactlyOnceWith(["light.a", "switch.b"], false);
+    expect(commandCovers).toHaveBeenCalledExactlyOnceWith(["cover.a"], "open");
+  });
+});
+
+test("the status of the house is counted, listed in a popup and followed", async () => {
+  const stop = vi.fn();
+  let send: (status: HouseStatus) => void = () => undefined;
+  const watchStatus = vi.fn((_request: StatusRequest, onStatus: typeof send) => {
+    send = onStatus;
+    return stop;
+  });
+  const status: StatusRequest = {
+    checks: ["batteries", "openings"],
+    battery_below: 20,
+    ignored: [],
+  };
+  const element = await mount("rp-status", session({ status }, {}, {}, { watchStatus }));
+  const texts = () =>
+    [...(element.shadowRoot?.querySelectorAll(".status") ?? [])].map((node) => node.textContent);
+  expect(texts()).toEqual(["…", "…"]);
+  const remote = { entity: "sensor.a", name: "Remote", area: "Kitchen", value: 7.6 };
+  send({ batteries: [remote], openings: [] });
+  await element.updateComplete;
+  expect(texts()).toEqual(["1 low", "All closed"]);
+
+  query(element, '[data-check="batteries"]').click();
+  await vi.waitFor(() => query(element, "li"));
+  expect(query(element, "li").textContent?.replace(/\s+/g, " ").trim()).toBe("Remote Kitchen 8%");
+  // It is solved while somebody looks at it.
+  send({ batteries: [], openings: [] });
+  await element.updateComplete;
+  expect(query(element, "rp-popup").textContent?.trim()).toBe("OK");
+  expect(watchStatus).toHaveBeenCalledOnce();
+  element.remove();
+  expect(stop).toHaveBeenCalledOnce();
+});
+
+test("a camera shows a new picture now and then, and with the current token", async () => {
+  vi.useFakeTimers();
+  const cameras = [{ entity: "camera.a", name: "Door", icon: null }];
+  const camera = (access_token: string) => entity("idle", { access_token });
+  const value = session({ cameras }, { "camera.a": camera("one") });
+  const element = await mount("rp-cameras", value);
+  const tile = query(element, "rp-camera-tile") as HTMLElementTagNameMap["rp-camera-tile"];
+  await tile.updateComplete;
+  const image = () => query(tile, "img") as HTMLImageElement;
+  const first = image().src;
+  expect(first).toContain("/api/camera_proxy/camera.a?token=one");
+  value.entities.apply(new Map([["camera.a", camera("two")]]));
+  // The first picture is not there yet, so nothing else is asked for.
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(image().src).toBe(first);
+  image().dispatchEvent(new Event("load"));
+  await vi.advanceTimersByTimeAsync(10_000);
+  await tile.updateComplete;
+  expect(image().src).toContain("token=two");
+});
+
+test("buttons share their lines evenly", () => {
+  const columns = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((count) => /\/ (\d+)/.exec(evenRows(count))?.[1]);
+  expect(columns.join("")).toBe("123433443");
+  expect(evenRows(4, 3)).toContain("/ 2");
 });

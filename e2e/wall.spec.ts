@@ -566,6 +566,57 @@ test("shows the shutters in a popup, and all buttons in one line", async ({ page
   await expect(page.getByRole("heading", { name: "Shutters" })).toBeVisible();
 });
 
+test("a page runs actions, and shows the status of the house and cameras", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 480, height: 480 });
+  const frames = recordFrames(page);
+  await page.goto("/wall/house");
+  const guests = page.getByRole("button", { name: "Guest mode" });
+  await expect(guests).toHaveAttribute("aria-pressed", "false");
+  await guests.tap();
+  await expect(guests).toHaveAttribute("aria-pressed", "true");
+
+  const check = (name: string): Locator => page.locator(`rp-status [data-check="${name}"]`);
+  await expect(check("batteries").locator(".status")).toHaveText("1 low");
+  await expect(check("updates").locator(".status")).toHaveText("1 available");
+  await expect(check("alarms").locator(".status")).toHaveText("None");
+  const picture = page.locator("rp-camera-tile img");
+  await expect
+    .poll(() => picture.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: testInfo.outputPath("page.png"), fullPage: true });
+
+  await check("batteries").tap();
+  const list = page.getByRole("dialog", { name: "Batteries" });
+  await expect(list).toBeVisible();
+  await expect(page.locator("rp-status li")).toHaveText(/Remote battery\s*8%/);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("page-batteries.png") });
+  await page.getByRole("button", { name: "Close", exact: true }).tap();
+  await expect(list).toBeHidden();
+  // The display only hears about what is low.
+  expect(frames.join("\n")).not.toContain("doorbell");
+
+  // This camera has no video, so its pictures are shown.
+  await page.locator("rp-camera-tile button").tap();
+  const live = page.locator("rp-camera-dialog img");
+  await expect(live).toHaveAttribute("src", /camera_proxy_stream/);
+  await expect
+    .poll(() => live.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("page-camera.png") });
+  expect((await page.getByRole("dialog").boundingBox())?.width).toBe(480);
+  await page.getByRole("button", { name: "Close", exact: true }).tap();
+
+  // Closes the shutters of all rooms.
+  await page.getByRole("button", { name: "Close all shutters" }).tap();
+  await page.goto("/wall/living_room");
+  await expect(page.locator("rp-cover-tile .status").first()).toHaveText("Closed");
+});
+
 test("nothing jumps while rooms are opened", async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 480 });
   // The height of the page and the places of the tabs, in every frame.

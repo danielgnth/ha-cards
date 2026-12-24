@@ -147,6 +147,25 @@ test("creates and deletes a room", async ({ page }) => {
   await expect(roomCard(page, "Guest room")).toHaveCount(0);
 });
 
+test("creates and deletes a page for the house", async ({ page }, testInfo) => {
+  await editor(page).getByRole("button", { name: "New page" }).click();
+  const form = editor(page).locator("rp-editor-form");
+  await expect(form.getByText("Area", { exact: true })).toHaveCount(0);
+  // Something is there from the beginning.
+  await expect(preview(page).getByText("All lights off")).toBeVisible();
+  await form.getByRole("textbox", { name: /^Name/ }).fill("Overview");
+  await form.getByText("Lights that are on").click();
+  await expect(preview(page).locator('[data-check="lights"]')).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("editor-page.png"), fullPage: true });
+  await editor(page).locator(".save").click();
+  await expect(editor(page).getByRole("link", { name: /\/wall\/overview$/ })).toBeVisible();
+
+  await editor(page).locator(".delete").click();
+  await editor(page).locator(".delete").click();
+  await expect(roomCard(page, "Overview")).toHaveCount(0);
+});
+
 test("shows the size of the chosen display", async ({ page }, testInfo) => {
   await editor(page)
     .getByRole("combobox")
@@ -188,8 +207,8 @@ test("arranges the sections by dragging and with buttons", async ({ page }) => {
   await page.mouse.move(to.x + 40, to.y + 8, { steps: 15 });
   await page.waitForTimeout(300);
   await page.mouse.up();
-  await expect.poll(() => names("left")).toEqual(["climate", "scenes", "lights"]);
-  await expect.poll(() => names("right")).toEqual(["covers"]);
+  await expect.poll(() => names("left")).toEqual(["climate", "scenes", "lights", "actions"]);
+  await expect.poll(() => names("right")).toEqual(["covers", "status", "cameras"]);
   await expect(columns.nth(0).locator("rp-climate")).toHaveCount(1);
 
   // And back with the button.
@@ -197,7 +216,7 @@ test("arranges the sections by dragging and with buttons", async ({ page }) => {
     .locator('li[data-section="climate"]')
     .getByRole("button", { name: "Move to the other column" })
     .click();
-  await expect.poll(() => names("right")).toEqual(["climate", "covers"]);
+  await expect.poll(() => names("right")).toEqual(["climate", "covers", "status", "cameras"]);
   await expect(columns.nth(1).locator("rp-climate")).toHaveCount(1);
   await editor(page).locator(".discard").click();
   await expect(layout).toHaveCount(0);

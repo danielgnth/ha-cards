@@ -56,6 +56,11 @@ export class Popup extends LitElement {
         outline: none;
         animation: grow 200ms ease both;
       }
+      @media (min-width: 871px) and (min-height: 501px) {
+        dialog.wide {
+          width: 960px;
+        }
+      }
       /* Custom properties do not reach the backdrop before Chrome 122. */
       dialog::backdrop {
         background: rgba(0, 0, 0, 0.6);
@@ -199,6 +204,9 @@ export class Popup extends LitElement {
   /** Only as high as its content, also on displays where others use all there is. */
   @property({ attribute: false }) compact = false;
 
+  /** For pictures, which are better large. */
+  @property({ attribute: false }) wide = false;
+
   @query("dialog") private readonly dialog!: HTMLDialogElement;
 
   @query(".body") private readonly body!: HTMLElement;
@@ -236,7 +244,7 @@ export class Popup extends LitElement {
   protected override render(): TemplateResult {
     return html`
       <dialog
-        class=${this.compact ? "compact" : ""}
+        class="${this.compact ? "compact" : ""} ${this.wide ? "wide" : ""}"
         tabindex="-1"
         aria-labelledby="heading"
         @cancel=${this.cancel}
