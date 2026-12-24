@@ -2,6 +2,15 @@ import type { Room } from "#domain";
 import type { Connection } from "#gateway";
 import type { RoomConfig, RoomDraft, RoomSuggestion } from "./draft";
 
+/** A display that logged in with a code. */
+export interface Display {
+  readonly id: string;
+  /** The room it showed when it was paired. */
+  readonly name: string;
+  readonly address: string | null;
+  readonly last_used: string | null;
+}
+
 /** What the editor needs from the integration. Only works for administrators. */
 export interface EditorGateway {
   list(): Promise<readonly RoomDraft[]>;
@@ -11,6 +20,10 @@ export interface EditorGateway {
   /** Resolves to the slug, which is part of the address of the room. */
   save(draft: RoomDraft): Promise<string>;
   remove(slug: string): Promise<void>;
+  displays(): Promise<readonly Display[]>;
+  /** Logs in the display that shows this code. */
+  pairDisplay(code: string): Promise<Display>;
+  removeDisplay(id: string): Promise<void>;
 }
 
 export function createEditorGateway(connection: Connection): EditorGateway {
@@ -22,6 +35,9 @@ export function createEditorGateway(connection: Connection): EditorGateway {
     preview: (name, config) => send("preview", { name, config }),
     save: async (draft) => (await send<{ slug: string }>("save", { ...draft })).slug,
     remove: (slug) => send("delete", { slug }),
+    displays: () => send("displays"),
+    pairDisplay: (code) => send("pair_display", { code }),
+    removeDisplay: (id) => send("remove_display", { display_id: id }),
   };
 }
 

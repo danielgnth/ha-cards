@@ -1,6 +1,6 @@
 """WebSocket commands of the editor in the sidebar. Only for administrators."""
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from functools import wraps
 from typing import Any
 
@@ -14,6 +14,7 @@ from homeassistant.helpers import area_registry as ar
 from .bindings import async_bind_area
 from .const import CONF_NAME, DOMAIN
 from .models import RoomConfig
+from .pairing import DATA_PAIRING, PairingFailedError
 from .payload import async_room_payload
 from .registry import DATA_REGISTRY
 from .store import (
@@ -44,6 +45,9 @@ def async_register_editor(hass: HomeAssistant) -> None:
         handle_preview,
         handle_save,
         handle_delete,
+        handle_displays,
+        handle_pair_display,
+        handle_remove_display,
     ):
         websocket_api.async_register_command(hass, command)
 
@@ -188,3 +192,65 @@ def handle_delete(
     """Remove a room."""
     async_delete_room(hass, entry, msg["slug"])
     connection.send_result(msg["id"])
+
+
+async def _send_pairing_result(
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    result: Awaitable[Any],
+) -> None:
+    try:
+        connection.send_result(msg["id"], await result)
+    except PairingFailedError as err:
+        connection.send_error(msg["id"], err.reason, "Pairing failed")
+
+
+@websocket_api.websocket_command(
+    {probatio.Required("type"): "room_panels/editor/displays"}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def handle_displays(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return the displays that logged in with a code."""
+    displays = hass.data[DATA_PAIRING].async_list_displays()
+    await _send_pairing_result(connection, msg, displays)
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/editor/pair_display",
+        probatio.Required("code"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def handle_pair_display(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Log in the display that shows this code."""
+    display = hass.data[DATA_PAIRING].async_approve(msg["code"])
+    await _send_pairing_result(connection, msg, display)
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/editor/remove_display",
+        probatio.Required("display_id"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def handle_remove_display(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Log out a display."""
+    removal = hass.data[DATA_PAIRING].async_remove_display(msg["display_id"])
+    await _send_pairing_result(connection, msg, removal)

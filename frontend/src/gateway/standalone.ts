@@ -1,30 +1,15 @@
 import {
   type Auth,
-  type AuthData,
   type Connection,
   createConnection,
   ERR_CANNOT_CONNECT,
   ERR_INVALID_AUTH,
   getAuth,
 } from "home-assistant-js-websocket";
+import { loadTokens, saveTokens } from "./tokens";
 
-/** Same key as the official frontend, so a display that is logged in there is logged in here. */
-const TOKEN_KEY = "hassTokens";
 const RETRY_FOREVER = -1;
 const REFRESH_MS = 24 * 60 * 60 * 1_000;
-
-function loadTokens(): AuthData | undefined {
-  try {
-    return JSON.parse(localStorage.getItem(TOKEN_KEY) ?? "null") ?? undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function saveTokens(tokens: AuthData | null): void {
-  if (tokens) localStorage.setItem(TOKEN_KEY, JSON.stringify(tokens));
-  else localStorage.removeItem(TOKEN_KEY);
-}
 
 /** Another tab may have logged in again since, so only remove what is known to be invalid. */
 function forgetTokens({ data }: Auth): void {
@@ -39,25 +24,30 @@ function clearLoginCallback(): void {
   if (location.search) history.replaceState(null, "", location.pathname);
 }
 
-async function login(): Promise<Auth> {
-  const start = (): Promise<Auth> =>
-    getAuth({
-      hassUrl: location.origin,
-      limitHassInstance: true,
-      loadTokens: async () => loadTokens(),
-      saveTokens,
-    });
+const createAuth = (): Promise<Auth> =>
+  getAuth({
+    hassUrl: location.origin,
+    limitHassInstance: true,
+    loadTokens: async () => loadTokens(),
+    saveTokens,
+  });
+
+/** Logs in a display. Home Assistant's login page follows if there are no tokens afterwards. */
+export type SignIn = () => Promise<void>;
+
+async function login(signIn: SignIn): Promise<Auth> {
   const query = new URLSearchParams(location.search);
-  if (isReturningFromLogin() && !(query.get("code") && query.get("state"))) clearLoginCallback();
-  try {
-    return await start();
-  } catch (error) {
-    const isOffline = error instanceof TypeError || error === ERR_CANNOT_CONNECT;
-    if (isOffline || !isReturningFromLogin()) throw error;
-    // The code is damaged or used up. Saved credentials may still be fine.
-    clearLoginCallback();
-    return start();
+  if (query.get("code") && query.get("state") && isReturningFromLogin()) {
+    try {
+      return await createAuth();
+    } catch (error) {
+      if (error instanceof TypeError || error === ERR_CANNOT_CONNECT) throw error;
+      // The code is damaged or used up. Saved credentials may still be fine.
+    }
   }
+  if (isReturningFromLogin()) clearLoginCallback();
+  if (!loadTokens()) await signIn();
+  return createAuth();
 }
 
 /**
@@ -81,16 +71,16 @@ async function connect(auth: Auth): Promise<Connection> {
   return connection;
 }
 
-/** Opens a connection without the Home Assistant frontend, asking for login if needed. */
-export async function connectStandalone(): Promise<Connection> {
-  const auth = await login();
+/** Opens a connection without the Home Assistant frontend. Calls `signIn` if a login is needed. */
+export async function connectStandalone(signIn: SignIn): Promise<Connection> {
+  const auth = await login(signIn);
   clearLoginCallback();
   try {
     return await connect(auth);
   } catch (error) {
     if (error !== ERR_INVALID_AUTH) throw error;
-    // The session was ended. Uses a newer one if there is, or shows the login page.
+    // The session was ended. Uses a newer one if there is, or asks for a login.
     forgetTokens(auth);
-    return connect(await login());
+    return connect(await login(signIn));
   }
 }

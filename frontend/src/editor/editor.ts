@@ -8,6 +8,7 @@ import { type RoomDraft, withSuggestion } from "./draft";
 import { createEditorGateway, type EditorGateway, errorCode } from "./editor-gateway";
 import type { Hass } from "./hass";
 import { type EditorTexts, errorText, textsFor } from "./texts";
+import "./displays";
 import "./form";
 import "./preview";
 
@@ -36,6 +37,12 @@ export class RoomPanelsEditor extends LitElement {
         height: var(--header-height, 56px);
         padding: 0 12px;
         font-size: 20px;
+      }
+      header .toggle {
+        margin-left: auto;
+      }
+      rp-editor-displays {
+        margin-bottom: 16px;
       }
       main {
         max-width: 1400px;
@@ -135,6 +142,7 @@ export class RoomPanelsEditor extends LitElement {
   @state() private notice?: { readonly type: "success" | "error"; readonly text: string };
   @state() private isLoaded = false;
   @state() private isDeleting = false;
+  @state() private isShowingDisplays = false;
 
   private connection?: Connection;
   private gateway!: HomeAssistantGateway;
@@ -189,8 +197,25 @@ export class RoomPanelsEditor extends LitElement {
       <header>
         <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
         Room Panels
+        <ha-button
+          class="toggle"
+          appearance="plain"
+          aria-expanded=${this.isShowingDisplays}
+          @click=${this.toggleDisplays}
+        >
+          ${texts.displays}
+        </ha-button>
       </header>
       <main>
+        ${
+          this.isShowingDisplays
+            ? html`<rp-editor-displays
+                .language=${this.hass.locale.language}
+                .texts=${texts}
+                .gateway=${this.editorGateway}
+              ></rp-editor-displays>`
+            : nothing
+        }
         <nav class="rooms">
           ${saved.map((room) => this.renderRoom(room))}
           <button
@@ -296,6 +321,10 @@ export class RoomPanelsEditor extends LitElement {
     this.saved = await this.editorGateway.list();
     this.isLoaded = true;
     this.selected = selected ?? this.saved[0]?.slug ?? NEW;
+  }
+
+  private toggleDisplays(): void {
+    this.isShowingDisplays = !this.isShowingDisplays;
   }
 
   private select(event: Event): void {

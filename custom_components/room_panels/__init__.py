@@ -11,10 +11,11 @@ from homeassistant.helpers.typing import ConfigType
 from .assets import ASSET_DIRECTORY, Assets, AssetsMissingError
 from .const import CONF_DEV_SERVER, DOMAIN, STATIC_URL
 from .editor import async_register_editor
+from .pairing import DATA_PAIRING, DisplayPairing
 from .registry import DATA_REGISTRY, RoomRegistry
 from .sidebar import async_add_dashboard, async_add_editor
 from .store import async_migrate_subentries, load_rooms
-from .views import PreviewView, WallView
+from .views import PairingClaimView, PairingView, PreviewView, WallView
 from .websocket import async_register_commands
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -23,12 +24,15 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up what cannot be removed again: routes and commands."""
     hass.data[DATA_REGISTRY] = RoomRegistry(hass)
+    hass.data[DATA_PAIRING] = DisplayPairing(hass)
     if await hass.async_add_executor_job(ASSET_DIRECTORY.is_dir):
         await hass.http.async_register_static_paths(
             [StaticPathConfig(STATIC_URL, str(ASSET_DIRECTORY), cache_headers=True)]
         )
     hass.http.register_view(WallView())
     hass.http.register_view(PreviewView())
+    hass.http.register_view(PairingView())
+    hass.http.register_view(PairingClaimView())
     async_register_commands(hass)
     async_register_editor(hass)
     return True
@@ -75,6 +79,13 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Withdraw the rooms. The callbacks registered above do the work."""
     return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Log out the displays."""
+    # Missing if the integration was disabled since Home Assistant started.
+    pairing = hass.data.get(DATA_PAIRING) or DisplayPairing(hass)
+    await pairing.async_remove_user(entry)
 
 
 async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:

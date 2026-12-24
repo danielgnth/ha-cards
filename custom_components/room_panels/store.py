@@ -166,7 +166,9 @@ def async_delete_room(hass: HomeAssistant, entry: ConfigEntry, slug: str) -> Non
 def _async_store(
     hass: HomeAssistant, entry: ConfigEntry, rooms: dict[str, dict[str, Any]]
 ) -> None:
-    hass.config_entries.async_update_entry(entry, data={CONF_ROOMS: rooms})
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, CONF_ROOMS: rooms}
+    )
 
 
 @callback

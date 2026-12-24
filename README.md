@@ -6,13 +6,15 @@ A Home Assistant integration that gives every room its own fast dashboard, made 
 such as the Shelly Wall Display: light scenes, lights, shutters and heating.
 
 - **A page per room for wall displays** at `/wall/<room>`. It does not load the Home Assistant
-  frontend, only about 28 KB of script.
+  frontend, only about 30 KB of script.
 - **Only relevant updates.** The page subscribes to the entities of its room. Home Assistant filters
   on the server, so the display never hears about the rest of the home.
 - **Feels like Home Assistant.** Same animations and the same popups: tap a light for
   brightness, color and color temperature, or the heating for its dial.
 - **The same room in the sidebar** and as a dashboard card (`custom:room-panels-card`), following
   your theme.
+- **Connected with a code.** No typing of passwords on the wall, and no administrator rights for the
+  display.
 - **Made to be left alone.** Displays reconnect after restarts, follow configuration changes and
   load new versions by themselves.
 - **Set up in the sidebar**, in an editor with a live preview in the exact size of your display.
@@ -49,22 +51,16 @@ The editor shows the address of each room. Enter it as the Home Assistant addres
 http://<address of Home Assistant>:8123/wall/<room>
 ```
 
-The display asks for a login once. To avoid that, create a user without administrator rights for
-the displays and let Home Assistant log it in by network address. Give the display a fixed address
-in your router first, and list only that address:
+The display shows a six-digit code. In Home Assistant, open **Room Panels** in the sidebar, choose
+**Displays** and enter it. The display opens its room a moment later and stays logged in.
 
-```yaml
-homeassistant:
-  auth_providers:
-    - type: homeassistant
-    - type: trusted_networks
-      trusted_networks: [192.168.1.50/32]
-      trusted_users:
-        192.168.1.50/32: <id of the display user>
-      allow_bypass_login: true
-```
+All displays share a user that Room Panels creates for them. It has no administrator rights, no
+password, and only works in your home network. Like any user of Home Assistant, it can control all
+devices, not only those of the room. The same page lists the connected displays and logs them out
+again, for example when you give one away.
 
-Anyone who can use the display, or its address, can then act as that user.
+Codes are valid for ten minutes, and the display then shows a new one. To use an existing user
+instead, choose **Log in with a user name** on the display.
 
 ## Development
 

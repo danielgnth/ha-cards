@@ -1,15 +1,23 @@
-"""The standalone page for wall displays."""
+"""The standalone page for wall displays, and how they log in."""
 
 from collections.abc import Callable
 from html import escape
-from typing import Final
+from http import HTTPStatus
+from ipaddress import ip_address
+from typing import Any, Final
 
 from aiohttp import web
+import probatio
 
 from homeassistant.components.http import KEY_HASS, HomeAssistantView
+from homeassistant.components.http.data_validator import RequestDataValidator
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.network import is_cloud_connection
+from homeassistant.util.network import is_local
 
 from .assets import Assets, Page
-from .const import PREVIEW_URL, WALL_URL
+from .const import PAIRING_URL, PREVIEW_URL, WALL_URL
+from .pairing import DATA_PAIRING
 from .registry import DATA_REGISTRY
 
 _PAGE: Final = """<!doctype html>
@@ -100,3 +108,74 @@ class PreviewView(HomeAssistantView):
     async def get(self, request: web.Request) -> web.Response:
         """Return the page."""
         return _respond(request, lambda assets: assets.preview)
+
+
+def _is_at_home(hass: HomeAssistant, request: web.Request) -> bool:
+    """Return if a display may log in from here. Its user only works at home."""
+    if is_cloud_connection(hass):
+        return False
+    try:
+        return is_local(ip_address(request.remote or ""))
+    except ValueError:
+        return False
+
+
+_NOT_CACHED: Final = {"Cache-Control": "no-store"}
+
+
+class PairingView(HomeAssistantView):
+    """Gives a display without a login a code to show.
+
+    The code alone is worth nothing: an administrator has to enter it, and the
+    login can only be picked up with the secret.
+    """
+
+    url = PAIRING_URL
+    name = "api:room_panels:pairing"
+    requires_auth = False
+
+    @RequestDataValidator(
+        {probatio.Required("slug"): probatio.All(str, probatio.Length(max=100))}
+    )
+    async def post(self, request: web.Request, data: dict[str, Any]) -> web.Response:
+        """Return a new code."""
+        hass = request.app[KEY_HASS]
+        if not _is_at_home(hass, request):
+            return self.json_message("Only at home", HTTPStatus.FORBIDDEN)
+        if hass.data[DATA_REGISTRY].assets is None:
+            return self.json_message("Not ready", HTTPStatus.SERVICE_UNAVAILABLE)
+        pairing = hass.data[DATA_PAIRING].async_start(
+            data["slug"], request.remote or ""
+        )
+        return self.json(
+            {
+                "code": pairing.code,
+                "secret": pairing.secret,
+                # The page cannot know it before the login.
+                "language": hass.config.language,
+            },
+            headers=_NOT_CACHED,
+        )
+
+
+class PairingClaimView(HomeAssistantView):
+    """Gives the login to the display once its code was entered."""
+
+    url = f"{PAIRING_URL}/claim"
+    name = "api:room_panels:pairing:claim"
+    requires_auth = False
+
+    @RequestDataValidator(
+        {probatio.Required("secret"): probatio.All(str, probatio.Length(max=100))}
+    )
+    async def post(self, request: web.Request, data: dict[str, Any]) -> web.Response:
+        """Return the state of the pairing, with the login if there is one."""
+        pairing = request.app[KEY_HASS].data[DATA_PAIRING].async_get(data["secret"])
+        result: dict[str, Any]
+        if pairing is None:
+            result = {"state": "expired"}
+        elif pairing.login is None:
+            result = {"state": "waiting"}
+        else:
+            result = {"state": "paired", "refresh_token": pairing.login.token}
+        return self.json(result, headers=_NOT_CACHED)

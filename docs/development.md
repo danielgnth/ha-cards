@@ -81,6 +81,20 @@ Material ripple. Use `<rp-ripple>` in every button, `<rp-popup>` for popups, and
 `ease-in-out` for changes of state. Open popups through `LazyPopup`, which
 loads their code separately.
 
+### Logging in displays
+
+A display without a login posts to `/api/room_panels/pairing` and gets a code to show and a secret to
+keep. It then asks `/claim` with the secret every two seconds. Once an administrator entered the code
+in the editor, the answer contains a refresh token, which the page stores where Home Assistant's
+frontend would. `pairing.py` holds the codes in memory, so a restart makes displays show new ones.
+
+Both addresses work without a login, so they must never tell anything about the home.
+
+All displays belong to one system user. A normal user would also appear on the login page of trusted
+networks, and Home Assistant only logs in automatically there while there is a single one.
+
+`pnpm dev:home` trusts your machine: **Log in with a user name** needs no password there.
+
 ### The editor
 
 Rooms are stored in the config entry (`store.py`), so saving one reloads the integration. The
@@ -95,19 +109,20 @@ there is nothing to keep in sync when the look of a room changes.
 Each directory in `frontend/src` is a module. Its `index.ts` is the facade and the only file others
 may import, as `#name`. `.dependency-cruiser.mjs` defines who may use whom and enforces it.
 
-| Module       | Role                                                                 | May use                          |
-| ------------ | -------------------------------------------------------------------- | -------------------------------- |
-| `domain`     | Room and entity logic, plain functions                               |                                  |
-| `i18n`       | Texts and number formats                                             |                                  |
-| `ui`         | Design tokens, icon, section, ripple                                 |                                  |
-| `popup`      | Dialog or bottom sheet, like Home Assistant's                        | ui                               |
-| `session`    | What features get: states, actions, texts. `RoomElement` base class  | domain, i18n                     |
-| `gateway`    | The only code that talks to Home Assistant                           | domain, session                  |
-| `features/*` | Scenes, lights, covers, climate, tabs, clock. Do not know each other | domain, i18n, session, ui, popup |
-| `room`       | Puts the features together                                           | all of the above                 |
-| `editor`     | The page in the sidebar: form, preview, and its own commands         | domain, gateway, room, ui        |
-| `lovelace`   | Adapters for the Home Assistant frontend                             | gateway, room, ui                |
-| `entries`    | What browsers load                                                   | gateway, room, lovelace, editor  |
+| Module       | Role                                                                 | May use                                  |
+| ------------ | -------------------------------------------------------------------- | ---------------------------------------- |
+| `domain`     | Room and entity logic, plain functions                               |                                          |
+| `i18n`       | Texts and number formats                                             |                                          |
+| `ui`         | Design tokens, icon, section, ripple                                 |                                          |
+| `popup`      | Dialog or bottom sheet, like Home Assistant's                        | ui                                       |
+| `session`    | What features get: states, actions, texts. `RoomElement` base class  | domain, i18n                             |
+| `gateway`    | The only code that talks to Home Assistant                           | domain, session                          |
+| `features/*` | Scenes, lights, covers, climate, tabs, clock. Do not know each other | domain, i18n, session, ui, popup         |
+| `room`       | Puts the features together                                           | all of the above                         |
+| `pairing`    | Shows the code that logs in a display                                | i18n, gateway, ui                        |
+| `editor`     | The page in the sidebar: form, preview, and its own commands         | domain, gateway, room, ui                |
+| `lovelace`   | Adapters for the Home Assistant frontend                             | gateway, room, ui                        |
+| `entries`    | What browsers load                                                   | gateway, room, pairing, lovelace, editor |
 
 The Python modules have layers too, defined in `pyproject.toml` and enforced by import-linter.
 

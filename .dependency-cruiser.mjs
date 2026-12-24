@@ -13,15 +13,16 @@ const ALLOWED = {
   gateway: ["domain", "session"],
   features: ["domain", "i18n", "session", "ui", "popup"],
   room: ["domain", "i18n", "session", "gateway", "features", "ui"],
+  pairing: ["i18n", "gateway", "ui"],
   lovelace: ["gateway", "room", "ui"],
   editor: ["domain", "gateway", "room", "ui"],
-  entries: ["gateway", "room", "lovelace", "editor"],
+  entries: ["gateway", "room", "pairing", "lovelace", "editor"],
 };
 
 /** npm packages that only some modules may use. */
 const PACKAGES = {
   "home-assistant-js-websocket": ["gateway"],
-  lit: ["session", "ui", "popup", "features", "room", "lovelace", "editor"],
+  lit: ["session", "ui", "popup", "features", "room", "pairing", "lovelace", "editor"],
   "@mdi/js": ["features", "popup", "editor"],
 };
 

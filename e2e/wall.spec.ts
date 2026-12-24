@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page, test, type WebSocket } from "@playwright/test";
+import { openDisplay } from "./display";
 
 const WALL = "/wall/living_room";
 
@@ -12,7 +13,7 @@ function recordFrames(page: Page): string[] {
 }
 
 test.beforeEach(async ({ page }) => {
-  await page.goto(WALL);
+  await openDisplay(page, WALL);
   await expect(page.locator("rp-scenes")).toBeVisible();
 });
 

@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { expect, test } from "@playwright/test";
+import { openDisplay } from "./display";
 
 const PORT = 8130;
 const COMMAND = ["run", "python", "scripts/dev_home.py", "--port", String(PORT)];
@@ -31,7 +32,7 @@ test.afterEach(stop);
 test("an open display survives a restart of Home Assistant", async ({ page }) => {
   test.setTimeout(300_000);
   await start("--reset");
-  await page.goto(`http://127.0.0.1:${PORT}/wall/living_room`);
+  await openDisplay(page, `http://127.0.0.1:${PORT}/wall/living_room`);
   const shutter = page.locator("rp-cover-tile").first();
   await shutter.getByRole("button", { name: "Open" }).tap();
   await expect(shutter.locator(".status")).toHaveText("Open");

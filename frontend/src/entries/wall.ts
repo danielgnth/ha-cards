@@ -1,5 +1,5 @@
 /** Standalone page for wall displays: this room, this connection, nothing else. */
-import { connectStandalone, createGateway } from "#gateway";
+import { connectStandalone, createGateway, pairingGateway } from "#gateway";
 import "#room";
 
 const RETRY_MS = 5_000;
@@ -17,10 +17,17 @@ function reloadWhenOutdated(build: string): void {
   location.reload();
 }
 
+/** Only needed once per display, so it is loaded separately. */
+async function signIn(): Promise<void> {
+  if (!view) return;
+  const { showPairing } = await import("#pairing");
+  await showPairing(view, view.slug ?? "", pairingGateway);
+}
+
 async function start(): Promise<void> {
   if (!view) return;
   try {
-    const connection = await connectStandalone();
+    const connection = await connectStandalone(signIn);
     view.gateway = createGateway(connection);
   } catch (error) {
     console.error("Room Panels could not connect, retrying", error);
