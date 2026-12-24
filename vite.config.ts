@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { litHmr } from "./frontend/tools/lit-hmr.ts";
+import { minifyTemplates } from "./frontend/tools/minify-templates.ts";
 import { releaseAssets } from "./frontend/tools/release-assets.ts";
 import { splitIcons } from "./frontend/tools/split-icons.ts";
 
@@ -28,6 +29,7 @@ export default defineConfig({
   plugins: [
     litHmr(),
     splitIcons(),
+    minifyTemplates(),
     releaseAssets({ budgets: { wall: 32 * KIB, lovelace: 32 * KIB } }),
   ],
   server: {
