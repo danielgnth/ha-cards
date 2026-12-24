@@ -12,8 +12,8 @@ for slow wall displays. Read `docs/development.md` before changing structure.
   `frontend/src/editor/draft.ts` and `store.py`. Change them together.
 - Settings that also exist globally: `_SHARED` in `store.py` and `editor/shared-config.ts`.
 - Home Assistant uses `probatio` instead of `voluptuous` since 2026.10.
-- Texts exist in English and German: `frontend/src/i18n/messages.ts`, `frontend/src/editor/texts.ts`
-  and `translations/`.
+- Texts exist in English and German: `frontend/src/i18n/messages.ts`, the `texts.ts` of `editor`,
+  `offline`, `pairing` and the climate dialog, and `translations/`.
 - Commit messages follow Conventional Commits, in English: `feat(editor): add a clock`. They decide
   the next version and appear in the changelog, so `feat` and `fix` are for what users notice.
 - A new GritQL rule needs a fixture in `lint/fixtures`.

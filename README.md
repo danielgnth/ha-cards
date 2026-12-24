@@ -24,8 +24,8 @@ such as the Shelly Wall Display: light scenes, lights, shutters and heating.
 
 Needs Home Assistant 2026.10 or newer.
 
-1. In HACS, add this repository as a custom repository of type _Integration_, install
-   **Room Panels** and restart Home Assistant.
+1. In HACS, add this repository as a custom repository of type _Integration_ and install
+   **Room Panels**. Only later updates need a restart of Home Assistant.
 2. **Settings → Devices & services → Add integration → Room Panels.**
 3. Open **Room Panels** in the sidebar and add a room. Choose an area to have its scenes, lights,
    shutters, thermostat and sensors filled in. The preview shows the room as on your display while
@@ -33,18 +33,22 @@ Needs Home Assistant 2026.10 or newer.
 
 Rooms can be changed at any time. Open displays update on their own.
 
-**Global settings** apply to all rooms: arrangement, spacing, clock, presets and tabs. Each room
-follows them, or has its own when you choose **This room** there.
+**Global settings** apply to all rooms: language, arrangement, spacing, clock, presets and tabs. Each
+room follows them, or has its own when you choose **This room** there.
 
 | Setting                                   | Use                                                                                                                                             |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | Area                                      | Its temperature and humidity sensors are used, also when you change them later in the settings of the area. The fields for sensors replace them |
 | Arrangement                               | Drag the sections within and between two columns. Narrow displays show the left column first, then the right one                                |
 | Spacing                                   | At the very top, between the sections, and above popups that fill the display                                                                   |
+| Language                                  | Of the displays: German, English, or the one of Home Assistant (**Settings → System → General**). Also applies to tabs                          |
 | Clock                                     | In the top right, in the time zone of Home Assistant                                                                                            |
 | Scenes                                    | Order, name, icon and color can be set for each scene. The one activated last is highlighted, no matter how it was activated                    |
-| Shutters                                  | The popup offers the favorite positions chosen in Home Assistant's own popup, or open, 75%, 50%, 25% and closed                                 |
+| Shutters                                  | The popup offers the favorite positions chosen in Home Assistant's own popup, or 75%, 50% and 25%                                               |
+| Only the heading and buttons              | Hides the shutters. A tap on the heading shows them in a popup, or the popup of the only one                                                    |
+| More buttons for all shutters             | Scenes, scripts, automations or buttons that move the shutters to other positions                                                               |
 | Other shutters for open all and close all | Only if these differ from the ones shown, for example slower variants                                                                           |
+| Target next to the temperature            | What the thermostat heats to, in the heading of the heating. On unless switched off                                                             |
 | Presets                                   | Which presets to show, and in which order                                                                                                       |
 | Tabs                                      | Buttons at the top that open other rooms. For things outside the room, such as the garden, add a room for them and hide it from the sidebar     |
 

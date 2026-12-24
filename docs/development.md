@@ -79,6 +79,13 @@ wall page opens its own, the other borrows the one of the Home Assistant fronten
 The integration sends the setup of a room with everything resolved, including icons as SVG paths.
 So the display needs no icon set, and one message is enough to draw the room.
 
+Styles and templates lose their comments and indentation in the build (`frontend/tools`), and an entry
+that outgrows its budget in `vite.config.ts` fails it.
+
+A display opens other rooms through tabs, but keeps the language of its own (`rp-room` passes it on).
+`NEW_FIELDS` in the gateway fills in what the integration does not send between an update and the
+restart, when the scripts are newer than the Python code.
+
 Things that are easy to get wrong:
 
 - An empty `entity_ids` makes `subscribe_entities` send **everything**. The gateway never does that.
@@ -90,7 +97,7 @@ Things that are easy to get wrong:
 - Displays run old WebViews. `BROWSER_TARGET` in `vite.config.ts` lowers syntax, `lib` in
   `frontend/tsconfig.json` rejects newer APIs, and a lint rule rejects newer CSS.
 - The wall page is scaled with CSS `zoom` on larger displays, and Chrome changed what that does to
-  coordinates in version 128. Use `pointerPosition()` instead of calculating with rectangles.
+  coordinates in version 128. Use `trackPointer()` instead of calculating with rectangles.
 
 ### Looking like Home Assistant
 
@@ -105,7 +112,27 @@ since 2026.12, but puts everything next to each other to use the whole height. T
 layers with `transform`: Home Assistant's own redraws its SVG for each frame, which is too slow here.
 
 Shutters differ in what they report. Some never say that they move, or report no position on the way.
-`resolveTarget()` in the popup and `sentTo` in the card deal with that, so test changes with both.
+Radio motors behind a cloud, such as Somfy's, start seconds late, claim to be there already for a
+moment, and stop a little off. So the reports are not shown while a command is carried out:
+`domain/cover-move.ts` decides from them whether it still is, and card and popup share the result
+through `CoverMoves`. The terrace shutter of the development home behaves like the worst of them. A
+browser test compares every frame after the finger lets go.
+
+Popups close when they are pulled down, wherever that begins. A control that follows the finger itself
+has to set `touch-action: none`, which excludes it.
+
+A room slides in from the side of its tab with the Web Animations API, once it is drawn. That costs the
+main thread nothing, unlike keeping the room before to move it out.
+
+### Losing the connection
+
+The library reconnects by itself, but does not say how that goes. `openSocket()` in
+`gateway/standalone.ts` wraps its attempts and tells the `ConnectionMonitor`, which `offline` shows. The
+module is loaded with the page, as it cannot be loaded once it is needed. A display without a network
+gets no close event, so it also sends a ping every 30 seconds. What the browser says about the network
+only decides about the text: some WebViews are wrong about it, so the attempts never wait for it.
+
+Inside Home Assistant's frontend the connection is not ours. There, rooms only show a small notice.
 
 ### Logging in displays
 
@@ -140,20 +167,21 @@ there is nothing to keep in sync when the look of a room changes.
 Each directory in `frontend/src` is a module. Its `index.ts` is the facade and the only file others
 may import, as `#name`. `.dependency-cruiser.mjs` defines who may use whom and enforces it.
 
-| Module       | Role                                                                 | May use                                  |
-| ------------ | -------------------------------------------------------------------- | ---------------------------------------- |
-| `domain`     | Room and entity logic, plain functions                               |                                          |
-| `i18n`       | Texts and number formats                                             |                                          |
-| `ui`         | Design tokens, icon, section, ripple                                 |                                          |
-| `popup`      | Dialog or bottom sheet, like Home Assistant's                        | ui                                       |
-| `session`    | What features get: states, actions, texts. `RoomElement` base class  | domain, i18n                             |
-| `gateway`    | The only code that talks to Home Assistant                           | domain, session                          |
-| `features/*` | Scenes, lights, covers, climate, tabs, clock. Do not know each other | domain, i18n, session, ui, popup         |
-| `room`       | Puts the features together                                           | all of the above                         |
-| `pairing`    | Shows the code that logs in a display                                | i18n, gateway, ui                        |
-| `editor`     | The page in the sidebar: form, preview, and its own commands         | domain, gateway, room, ui                |
-| `lovelace`   | Adapters for the Home Assistant frontend                             | gateway, room, ui                        |
-| `entries`    | What browsers load                                                   | gateway, room, pairing, lovelace, editor |
+| Module       | Role                                                                 | May use                          |
+| ------------ | -------------------------------------------------------------------- | -------------------------------- |
+| `domain`     | Room and entity logic, plain functions                               |                                  |
+| `i18n`       | Texts and number formats                                             |                                  |
+| `ui`         | Design tokens, icon, section, ripple                                 |                                  |
+| `popup`      | Dialog or bottom sheet, like Home Assistant's                        | ui                               |
+| `session`    | What features get: states, actions, texts. `RoomElement` base class  | domain, i18n                     |
+| `gateway`    | The only code that talks to Home Assistant                           | domain, session                  |
+| `features/*` | Scenes, lights, covers, climate, tabs, clock. Do not know each other | domain, i18n, session, ui, popup |
+| `room`       | Puts the features together                                           | all of the above                 |
+| `pairing`    | Shows the code that logs in a display                                | gateway, ui                      |
+| `offline`    | Covers a wall display while Home Assistant is out of reach           | gateway, ui                      |
+| `editor`     | The page in the sidebar: form, preview, and its own commands         | domain, gateway, room, ui        |
+| `lovelace`   | Adapters for the Home Assistant frontend                             | gateway, room, ui                |
+| `entries`    | What browsers load                                                   | all of the above                 |
 
 The Python modules have layers too, defined in `pyproject.toml` and enforced by import-linter.
 
