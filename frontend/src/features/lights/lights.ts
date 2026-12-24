@@ -14,9 +14,13 @@ export class Lights extends RoomElement {
       display: block;
     }
     .lights {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      display: flex;
+      flex-wrap: wrap;
       gap: var(--rp-gap);
+    }
+    rp-light-tile {
+      flex: 1 1 140px;
+      min-width: 0;
     }
   `;
 
