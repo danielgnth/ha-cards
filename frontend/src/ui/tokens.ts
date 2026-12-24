@@ -57,3 +57,57 @@ export const cardSurface = css`
     background: var(--rp-surface);
   }
 `;
+
+/**
+ * The large buttons of scenes and lights: an icon in a circle above a name, four next
+ * to each other on the smallest display. `--color` belongs to what the button is for.
+ */
+export const bigButton = css`
+  .card {
+    position: relative;
+    display: flex;
+    flex: 1 1 96px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    height: 98px;
+    padding: 0 8px;
+    overflow: hidden;
+    --rp-ripple-color: var(--color);
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--color);
+    opacity: 0;
+    transition: opacity 180ms ease-in-out;
+  }
+  .card.active::before {
+    opacity: 0.12;
+  }
+  .icon {
+    position: relative;
+    display: flex;
+    padding: 7px;
+    color: var(--color);
+    transition: transform 180ms ease-in-out;
+    --rp-icon-size: 28px;
+  }
+  .icon::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.12;
+  }
+  .name,
+  .status {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+`;

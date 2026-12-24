@@ -1,16 +1,16 @@
 import { mdiLamps, mdiPalette } from "@mdi/js";
 import { css, html, type TemplateResult } from "lit";
 import { customElement } from "lit/decorators.js";
-import { styleMap } from "lit/directives/style-map.js";
 import { activeSceneId, displayName, type RoomScene } from "#domain";
 import { OptimisticValue, RoomElement } from "#session";
-import { buttonReset, cardSurface } from "#ui";
+import { bigButton, buttonReset, cardSurface } from "#ui";
 
 @customElement("rp-scenes")
 export class Scenes extends RoomElement {
   static override styles = [
     buttonReset,
     cardSurface,
+    bigButton,
     css`
       :host {
         display: block;
@@ -20,54 +20,12 @@ export class Scenes extends RoomElement {
         flex-wrap: wrap;
         gap: var(--rp-gap);
       }
-      .card {
-        position: relative;
-        display: flex;
-        flex: 1 1 96px;
-        flex-direction: column;
-        align-items: center;
-        gap: 10px;
-        padding: 12px 8px;
-        overflow: hidden;
-        font-size: 15px;
-        --rp-ripple-color: var(--scene-color, var(--rp-accent));
-      }
-      .card::before {
-        content: "";
-        position: absolute;
-        inset: 0;
-        /* Of the icon, so that the light of the scene colors the card. */
-        background: var(--scene-color, var(--rp-accent));
-        opacity: 0;
-        transition: opacity 180ms ease-in-out;
-      }
-      .card[aria-pressed="true"]::before {
-        opacity: 0.12;
-      }
       .card:active .icon {
         transform: scale(1.2);
       }
-      .icon {
-        position: relative;
-        display: flex;
-        padding: 7px;
-        color: var(--scene-color, var(--rp-accent));
-        transition: transform 180ms ease-in-out;
-        --rp-icon-size: 28px;
-      }
-      .icon::before {
-        content: "";
-        position: absolute;
-        inset: 0;
-        border-radius: 50%;
-        background: currentColor;
-        opacity: 0.12;
-      }
       .name {
-        max-width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        margin-top: 10px;
+        font-size: 15px;
       }
     `,
   ];
@@ -93,10 +51,10 @@ export class Scenes extends RoomElement {
   private renderScene(scene: RoomScene, isActive: boolean): TemplateResult {
     return html`
       <button
-        class="card"
+        class="card ${isActive ? "active" : ""}"
         aria-pressed=${isActive}
         data-entity=${scene.entity}
-        style=${styleMap({ "--scene-color": scene.color })}
+        style="--color:${scene.color ?? "var(--rp-accent)"}"
         @click=${this.activate}
       >
         <span class="icon"><rp-icon .path=${scene.icon ?? mdiPalette}></rp-icon></span>

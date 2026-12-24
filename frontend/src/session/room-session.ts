@@ -14,7 +14,7 @@ export interface RoomActions {
   setLightBrightness(entityId: string, percent: number): Promise<boolean>;
   setLightColor(entityId: string, color: HueSaturation): Promise<boolean>;
   setLightKelvin(entityId: string, kelvin: number): Promise<boolean>;
-  setLightPower(entityId: string, on: boolean): Promise<boolean>;
+  setLightPower(entityIds: readonly string[], on: boolean): Promise<boolean>;
 }
 
 /** The single object features receive. They know nothing about Home Assistant itself. */

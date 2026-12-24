@@ -3,81 +3,42 @@ import { css, html, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { displayName, lightView, type RoomEntity } from "#domain";
 import { OptimisticValue, RoomElement } from "#session";
-import { buttonReset, cardSurface } from "#ui";
+import { bigButton, buttonReset, cardSurface } from "#ui";
+
+/** As long as in Home Assistant. */
+const HOLD_MS = 500;
+/** More movement is the begin of a scroll. */
+const HOLD_TOLERANCE_PX = 10;
 
 /**
- * Works like a tile in Home Assistant: the icon switches the light, the rest
- * opens its popup. Lights that can only be on or off switch everywhere. Fires
- * `light-selected` to open the popup.
+ * Looks like the button of a scene. A tap switches the light, holding it fires
+ * `light-selected` to open its popup, if there is anything to adjust.
  */
 @customElement("rp-light-tile")
 export class LightTile extends RoomElement {
   static override styles = [
     buttonReset,
     cardSurface,
+    bigButton,
     css`
       :host {
-        display: block;
+        display: flex;
         contain: content;
       }
       .card {
-        position: relative;
-        display: flex;
-        align-items: center;
-        height: 58px;
-        overflow: hidden;
+        text-align: center;
       }
-      .surface {
-        position: absolute;
-        inset: 0;
-        --rp-ripple-color: var(--tile-color);
-      }
-      /* Larger than it looks, to be easy to hit. */
-      .icon {
-        position: relative;
-        flex: none;
-        height: 100%;
-        padding: 0 8px;
-      }
-      .shape {
-        position: relative;
-        display: flex;
-        padding: 6px;
-        overflow: hidden;
-        border-radius: 50%;
-        color: var(--tile-color);
-        transition:
-          color 180ms ease-in-out,
-          transform 180ms ease-in-out;
-      }
-      .shape::before {
-        content: "";
-        position: absolute;
-        inset: 0;
-        background: currentColor;
-        opacity: 0.2;
-      }
-      .icon:active:not(:disabled) .shape {
+      .card:active:not(:disabled) .icon {
         transform: scale(1.2);
       }
-      .text {
-        position: relative;
-        min-width: 0;
-        padding-right: 10px;
-        pointer-events: none;
-      }
-      .name,
-      .status {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
       .name {
+        margin-top: 4px;
         font-size: 14px;
         font-weight: 500;
       }
       .status {
         font-size: 12px;
+        line-height: 15px;
       }
     `,
   ];
@@ -85,6 +46,15 @@ export class LightTile extends RoomElement {
   @property({ attribute: false }) light!: RoomEntity;
 
   private readonly power = new OptimisticValue<boolean>(this);
+  private press?: { readonly x: number; readonly y: number };
+  private holdTimer = 0;
+  /** The click at the end of a long press must not switch the light. */
+  private wasHeld = false;
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.release();
+  }
 
   protected override entityIds(): readonly string[] {
     return [this.light.entity];
@@ -103,45 +73,78 @@ export class LightTile extends RoomElement {
         : localize.text(isOn ? "light.on" : "light.off");
     const color = isOn ? (view.color ?? "var(--rp-light)") : "var(--rp-text-muted)";
     return html`
-      <div class="card" style="--tile-color:${color}">
-        <button
-          class="surface"
-          aria-label="${name}, ${status}"
-          aria-haspopup=${view.adjustable ? "dialog" : nothing}
-          ?disabled=${!view.available}
-          @click=${view.adjustable ? this.select : this.toggle}
-        >
-          <rp-ripple></rp-ripple>
-        </button>
-        <button
-          class="icon"
-          aria-label="${localize.text("light.toggle")}: ${name}"
-          aria-pressed=${isOn}
-          ?disabled=${!view.available}
-          @click=${this.toggle}
-        >
-          <span class="shape">
-            <rp-icon
-              .path=${this.light.icon ?? (isOn ? mdiLightbulb : mdiLightbulbOutline)}
-            ></rp-icon>
-          </span>
-        </button>
-        <div class="text">
-          <div class="name">${name}</div>
-          <div class="status">${status}</div>
-        </div>
-      </div>
+      <button
+        class="card ${isOn ? "active" : ""}"
+        style="--color:${color}"
+        aria-label="${name}, ${status}"
+        aria-pressed=${isOn}
+        aria-haspopup=${view.adjustable ? "dialog" : nothing}
+        ?disabled=${!view.available}
+        @click=${this.tap}
+        @contextmenu=${this.openMenu}
+        @pointerdown=${this.startPress}
+        @pointermove=${this.movePress}
+        @pointerup=${this.release}
+        @pointercancel=${this.release}
+        @pointerleave=${this.release}
+      >
+        <span class="icon">
+          <rp-icon
+            .path=${this.light.icon ?? (isOn ? mdiLightbulb : mdiLightbulbOutline)}
+          ></rp-icon>
+        </span>
+        <span class="name">${name}</span>
+        <span class="status">${status}</span>
+        <rp-ripple></rp-ripple>
+      </button>
     `;
   }
 
-  private select(): void {
+  private startPress(event: PointerEvent): void {
+    this.wasHeld = false;
+    if (!event.isPrimary || event.button !== 0) return;
+    this.press = { x: event.clientX, y: event.clientY };
+    this.holdTimer = window.setTimeout(() => this.hold(), HOLD_MS);
+  }
+
+  private movePress(event: PointerEvent): void {
+    if (!this.press) return;
+    const distance = Math.hypot(event.clientX - this.press.x, event.clientY - this.press.y);
+    if (distance > HOLD_TOLERANCE_PX) this.release();
+  }
+
+  private release(): void {
+    window.clearTimeout(this.holdTimer);
+    this.press = undefined;
+  }
+
+  /** Browsers report a long press as well, some of them earlier. Also for a right click. */
+  private openMenu(event: Event): void {
+    event.preventDefault();
+    if (!this.wasHeld) this.hold();
+  }
+
+  private hold(): void {
+    this.release();
+    if (!lightView(this.entity(this.light.entity)).adjustable) return;
+    this.wasHeld = true;
     this.dispatchEvent(new CustomEvent("light-selected"));
+  }
+
+  private tap(): void {
+    if (!this.wasHeld) this.toggle();
+    this.wasHeld = false;
   }
 
   private toggle(): void {
     const { entity } = this.light;
     const turnOn = !this.power.resolve(lightView(this.entity(entity)).isOn, entity);
-    void this.power.run(turnOn, this.session.actions.setLightPower(entity, turnOn));
+    this.expect(turnOn, this.session.actions.setLightPower([entity], turnOn));
+  }
+
+  /** Shows the result of an action at once, also of one for several lights. */
+  expect(isOn: boolean, action: Promise<boolean>): void {
+    void this.power.run(isOn, action);
   }
 }
 
