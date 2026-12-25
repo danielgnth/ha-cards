@@ -122,7 +122,7 @@ export class ButtonBar extends LitElement {
     const hasText = !icon || fit < (short ? Fit.signs : Fit.icons);
     return html`
       <button
-        class=${fit === Fit.icons ? "tight" : ""}
+        class=${icon && fit === Fit.icons ? "tight" : ""}
         aria-label=${label}
         data-key=${key}
         @click=${this.press}
