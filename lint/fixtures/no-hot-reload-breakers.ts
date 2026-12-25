@@ -11,6 +11,12 @@ class Element extends LitElement {
 class Tile extends RoomElement {
   private readonly toggle = (event: Event) => {}; // expect
 }
+class View extends LiveElement {
+  #count = 0; // expect
+}
+class Sections extends EditorSections<Draft> {
+  private readonly toggle = () => undefined; // expect
+}
 class Store {
   readonly #states = new Map();
   private readonly listener = () => undefined;

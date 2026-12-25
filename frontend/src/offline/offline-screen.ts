@@ -143,6 +143,8 @@ export class OfflineScreen extends LitElement {
   }
 
   protected override firstUpdated(): void {
+    // It was over before this was drawn.
+    if (!this.isConnected) return;
     // The only way above popups that are open.
     this.dialog.showModal();
   }

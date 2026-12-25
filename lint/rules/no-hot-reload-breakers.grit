@@ -15,7 +15,9 @@ or {
   $member <: within JsClassDeclaration() as $class,
   $class <: contains JsExtendsClause(super_class=or {
     `LitElement`,
-    `RoomElement`
+    `LiveElement`,
+    `RoomElement`,
+    `EditorSections`
   }),
   register_diagnostic(span=$member, message=$message)
 }
