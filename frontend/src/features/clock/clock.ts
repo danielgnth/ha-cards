@@ -1,5 +1,6 @@
 import { css, html, LitElement, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
+import { formatTime } from "#ui";
 
 const MINUTE_MS = 60_000;
 
@@ -41,16 +42,6 @@ export class Clock extends LitElement {
       () => this.requestUpdate(),
       MINUTE_MS - (Date.now() % MINUTE_MS) + 50,
     );
-  }
-}
-
-function formatTime(date: Date, timeZone: string): string {
-  const options = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" } as const;
-  try {
-    return new Intl.DateTimeFormat("en", { ...options, timeZone }).format(date);
-  } catch {
-    // An old browser may not know the zone. Its own is most likely right.
-    return new Intl.DateTimeFormat("en", options).format(date);
   }
 }
 

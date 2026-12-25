@@ -2,7 +2,7 @@ import { mdiHomeOffOutline, mdiWifiOff } from "@mdi/js";
 import { css, html, LitElement, type TemplateResult } from "lit";
 import { customElement, property, query } from "lit/decorators.js";
 import type { Outage } from "#gateway";
-import { tokens } from "#ui";
+import { formatTime, tokens } from "#ui";
 import type { OfflineTexts } from "./texts";
 
 /** Tells why the display is offline, and what it is doing about it. */
@@ -179,12 +179,7 @@ export class OfflineScreen extends LitElement {
 
   /** Like the clock of the room. */
   private time(at: number, hasSeconds: boolean): string {
-    return new Date(at).toLocaleTimeString("de", {
-      hour: "2-digit",
-      minute: "2-digit",
-      ...(hasSeconds && { second: "2-digit" }),
-      ...(this.timeZone && { timeZone: this.timeZone }),
-    });
+    return formatTime(new Date(at), this.timeZone, hasSeconds);
   }
 
   private stay(event: Event): void {
