@@ -57,6 +57,21 @@ test("a removed room stops receiving states and can come back", async () => {
   expect(content()?.querySelector("rp-lights")).not.toBeNull();
 });
 
+test("a deleted room takes its tabs and notifications with it", async () => {
+  const { connection, element, sendRoom, sendStates, tabs } = await open();
+  const links = [{ slug: "garden", name: "Garden", icon: null }];
+  await sendRoom(room({ ...lights, links }));
+  await sendStates();
+  await element.updateComplete;
+  expect(tabs()).toBeTruthy();
+  expect(active(connection, "room_panels/subscribe_notifications")).toHaveLength(1);
+  await sendRoom(null);
+  await element.updateComplete;
+  expect(tabs()).toBeFalsy();
+  expect(active(connection, "room_panels/subscribe_notifications")).toHaveLength(0);
+  expect(active(connection, "room_panels/subscribe_room")).toHaveLength(1);
+});
+
 test("everything stops when the page is left", async () => {
   const { connection, element, sendRoom } = await open();
   await sendRoom(room({ ...lights }));

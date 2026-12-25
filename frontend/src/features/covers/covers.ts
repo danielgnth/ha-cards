@@ -28,7 +28,11 @@ export class Covers extends RoomElement {
   `;
 
   private readonly moves = new CoverMoves(this);
-  private readonly popup = new LazyPopup<RoomCover>(this, () => import("./dialog/cover-dialog"));
+  private readonly popup = new LazyPopup<string>(
+    this,
+    () => import("./dialog/cover-dialog"),
+    (id) => this.find(id) !== undefined,
+  );
   /** All covers, for a room that shows only the heading. */
   private readonly list = new LazyPopup<true>(this, () => import("#popup"));
 
@@ -45,7 +49,7 @@ export class Covers extends RoomElement {
   protected override render(): TemplateResult {
     const { room, localize } = this.session;
     const title = localize.text("cover.title");
-    const selected = this.popup.subject;
+    const selected = this.find(this.popup.subject);
     const isCollapsed = room.covers_collapsed && room.covers.length > 0;
     return html`
       <rp-section
@@ -137,11 +141,15 @@ export class Covers extends RoomElement {
   private expand(): void {
     const [first, second] = this.session.room.covers;
     if (second) void this.list.open(true);
-    else if (first) void this.popup.open(first);
+    else if (first) void this.popup.open(first.entity);
   }
 
   private open(event: Event): void {
-    void this.popup.open((event.currentTarget as CoverTile).cover);
+    void this.popup.open((event.currentTarget as CoverTile).cover.entity);
+  }
+
+  private find(id: string | undefined): RoomCover | undefined {
+    return this.session.room.covers.find(({ entity }) => entity === id);
   }
 
   private command(event: CustomEvent<CoverCommand>): void {

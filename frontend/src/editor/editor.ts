@@ -165,7 +165,7 @@ export class RoomPanelsEditor extends LitElement {
     this.gateway = createGateway(connection);
     this.editorGateway = createEditorGateway(connection);
     this.workspace = new Workspace(this.editorGateway, () => this.requestUpdate());
-    void this.workspace.load();
+    void this.attempt(() => this.workspace.load());
   }
 
   protected override updated(): void {

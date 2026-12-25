@@ -31,3 +31,21 @@ test("only what was asked for last counts, however long the code takes to load",
   expect(popup.subject).toBeUndefined();
   popup.hostDisconnected();
 });
+
+test("closes once its subject is gone", async () => {
+  const host = { addController: vi.fn(), requestUpdate: vi.fn() };
+  const lights = new Set(["light.a"]);
+  const popup = new LazyPopup<string>(
+    host as unknown as ReactiveControllerHost,
+    async () => undefined,
+    (id) => lights.has(id),
+  );
+  popup.hostConnected();
+  await popup.open("light.a");
+  popup.hostUpdate();
+  expect(popup.subject).toBe("light.a");
+  lights.clear();
+  popup.hostUpdate();
+  expect(popup.subject).toBeUndefined();
+  popup.hostDisconnected();
+});

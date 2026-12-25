@@ -26,8 +26,10 @@ async def test_adds_changes_and_removes_rooms(call, loaded) -> None:
     lights = [{"entity": "light.desk", "name": "", "icon": None}]
     config = {"lighting": [{"name": "", "lights": lights}]}
     result = await call("save", name=" Büro ", config=config)
-    assert result["result"] == {"slug": "buro"}
-    rooms = {room["slug"]: room for room in (await call("list"))["result"]}
+    assert result["result"]["slug"] == "buro"
+    # The answer is what is stored now.
+    assert result["result"]["rooms"] == (await call("load"))["result"]["rooms"]
+    rooms = {room["slug"]: room for room in result["result"]["rooms"]}
     assert rooms["buro"] == {
         "slug": "buro",
         "name": "Büro",
@@ -36,19 +38,19 @@ async def test_adds_changes_and_removes_rooms(call, loaded) -> None:
     }
 
     await call("save", slug="living_room", name="Lounge", config={"links": ["buro"]})
-    rooms = {room["slug"]: room for room in (await call("list"))["result"]}
+    rooms = {room["slug"]: room for room in (await call("load"))["result"]["rooms"]}
     # The address stays, and what is not sent is gone.
     assert rooms["living_room"]["name"] == "Lounge"
     assert "covers" not in rooms["living_room"]["config"]
 
     await call("delete", slug="buro")
-    [room] = (await call("list"))["result"]
+    [room] = (await call("load"))["result"]["rooms"]
     assert room["config"]["links"] == []
 
 
 async def test_remembers_what_was_removed(call) -> None:
     await call("save", slug="living_room", name="A", config={"ignored": ["switch.a"]})
-    [room] = (await call("list"))["result"]
+    [room] = (await call("load"))["result"]["rooms"]
     assert room["config"]["ignored"] == ["switch.a"]
 
 
@@ -58,7 +60,7 @@ async def test_rooms_follow_the_defaults_unless_they_set_their_own(
     def rooms():
         return hass.data[DATA_REGISTRY].rooms
 
-    defaults = (await call("defaults"))["result"]
+    defaults = (await call("load"))["result"]["defaults"]
     assert (defaults["section_spacing"], defaults["clock"]) == (12, False)
     await call("save", name="Garden", config={})
     await call(
@@ -77,7 +79,7 @@ async def test_rooms_follow_the_defaults_unless_they_set_their_own(
         "layout": {"left": ["covers"], "right": []},
     }
     assert (await call("save_defaults", defaults=changed))["success"]
-    assert (await call("defaults"))["result"] == {
+    assert (await call("load"))["result"]["defaults"] == {
         **changed,
         "layout": {"left": ["covers"], "right": []},
     }
@@ -109,8 +111,10 @@ async def test_rooms_follow_the_defaults_unless_they_set_their_own(
 
     # Rooms that follow the defaults still do so after another room was deleted.
     await call("delete", slug="garden")
-    assert (await call("defaults"))["result"]["links"] == []
-    stored = {room["slug"]: room["config"] for room in (await call("list"))["result"]}
+    assert (await call("load"))["result"]["defaults"]["links"] == []
+    stored = {
+        room["slug"]: room["config"] for room in (await call("load"))["result"]["rooms"]
+    }
     assert "links" not in stored["living_room"]
 
 
@@ -195,10 +199,9 @@ async def test_is_only_for_administrators(
 ) -> None:
     client = await hass_ws_client(hass, hass_read_only_access_token)
     for command, data in {
-        "list": {},
+        "load": {},
         "suggest": {"area": "a"},
         "preview": {"name": "a", "config": {}, "defaults": {}},
-        "defaults": {},
         "save_defaults": {"defaults": {}},
         "save": {"name": "a", "config": {}},
         "delete": {"slug": "living_room"},

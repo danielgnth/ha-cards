@@ -5,7 +5,7 @@ import { buttonReset } from "#ui";
 import { entitiesField, entityField, type Field, field, sliderField, switchField } from "./fields";
 import type { Hass } from "./hass";
 import type { DraftDoorbell, RoomDraft, SharedConfig } from "./protocol.generated";
-import { DOORBELL_DOMAINS, LANGUAGES, OPENING_DOMAINS } from "./protocol.generated";
+import { LANGUAGES, OPENING_DOMAINS } from "./protocol.generated";
 import type { Group } from "./shared-config";
 import { cardStyles } from "./styles";
 import type { EditorTexts } from "./texts";
@@ -212,10 +212,8 @@ export class EditorShared extends LitElement {
         data-list="doorbells"
         .hass=${this.hass}
         .texts=${texts}
+        .kind=${"doorbells"}
         .items=${config.doorbells ?? []}
-        .domain=${DOORBELL_DOMAINS}
-        .addLabel=${texts.add_doorbell}
-        .withCamera=${true}
         @items-changed=${this.changeDoorbells}
       ></rp-editor-items>
       ${this.renderFields([

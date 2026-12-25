@@ -27,7 +27,11 @@ export class Lights extends RoomElement {
 
   @property({ attribute: false }) lighting!: RoomLighting;
 
-  private readonly popup = new LazyPopup<RoomEntity>(this, () => import("./dialog/light-dialog"));
+  private readonly popup = new LazyPopup<string>(
+    this,
+    () => import("./dialog/light-dialog"),
+    (id) => this.find(id) !== undefined,
+  );
   /** All lights, for a room that shows only the heading. */
   private readonly list = new LazyPopup<true>(this, () => import("#popup"));
 
@@ -40,6 +44,7 @@ export class Lights extends RoomElement {
     const { localize } = this.session;
     const { name, lights_collapsed: isCollapsed } = this.lighting;
     const title = name ?? localize.text("light.title");
+    const selected = this.find(this.popup.subject);
     return html`
       <rp-section
         .icon=${mdiLightbulbGroup}
@@ -60,10 +65,10 @@ export class Lights extends RoomElement {
           : nothing
       }
       ${
-        this.popup.subject
+        selected
           ? html`<rp-light-dialog
               .session=${this.session}
-              .light=${this.popup.subject}
+              .light=${selected}
               @closed=${this.popup}
             ></rp-light-dialog>`
           : nothing
@@ -123,7 +128,11 @@ export class Lights extends RoomElement {
   }
 
   private open(event: Event): void {
-    void this.popup.open((event.currentTarget as LightTile).light);
+    void this.popup.open((event.currentTarget as LightTile).light.entity);
+  }
+
+  private find(id: string | undefined): RoomEntity | undefined {
+    return this.lighting.lights.find(({ entity }) => entity === id);
   }
 }
 

@@ -13,7 +13,12 @@ from homeassistant.helpers import area_registry as ar
 
 from .bindings import async_bind_area
 from .const import DOMAIN
-from .drafts import RoomConfig as RoomConfigDraft, RoomDraft, RoomSuggestion
+from .drafts import (
+    EditorSnapshot,
+    RoomConfig as RoomConfigDraft,
+    RoomSuggestion,
+    SavedRoom,
+)
 from .models import RoomConfig
 from .pairing import DATA_PAIRING, PairingFailedError
 from .payload import House, async_room_payload
@@ -45,8 +50,7 @@ type _EntryCommand = Callable[
 def async_register_editor(hass: HomeAssistant) -> None:
     """Register all commands."""
     for command in (
-        handle_list,
-        handle_defaults,
+        handle_load,
         handle_save_defaults,
         handle_suggest,
         handle_preview,
@@ -80,44 +84,34 @@ def _with_entry(command: _EntryCommand) -> _Command:
     return wrapper
 
 
-@websocket_api.websocket_command({probatio.Required("type"): "room_panels/editor/list"})
+def _snapshot(entry: ConfigEntry) -> EditorSnapshot:
+    return {
+        "rooms": [
+            {
+                "slug": slug,
+                "name": room["name"],
+                "config": cast(
+                    RoomConfigDraft, {k: v for k, v in room.items() if k != "name"}
+                ),
+            }
+            for slug, room in stored_rooms(entry).items()
+        ],
+        "defaults": stored_defaults(entry),
+    }
+
+
+@websocket_api.websocket_command({probatio.Required("type"): "room_panels/editor/load"})
 @websocket_api.require_admin
 @callback
 @_with_entry
-def handle_list(
+def handle_load(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
     entry: ConfigEntry,
 ) -> None:
-    """Return all rooms as they are stored."""
-    drafts: list[RoomDraft] = [
-        {
-            "slug": slug,
-            "name": room["name"],
-            "config": cast(
-                RoomConfigDraft, {k: v for k, v in room.items() if k != "name"}
-            ),
-        }
-        for slug, room in stored_rooms(entry).items()
-    ]
-    connection.send_result(msg["id"], drafts)
-
-
-@websocket_api.websocket_command(
-    {probatio.Required("type"): "room_panels/editor/defaults"}
-)
-@websocket_api.require_admin
-@callback
-@_with_entry
-def handle_defaults(
-    hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
-    msg: dict[str, Any],
-    entry: ConfigEntry,
-) -> None:
-    """Return the settings for all rooms."""
-    connection.send_result(msg["id"], stored_defaults(entry))
+    """Return everything as it is stored."""
+    connection.send_result(msg["id"], _snapshot(entry))
 
 
 @websocket_api.websocket_command(
@@ -137,7 +131,7 @@ def handle_save_defaults(
 ) -> None:
     """Change the settings for all rooms."""
     async_save_defaults(hass, entry, msg["defaults"])
-    connection.send_result(msg["id"])
+    connection.send_result(msg["id"], _snapshot(entry))
 
 
 @websocket_api.websocket_command(
@@ -228,9 +222,10 @@ def handle_save(
     msg: dict[str, Any],
     entry: ConfigEntry,
 ) -> None:
-    """Save a room and return its slug."""
+    """Save a room."""
     slug = async_save_room(hass, entry, msg.get("slug"), msg["name"], msg["config"])
-    connection.send_result(msg["id"], {"slug": slug})
+    saved: SavedRoom = {**_snapshot(entry), "slug": slug}
+    connection.send_result(msg["id"], saved)
 
 
 @websocket_api.websocket_command(
@@ -250,7 +245,7 @@ def handle_delete(
 ) -> None:
     """Remove a room."""
     async_delete_room(hass, entry, msg["slug"])
-    connection.send_result(msg["id"])
+    connection.send_result(msg["id"], _snapshot(entry))
 
 
 async def _send_pairing_result(

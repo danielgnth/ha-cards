@@ -94,7 +94,12 @@ export class Climate extends RoomElement {
   @property({ attribute: false }) heating!: RoomHeating;
 
   private readonly preset = new OptimisticValue<string | undefined>(this);
-  private readonly popup = new LazyPopup<true>(this, () => import("./dialog/climate-dialog"));
+  private readonly popup = new LazyPopup<string>(
+    this,
+    () => import("./dialog/climate-dialog"),
+    // The next section can get this place, with another thermostat.
+    (id) => id === this.heating.climate?.entity,
+  );
 
   protected override entityIds(): readonly string[] {
     return heatingEntityIds(this.heating);
@@ -226,7 +231,8 @@ export class Climate extends RoomElement {
   }
 
   private openPopup(): void {
-    void this.popup.open(true);
+    const { climate } = this.heating;
+    if (climate) void this.popup.open(climate.entity);
   }
 
   private selectPreset(event: Event): void {

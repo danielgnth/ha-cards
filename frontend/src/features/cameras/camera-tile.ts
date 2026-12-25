@@ -74,7 +74,9 @@ export class CameraTile extends RoomElement {
   @state() private url?: string;
   @state() private hasFailed = false;
   private timer = 0;
-  private loaded?: string;
+  /** The camera that `url` belongs to. */
+  private shown?: string;
+  private loaded?: string | undefined;
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -93,7 +95,12 @@ export class CameraTile extends RoomElement {
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
-    if (changed.has("camera") || !this.url) this.url = this.nextUrl();
+    // The same camera comes as a new object whenever anything else on the page changes.
+    if (this.shown === this.camera.entity && this.url) return;
+    this.shown = this.camera.entity;
+    this.loaded = undefined;
+    this.hasFailed = false;
+    this.url = this.nextUrl();
   }
 
   protected override render(): TemplateResult {

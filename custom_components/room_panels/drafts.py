@@ -163,6 +163,20 @@ class RoomDraft(TypedDict):
     config: RoomConfig
 
 
+class EditorSnapshot(TypedDict):
+    """Everything that is stored. The answer to each change, so nobody has to ask."""
+
+    rooms: list[RoomDraft]
+    defaults: SharedConfig
+
+
+class SavedRoom(EditorSnapshot):
+    """The answer to saving a room."""
+
+    slug: str
+    """Part of the address of the room, and new if the room is."""
+
+
 class RoomSuggestion(TypedDict):
     """What an area contains."""
 

@@ -71,6 +71,7 @@ export class RoomView extends LitElement {
           .language=${this.page && home?.language}
           .place=${home ? home.links.findIndex(({ slug }) => slug === this.page) : -1}
           @room-loaded=${this.remember}
+          @room-missing=${this.forget}
         ></rp-room-content>
         ${
           home
@@ -108,6 +109,11 @@ export class RoomView extends LitElement {
 
   private open(event: CustomEvent<string | null>): void {
     this.page = event.detail ?? undefined;
+  }
+
+  /** It was deleted, and with it its tabs and what it was told. It may come back. */
+  private forget({ detail }: CustomEvent<string>): void {
+    if (detail === this.slug) this.home = undefined;
   }
 
   private remember({ detail }: CustomEvent<Room>): void {

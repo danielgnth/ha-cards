@@ -144,16 +144,16 @@ class RoomConfig(_Form):
         return tuple(light for section in self.lighting for light in section.lights)
 
     @property
-    def items(self) -> tuple[RoomItem, ...]:
-        """Return everything that is shown with a name and an icon."""
-        return (
-            *self.scenes,
-            *self.lights,
-            *self.covers,
-            *self.cover_actions,
-            *self.actions,
-            *self.cameras,
-        )
+    def items_with_icon(self) -> tuple[RoomItem, ...]:
+        """Return what is shown with an icon that can be chosen."""
+        return (*self.scenes, *self.lights, *self.cover_actions, *self.actions)
+
+    @property
+    def tracked(self) -> tuple[str, ...]:
+        """Return the entities whose registration or icon is part of the setup."""
+        covers = (cover.entity for cover in self.covers)
+        icons = (item.entity for item in self.items_with_icon)
+        return tuple(sorted({*covers, *icons}))
 
     def visible_to(self, can_read: Callable[[str], bool]) -> Self:
         """Return the room without anything the user has no access to."""
@@ -176,6 +176,7 @@ class RoomConfig(_Form):
             actions=items(self.actions),
             cameras=items(self.cameras),
             cover_targets=tuple(filter(can_read, self.cover_targets)),
+            status_ignored=tuple(filter(can_read, self.status_ignored)),
             heating=tuple(
                 replace(
                     section,

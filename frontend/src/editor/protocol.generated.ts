@@ -157,6 +157,18 @@ export interface RoomDraft {
   readonly config: RoomConfig;
 }
 
+/** Everything that is stored. The answer to each change, so nobody has to ask. */
+export interface EditorSnapshot {
+  readonly rooms: readonly RoomDraft[];
+  readonly defaults: SharedConfig;
+}
+
+/** The answer to saving a room. */
+export interface SavedRoom extends EditorSnapshot {
+  /** Part of the address of the room, and new if the room is. */
+  readonly slug: string;
+}
+
 /** What an area contains. */
 export interface RoomSuggestion {
   readonly name: string;

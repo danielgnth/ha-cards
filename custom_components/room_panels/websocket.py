@@ -243,7 +243,7 @@ class RoomSubscription:
             self._keep_room()
             room = async_bind_area(self._hass, room)
             room = room.visible_to(self._can_read)
-            self._track(tuple(item.entity for item in room.items))
+            self._track(room.tracked)
             payload = await async_room_payload(
                 self._hass,
                 registry.icons,

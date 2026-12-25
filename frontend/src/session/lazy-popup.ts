@@ -20,14 +20,24 @@ export class LazyPopup<T> implements ReactiveController, EventListenerObject {
 
   readonly #host: ReactiveControllerHost;
   readonly #load: () => Promise<unknown>;
+  readonly #isCurrent: (subject: T) => boolean;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #isConnected = false;
   /** Counts what was asked for, as it may change while the code loads. */
   #requests = 0;
 
-  constructor(host: ReactiveControllerHost, load: () => Promise<unknown>) {
+  /**
+   * Closes by itself once `isCurrent` is false, as after somebody removed the light. For
+   * that, a subject has to be what stays the same when the room is sent again: an id.
+   */
+  constructor(
+    host: ReactiveControllerHost,
+    load: () => Promise<unknown>,
+    isCurrent: (subject: T) => boolean = () => true,
+  ) {
     this.#host = host;
     this.#load = load;
+    this.#isCurrent = isCurrent;
     host.addController(this);
   }
 
@@ -43,6 +53,10 @@ export class LazyPopup<T> implements ReactiveController, EventListenerObject {
     this.#requests++;
     clearTimeout(this.#timer);
     this.subject = undefined;
+  }
+
+  hostUpdate(): void {
+    if (this.subject !== undefined && !this.#isCurrent(this.subject)) this.subject = undefined;
   }
 
   handleEvent(): void {
@@ -73,7 +87,7 @@ export class LazyPopup<T> implements ReactiveController, EventListenerObject {
 
 /** A popup only as high as its content, which is part of the feature that opens it. */
 export function compactPopup(
-  popup: LazyPopup<unknown>,
+  popup: EventListenerObject,
   heading: string,
   closeLabel: string,
   content: TemplateResult | string,

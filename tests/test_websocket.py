@@ -104,10 +104,10 @@ async def test_sends_icons_of_entities_that_load_later(
     hass: HomeAssistant, client
 ) -> None:
     room = await subscribe(client, "living_room")
-    assert room["covers"][0]["icon"] is None
-    hass.states.async_set("cover.window", "open", {"icon": "mdi:sofa"})
+    assert room["scenes"][0]["icon"] is None
+    hass.states.async_set("scene.on", "2026-01-01", {"icon": "mdi:sofa"})
     room = (await client.receive_json())["event"]["room"]
-    assert room["covers"][0]["icon"].startswith("M")
+    assert room["scenes"][0]["icon"].startswith("M")
 
 
 async def test_stays_silent_when_only_states_change(
@@ -158,10 +158,15 @@ async def test_leaves_out_what_the_user_may_not_see(
     token.user.permissions = PolicyPermissions(
         {"entities": {"domains": {"scene": True}}}, None
     )
+    stored = loaded.data["rooms"]["living_room"]
+    ignored = {"status_ignored": ["scene.ignored", "lock.secret"]}
+    set_rooms(hass, loaded, living_room={**stored, **ignored})
+    await hass.async_block_till_done()
     client = await hass_ws_client(hass, hass_read_only_access_token)
     room = await subscribe(client, "living_room")
     assert [scene["entity"] for scene in room["scenes"]] == ["scene.on"]
     assert (room["covers"], room["cover_targets"], room["heating"]) == ([], [], [])
+    assert room["status"]["ignored"] == ["scene.ignored"]
 
 
 async def test_resolves_links_to_other_rooms(

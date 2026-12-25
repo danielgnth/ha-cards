@@ -1,7 +1,6 @@
 import { mdiCctv } from "@mdi/js";
 import { css, html, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
-import type { RoomEntity } from "#domain";
 import { RoomElement } from "#session";
 import type { CameraTile } from "./camera-tile";
 import "#ui";
@@ -25,7 +24,8 @@ export class Cameras extends RoomElement {
     }
   `;
 
-  @state() private selected?: RoomEntity | undefined;
+  /** Entity of the camera whose video is open. */
+  @state() private selected?: string | undefined;
 
   /** The tiles watch their own camera. */
   protected override entityIds(): readonly string[] {
@@ -34,6 +34,7 @@ export class Cameras extends RoomElement {
 
   protected override render(): TemplateResult {
     const { room, localize } = this.session;
+    const selected = room.cameras.find(({ entity }) => entity === this.selected);
     return html`
       <rp-section .icon=${mdiCctv} .heading=${localize.text("camera.title")}>
         <div class="cameras">
@@ -42,7 +43,7 @@ export class Cameras extends RoomElement {
               html`<rp-camera-tile
                 .session=${this.session}
                 .camera=${camera}
-                .isPaused=${this.selected !== undefined}
+                .isPaused=${selected !== undefined}
                 @camera-selected=${this.open}
               ></rp-camera-tile>`,
           )}
@@ -50,14 +51,14 @@ export class Cameras extends RoomElement {
       </rp-section>
       <rp-camera-popup
         .session=${this.session}
-        .camera=${this.selected}
+        .camera=${selected}
         @closed=${this.close}
       ></rp-camera-popup>
     `;
   }
 
   private open(event: Event): void {
-    this.selected = (event.currentTarget as CameraTile).camera;
+    this.selected = (event.currentTarget as CameraTile).camera.entity;
   }
 
   private close(): void {

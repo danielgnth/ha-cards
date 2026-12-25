@@ -53,7 +53,7 @@ async def async_room_payload(
 ) -> Room:
     """Return everything a panel needs, except for the entity states."""
     # By item, as the same entity can have another icon elsewhere on the page.
-    names = {item: _icon_name(hass, item) for item in room.items}
+    names = {item: _icon_name(hass, item) for item in room.items_with_icon}
     paths = await icons.async_resolve(
         [*names.values(), *(link.icon for link in house.links)]
     )
@@ -62,7 +62,7 @@ async def async_room_payload(
         return {
             "entity": item.entity,
             "name": item.name,
-            "icon": paths.get(names[item] or ""),
+            "icon": paths.get(names.get(item) or ""),
         }
 
     return {

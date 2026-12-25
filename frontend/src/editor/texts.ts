@@ -102,6 +102,8 @@ const en = {
   error_name_taken: "There already is a room with this name.",
   error_not_loaded: "Room Panels is not running. Check its entry under Devices & services.",
   error_room_missing: "This room was deleted in the meantime.",
+  error_unknown_command:
+    "Home Assistant still runs the version from before the update. Restart it to use the editor.",
   error_unknown: "That did not work. Please try again.",
   general: "General",
   global: "Global",
@@ -277,6 +279,8 @@ const de: EditorTexts = {
   error_name_taken: "Es gibt schon einen Raum mit diesem Namen.",
   error_not_loaded: "Room Panels läuft nicht. Sieh dir den Eintrag unter Geräte & Dienste an.",
   error_room_missing: "Dieser Raum wurde inzwischen gelöscht.",
+  error_unknown_command:
+    "Home Assistant verwendet noch die Version von vor dem Update. Starte es neu, um den Editor zu benutzen.",
   error_unknown: "Das hat nicht geklappt. Bitte versuche es erneut.",
   general: "Allgemein",
   global: "Global",

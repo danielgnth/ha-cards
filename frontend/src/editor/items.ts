@@ -5,20 +5,45 @@ import { entityField, type Field, field, textField } from "./fields";
 import type { Hass } from "./hass";
 import type { ListRow } from "./list";
 import type { DraftDoorbell, DraftItem } from "./protocol.generated";
+import { ACTION_DOMAINS, COVER_ACTION_DOMAINS, DOORBELL_DOMAINS } from "./protocol.generated";
 import type { EditorTexts } from "./texts";
 import "./color-select";
 import "./fields";
 import "./list";
 
-const FIELDS: readonly Field<keyof DraftItem>[] = [
-  textField("name", "item_name"),
+type FieldName = keyof DraftItem | keyof DraftDoorbell;
+
+const NAME: readonly Field<FieldName>[] = [textField("name", "item_name")];
+const NAME_ICON: readonly Field<FieldName>[] = [
+  ...NAME,
   { ...field("icon", { icon: {} }), context: { icon_entity: "entity" } },
 ];
-const CAMERA_FIELD: Field<keyof DraftDoorbell> = entityField(
-  "camera",
-  { domain: "camera" },
-  "doorbell_camera",
-);
+
+interface ItemKind {
+  readonly domain: readonly string[];
+  readonly add: keyof EditorTexts;
+  /** What can be set for each. Only what displays make use of. */
+  readonly fields: readonly Field<FieldName>[];
+  readonly hasColor?: boolean;
+}
+
+/** All lists of entities there are, by what they are for. */
+const KINDS = {
+  scenes: { domain: ["scene"], add: "add_scene", fields: NAME_ICON, hasColor: true },
+  /** Lamps on a smart plug or relay are switches in Home Assistant. */
+  lights: { domain: ["light", "switch"], add: "add_light", fields: NAME_ICON },
+  covers: { domain: ["cover"], add: "add_cover", fields: NAME },
+  cover_actions: { domain: COVER_ACTION_DOMAINS, add: "add_cover_action", fields: NAME_ICON },
+  actions: { domain: ACTION_DOMAINS, add: "add_action", fields: NAME_ICON, hasColor: true },
+  cameras: { domain: ["camera"], add: "add_camera", fields: NAME },
+  doorbells: {
+    domain: DOORBELL_DOMAINS,
+    add: "add_doorbell",
+    fields: [...NAME_ICON, entityField("camera", { domain: "camera" }, "doorbell_camera")],
+  },
+} as const satisfies Record<string, ItemKind>;
+
+export type ItemListKey = keyof typeof KINDS;
 
 /**
  * A list of entities, and how each of them looks if that differs from Home Assistant.
@@ -37,17 +62,14 @@ export class EditorItems extends LitElement {
   @property({ attribute: false }) hass!: Hass;
   @property({ attribute: false }) texts!: EditorTexts;
   @property({ attribute: false }) items: readonly (DraftItem | DraftDoorbell)[] = [];
-  @property({ attribute: false }) domain: string | readonly string[] = "";
-  @property({ attribute: false }) addLabel = "";
-  @property({ attribute: false }) withColor = false;
-  /** Whether each can have a camera of its own, see `DraftDoorbell`. */
-  @property({ attribute: false }) withCamera = false;
+  @property({ attribute: false }) kind!: ItemListKey;
   /** Lists with the same one can exchange their items. */
   @property({ attribute: false }) group?: string;
 
   @state() private open?: string | undefined;
 
   protected override render(): TemplateResult {
+    const { add, domain }: ItemKind = KINDS[this.kind];
     const opened = this.items.find(({ entity }) => entity === this.open);
     return html`
       <rp-editor-list
@@ -57,10 +79,10 @@ export class EditorItems extends LitElement {
         .details=${"toggle"}
         .open=${this.open}
         .group=${this.group}
-        .addLabel=${this.addLabel}
+        .addLabel=${this.texts[add]}
         .addSelector=${{
           entity: {
-            filter: { domain: this.domain },
+            filter: { domain },
             exclude_entities: this.items.map((item) => item.entity),
           },
         }}
@@ -84,17 +106,18 @@ export class EditorItems extends LitElement {
   }
 
   private renderDetails(item: DraftItem | DraftDoorbell): TemplateResult {
+    const { fields, hasColor }: ItemKind = KINDS[this.kind];
     return html`
       <div class="details" slot=${item.entity}>
         <rp-editor-fields
           .hass=${this.hass}
           .texts=${this.texts}
           .data=${item}
-          .fields=${this.withCamera ? [...FIELDS, CAMERA_FIELD] : FIELDS}
+          .fields=${fields}
           @fields-changed=${this.change}
         ></rp-editor-fields>
         ${
-          this.withColor
+          hasColor
             ? html`<rp-editor-color
                 .texts=${this.texts}
                 .value=${"color" in item ? item.color : undefined}

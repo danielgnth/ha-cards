@@ -1,20 +1,24 @@
 import type { Room } from "#domain";
 import type { Connection } from "#gateway";
-import type { Display, RoomDraft, RoomSuggestion } from "./protocol.generated";
+import type {
+  Display,
+  EditorSnapshot,
+  RoomDraft,
+  RoomSuggestion,
+  SavedRoom,
+} from "./protocol.generated";
 import type { Defaults } from "./shared-config";
 
 /** What the editor needs from the integration. Only works for administrators. */
 export interface EditorGateway {
-  list(): Promise<readonly RoomDraft[]>;
+  load(): Promise<EditorSnapshot>;
   suggest(area: string): Promise<RoomSuggestion>;
   /** The room as a display would receive it, without saving it. */
   preview(draft: RoomDraft, defaults: Defaults): Promise<Room>;
-  /** Resolves to the slug, which is part of the address of the room. */
-  save(draft: RoomDraft): Promise<string>;
-  remove(slug: string): Promise<void>;
+  save(draft: RoomDraft): Promise<SavedRoom>;
+  remove(slug: string): Promise<EditorSnapshot>;
   /** The global settings. */
-  defaults(): Promise<Defaults>;
-  saveDefaults(defaults: Defaults): Promise<void>;
+  saveDefaults(defaults: Defaults): Promise<EditorSnapshot>;
   displays(): Promise<readonly Display[]>;
   /** Logs in the display that shows this code. */
   pairDisplay(code: string): Promise<Display>;
@@ -27,12 +31,11 @@ export function createEditorGateway(connection: Connection): EditorGateway {
   const send = <T>(command: string, data: object = {}): Promise<T> =>
     connection.sendMessagePromise<T>({ type: `room_panels/editor/${command}`, ...data });
   return {
-    list: () => send("list"),
+    load: () => send("load"),
     suggest: (area) => send("suggest", { area }),
     preview: (draft, defaults) => send("preview", { ...draft, defaults }),
-    save: async (draft) => (await send<{ slug: string }>("save", { ...draft })).slug,
+    save: (draft) => send("save", { ...draft }),
     remove: (slug) => send("delete", { slug }),
-    defaults: () => send("defaults"),
     saveDefaults: (defaults) => send("save_defaults", { defaults }),
     displays: () => send("displays"),
     pairDisplay: (code) => send("pair_display", { code }),

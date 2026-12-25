@@ -669,6 +669,26 @@ describe("climate", () => {
     expect((query(dialog, "rp-popup") as HTMLElement & { heading: string }).heading).toBe("Floor");
   });
 
+  test("the popup closes when the section gets another thermostat", async () => {
+    const setClimateTarget = vi.fn(async () => true);
+    const value = session(
+      {},
+      { "climate.a": thermostat(20), "climate.b": thermostat(10) },
+      { setClimateTarget },
+    );
+    const element = await mount("rp-climate", value, { heating: heating({ climate }) });
+    query(element, "rp-section").dispatchEvent(new CustomEvent("heading-pressed"));
+    const dialog = (await vi.waitFor(() => query(element, "rp-climate-dialog"))) as Feature;
+    await dialog.updateComplete;
+    query(dialog, '[data-direction="1"]').click();
+    // Somebody saves another order meanwhile.
+    const other = { entity: "climate.b", presets: [] };
+    Object.assign(element, { heating: heating({ climate: other }) });
+    await element.updateComplete;
+    expect(element.shadowRoot?.querySelector("rp-climate-dialog")).toBeNull();
+    expect(setClimateTarget).toHaveBeenCalledExactlyOnceWith("climate.a", 20.5);
+  });
+
   test("shows a sensor in its own unit", async () => {
     const element = await section(
       { temperature: "sensor.a" },
@@ -852,4 +872,19 @@ test("a click beside a popup closes it, but not the one that ends the press befo
   dialog.click();
   vi.advanceTimersByTime(1_000);
   expect(closed).toHaveBeenCalledOnce();
+});
+
+test("a camera is not loaded again because something else changed", async () => {
+  const camera = () => ({ entity: "camera.a", name: "Door", icon: null });
+  const states = { "camera.a": entity("idle", { access_token: "1" }) };
+  const tile = await mount("rp-camera-tile", session({}, states), { camera: camera() });
+  const source = () => query(tile, "img").getAttribute("src");
+  const before = source();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  Object.assign(tile, { camera: camera() });
+  await tile.updateComplete;
+  expect(source()).toBe(before);
+  Object.assign(tile, { camera: { ...camera(), entity: "camera.b" } });
+  await tile.updateComplete;
+  expect(tile.shadowRoot?.querySelector("img")).toBeNull();
 });

@@ -12,6 +12,7 @@ import {
   textField,
 } from "./fields";
 import type { Hass } from "./hass";
+import type { ItemListKey } from "./items";
 import type {
   DraftHeating,
   DraftItem,
@@ -20,7 +21,7 @@ import type {
   RoomDraft,
   SharedConfig,
 } from "./protocol.generated";
-import { ACTION_DOMAINS, COVER_ACTION_DOMAINS, DEFAULTS } from "./protocol.generated";
+import { DEFAULTS } from "./protocol.generated";
 import { type Defaults, detach, effective, follow, type Group, isFollowing } from "./shared-config";
 import type { EditorShared } from "./shared-fields";
 import { cardStyles } from "./styles";
@@ -31,15 +32,7 @@ import "./items";
 import "./lighting";
 import "./shared-fields";
 
-/** What the lists of entities differ in. */
-const LISTS = {
-  scenes: { domain: ["scene"], add: "add_scene", withColor: true },
-  covers: { domain: ["cover"], add: "add_cover", withColor: false },
-  cover_actions: { domain: COVER_ACTION_DOMAINS, add: "add_cover_action", withColor: false },
-  actions: { domain: ACTION_DOMAINS, add: "add_action", withColor: true },
-  cameras: { domain: ["camera"], add: "add_camera", withColor: false },
-} as const;
-
+type ItemList = Exclude<ItemListKey, "lights" | "doorbells">;
 type FieldName = keyof RoomConfig | "name";
 
 /** Everything that can be set for a room. Fires `draft-changed` with the new draft. */
@@ -235,17 +228,14 @@ export class EditorForm extends LitElement {
     `;
   }
 
-  private renderList(key: keyof typeof LISTS): TemplateResult {
-    const { add, domain, withColor } = LISTS[key];
+  private renderList(key: ItemList): TemplateResult {
     return html`
       <rp-editor-items
         data-list=${key}
         .hass=${this.hass}
         .texts=${this.texts}
+        .kind=${key}
         .items=${this.draft.config[key] ?? []}
-        .domain=${domain}
-        .addLabel=${this.texts[add]}
-        .withColor=${withColor}
         @items-changed=${this.changeList}
       ></rp-editor-items>
     `;
@@ -269,7 +259,7 @@ export class EditorForm extends LitElement {
   }
 
   private changeList(event: CustomEvent<readonly DraftItem[]>): void {
-    const key = (event.currentTarget as HTMLElement).dataset["list"] as keyof typeof LISTS;
+    const key = (event.currentTarget as HTMLElement).dataset["list"] as ItemList;
     const { config } = this.draft;
     this.configure(
       isAreaList(key) ? withItems(config, key, event.detail) : { ...config, [key]: event.detail },

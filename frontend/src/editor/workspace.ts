@@ -1,6 +1,6 @@
 import { lightsOf, NEW_PAGE, withSuggestion } from "./draft";
 import type { EditorGateway } from "./editor-gateway";
-import type { RoomDraft } from "./protocol.generated";
+import type { EditorSnapshot, RoomDraft } from "./protocol.generated";
 import type { Defaults } from "./shared-config";
 
 /** Keys of what has no slug. Slugs cannot contain a space. */
@@ -27,7 +27,6 @@ export class Workspace {
   readonly #drafts = new Map<string, RoomDraft>();
   /** What is being saved or deleted right now. */
   readonly #busy = new Set<string>();
-  #refreshes = 0;
   #selected = NEW_ROOM_KEY;
   #savedDefaults: Defaults | undefined;
   #changedDefaults: Defaults | undefined;
@@ -78,7 +77,7 @@ export class Workspace {
   }
 
   async load(): Promise<void> {
-    await this.#refresh();
+    this.#take(await this.#gateway.load());
     this.isLoaded = true;
     this.select(this.saved[0]?.slug ?? NEW_ROOM_KEY);
   }
@@ -130,8 +129,7 @@ export class Workspace {
 
   async remove(slug: string): Promise<void> {
     await this.#alone(slug, async () => {
-      await this.#gateway.remove(slug);
-      await this.#refresh();
+      this.#take(await this.#gateway.remove(slug));
       this.#drafts.delete(slug);
       if (this.#selected === slug) this.#selected = this.saved[0]?.slug ?? NEW_ROOM_KEY;
       return true;
@@ -153,15 +151,14 @@ export class Workspace {
 
   async #saveDefaults(): Promise<string> {
     const submitted = this.#changedDefaults;
-    if (submitted) await this.#gateway.saveDefaults(submitted);
-    await this.#refresh();
+    if (submitted) this.#take(await this.#gateway.saveDefaults(submitted));
     if (this.#changedDefaults === submitted) this.#changedDefaults = undefined;
     return GLOBAL_KEY;
   }
 
   async #saveRoom(key: string, submitted: RoomDraft): Promise<string> {
-    const slug = await this.#gateway.save(submitted);
-    await this.#refresh();
+    const { slug, ...stored } = await this.#gateway.save(submitted);
+    this.#take(stored);
     const newest = this.#drafts.get(key);
     this.#drafts.delete(key);
     // What was typed since then belongs to the room, which has a slug now.
@@ -169,13 +166,11 @@ export class Workspace {
     return slug;
   }
 
-  async #refresh(): Promise<void> {
-    const refresh = ++this.#refreshes;
-    const [saved, defaults] = await Promise.all([this.#gateway.list(), this.#gateway.defaults()]);
-    // A later one knows more, even if it was answered first.
-    if (refresh !== this.#refreshes) return;
-    this.saved = saved;
-    this.#savedDefaults = defaults;
+  /** Answers come in the order of the questions, so the last one is always the newest. */
+  #take({ rooms, defaults }: EditorSnapshot): void {
+    this.saved = rooms;
+    // The integration fills in what is missing.
+    this.#savedDefaults = defaults as Defaults;
   }
 
   #keep(key: string, draft: RoomDraft): void {

@@ -7,9 +7,6 @@ import { DEFAULTS } from "./protocol.generated";
 import { EditorSections, indexOf } from "./sections";
 import "./items";
 
-/** Lamps on a smart plug or relay are switches in Home Assistant. */
-const DOMAINS = ["light", "switch"];
-
 const NAME_FIELDS: readonly Field<keyof DraftLighting>[] = [textField("name", "lights_name")];
 const SWITCH_FIELDS: readonly Field<keyof DraftLighting>[] = [
   switchField("lights_buttons"),
@@ -39,9 +36,8 @@ export class EditorLighting extends EditorSections<DraftLighting> {
         data-index=${index}
         .hass=${hass}
         .texts=${texts}
+        .kind=${"lights"}
         .items=${section.lights ?? []}
-        .domain=${DOMAINS}
-        .addLabel=${texts.add_light}
         .group=${"lights"}
         @items-changed=${this.changeLights}
       ></rp-editor-items>
