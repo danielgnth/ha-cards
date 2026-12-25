@@ -1,5 +1,5 @@
 import type { EntityState, Room, RoomHeating, RoomLighting } from "#domain";
-import { createLocalizer } from "#i18n";
+import { localizerFor } from "#i18n";
 import { EntityStore, type House, type RoomActions, type RoomSession } from "#session";
 
 export const entity = (state: string, attributes: Record<string, unknown> = {}): EntityState => ({
@@ -68,7 +68,7 @@ export function session(
     entities,
     actions: actions as RoomActions,
     house: house as House,
-    localize: createLocalizer("en"),
+    localize: localizerFor("en"),
   };
 }
 

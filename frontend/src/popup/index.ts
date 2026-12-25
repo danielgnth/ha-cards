@@ -1,3 +1,4 @@
+import "./ago";
 import "./button-group";
 import "./popup";
 

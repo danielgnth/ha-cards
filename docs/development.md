@@ -97,7 +97,7 @@ Things that are easy to get wrong:
 - Displays run old WebViews. `BROWSER_TARGET` in `vite.config.ts` lowers syntax, `lib` in
   `frontend/tsconfig.json` rejects newer APIs, and a lint rule rejects newer CSS.
 - The wall page is scaled with CSS `zoom` on larger displays, and Chrome changed what that does to
-  coordinates in version 128. Use `trackPointer()` instead of calculating with rectangles.
+  coordinates in version 128. Use `startDrag()` instead of calculating with rectangles.
 
 ### Looking like Home Assistant
 

@@ -1,5 +1,5 @@
 import { mdiBrightness6, mdiPalette, mdiThermometer } from "@mdi/js";
-import { css, html, type TemplateResult } from "lit";
+import { css, html, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import {
   cssColor,
@@ -108,17 +108,6 @@ export class LightDialog extends RoomElement {
   private readonly power = new OptimisticValue<boolean>(this);
   private readonly brightness = new OptimisticValue<number | undefined>(this);
   private followedAt = 0;
-  private clock = 0;
-
-  override connectedCallback(): void {
-    super.connectedCallback();
-    this.clock = window.setInterval(() => this.requestUpdate(), 1_000);
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    window.clearInterval(this.clock);
-  }
 
   protected override entityIds(): readonly string[] {
     return [this.light.entity];
@@ -130,7 +119,6 @@ export class LightDialog extends RoomElement {
     const view = lightView(entity);
     const isOn = this.power.resolve(view.isOn);
     const brightness = this.brightness.resolve(view.brightness);
-    const seconds = entity ? Math.max(0, Date.now() / 1_000 - entity.changedAt) : 0;
     return html`
       <rp-popup
         .heading=${displayName(this.light, entity)}
@@ -146,7 +134,9 @@ export class LightDialog extends RoomElement {
                 : localize.text(isOn ? "light.on" : "light.off")
           }
         </p>
-        <p class="changed">${localize.ago(seconds)}</p>
+        <p class="changed">
+          ${entity ? html`<rp-ago .since=${entity.changedAt} .format=${localize.ago}></rp-ago>` : nothing}
+        </p>
         <div class="controls">
           ${this.renderControl(view, isOn ? brightness : undefined, isOn)}
           ${this.renderGroup(view, isOn)}

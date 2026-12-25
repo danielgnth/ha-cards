@@ -8,7 +8,7 @@ import {
   type TemplateResult,
 } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { pointerPosition } from "#ui";
+import { type Drag, startDrag } from "#ui";
 
 /** The dial covers 270 degrees and is open at the bottom, as in Home Assistant. */
 const SWEEP = 270;
@@ -108,7 +108,7 @@ export class Dial extends LitElement {
   @property({ attribute: false }) format: (value: number) => string = String;
 
   @state() private dragged?: number;
-  private pointer?: number;
+  private drag?: Drag | undefined;
 
   protected override render(): TemplateResult {
     const { min, max } = this;
@@ -138,6 +138,7 @@ export class Dial extends LitElement {
             @pointermove=${this.move}
             @pointerup=${this.end}
             @pointercancel=${this.cancel}
+            @lostpointercapture=${this.cancel}
             @keydown=${this.press}
           ></path>
         </g>
@@ -180,9 +181,8 @@ export class Dial extends LitElement {
     return Number(clamp(this.min + steps * this.step, this.min, this.max).toFixed(2));
   }
 
-  private valueAt(event: PointerEvent): number {
-    const drawing = this.shadowRoot?.querySelector("svg") ?? this;
-    const { x, y } = pointerPosition(event, drawing);
+  private valueAt(event: PointerEvent, drag: Drag): number {
+    const { x, y } = drag.position(event);
     const angle = Math.atan2(y - 0.5, x - 0.5) * DEGREES;
     // Halfway through the gap at the bottom, it jumps from one end to the other.
     const gap = (360 - SWEEP) / 2;
@@ -191,27 +191,26 @@ export class Dial extends LitElement {
   }
 
   private start(event: PointerEvent): void {
-    if (this.disabled || !event.isPrimary || event.button !== 0) return;
-    (event.currentTarget as Element).setPointerCapture(event.pointerId);
-    this.pointer = event.pointerId;
+    if (this.disabled || this.drag) return;
+    this.drag = startDrag(event, this.renderRoot.querySelector("svg") ?? this);
   }
 
   private move(event: PointerEvent): void {
-    if (event.pointerId !== this.pointer) return;
-    this.dragged = this.valueAt(event);
+    if (event.pointerId !== this.drag?.id) return;
+    this.dragged = this.valueAt(event, this.drag);
     this.dispatchEvent(new CustomEvent("slider-moved", { detail: this.dragged }));
   }
 
   private end(event: PointerEvent): void {
-    if (event.pointerId !== this.pointer) return;
-    const value = this.valueAt(event);
+    if (event.pointerId !== this.drag?.id) return;
+    const value = this.valueAt(event, this.drag);
     this.cancel(event);
     this.commit(value);
   }
 
   private cancel(event: PointerEvent): void {
-    if (event.pointerId !== this.pointer) return;
-    this.pointer = undefined;
+    if (event.pointerId !== this.drag?.id) return;
+    this.drag = undefined;
     this.dragged = undefined;
     this.dispatchEvent(new CustomEvent("slider-moved"));
   }

@@ -3,7 +3,7 @@ import { customElement, property, query, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import type { PanelNotification, Room, RoomEntity } from "#domain";
 import { createRoomActions, type HomeAssistantGateway, type Unsubscribe } from "#gateway";
-import { createLocalizer } from "#i18n";
+import { localizerFor } from "#i18n";
 import { EntityStore, type RoomSession } from "#session";
 import { isModalOpen } from "#ui";
 import "#features";
@@ -78,7 +78,7 @@ export class NotificationCenter extends LitElement {
         entities: this.entities,
         actions: createRoomActions(gateway, () => undefined),
         house: gateway,
-        localize: createLocalizer(room.language),
+        localize: localizerFor(room.language),
       };
     }
     if (this.source?.gateway === gateway && this.source.slug === room.slug) return;

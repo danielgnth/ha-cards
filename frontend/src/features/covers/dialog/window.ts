@@ -1,6 +1,6 @@
 import { css, html, LitElement, nothing, type PropertyValues, svg, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { type PointerTracker, trackPointer } from "#ui";
+import { type Drag, startDrag } from "#ui";
 
 /** What stays visible of an open cover. Must match `--rolled` in the styles. */
 const ROLLED_PX = 14;
@@ -208,7 +208,7 @@ export class CoverWindow extends LitElement {
 
   /** Exactly where the finger is. */
   @state() private dragged?: number;
-  private press?: { readonly id: number; readonly track: PointerTracker; value: number };
+  private press?: { readonly drag: Drag; value: number } | undefined;
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
@@ -314,18 +314,19 @@ export class CoverWindow extends LitElement {
 
   private start(event: PointerEvent): void {
     const area = this.renderRoot.querySelector<HTMLElement>(".area");
-    if (!area || this.press || !event.isPrimary || event.button !== 0) return;
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    this.press = { id: event.pointerId, track: trackPointer(area), value: Number.NaN };
+    if (!area || this.press) return;
+    const drag = startDrag(event, area);
+    if (!drag) return;
+    this.press = { drag, value: Number.NaN };
     this.follow(event);
   }
 
   private follow(event: PointerEvent): void {
     const { press } = this;
-    if (event.pointerId !== press?.id) return;
+    if (event.pointerId !== press?.drag.id) return;
     const height = this.renderRoot.querySelector<HTMLElement>(".area")?.offsetHeight;
     const rolled = ROLLED_PX / (height || 1);
-    const share = (press.track(event).y - rolled) / (1 - rolled);
+    const share = (press.drag.position(event).y - rolled) / (1 - rolled);
     this.dragged = clamp(100 * (this.opensDown ? share : 1 - share));
     const value = round(this.dragged);
     if (value === press.value) return;
@@ -335,7 +336,7 @@ export class CoverWindow extends LitElement {
 
   private end(event: PointerEvent): void {
     this.follow(event);
-    if (event.pointerId !== this.press?.id) return;
+    if (event.pointerId !== this.press?.drag.id) return;
     const { value } = this.press;
     // First, so that it is drawn there without going back in between.
     this.commit(value);
@@ -343,7 +344,7 @@ export class CoverWindow extends LitElement {
   }
 
   private cancel(event: PointerEvent): void {
-    if (event.pointerId === this.press?.id) this.release();
+    if (event.pointerId === this.press?.drag.id) this.release();
   }
 
   private release(): void {

@@ -1,6 +1,6 @@
 import { css, html, LitElement, type TemplateResult } from "lit";
 import { customElement, query } from "lit/decorators.js";
-import { pointerPosition } from "./pointer";
+import { trackPointer } from "./pointer";
 
 /** Timings of the Material ripple, which Home Assistant uses. */
 const GROW_MS = 450;
@@ -102,7 +102,7 @@ export class Ripple extends LitElement {
     window.clearTimeout(this.releaseTimer);
     this.pendingTouch = undefined;
     const { offsetWidth: width, offsetHeight: height } = this;
-    const { x, y } = pointerPosition(event, this);
+    const { x, y } = trackPointer(this)(event);
     const size = Math.hypot(width, height) + EDGE_PX;
     this.wave.style.width = `${size}px`;
     this.wave.style.height = `${size}px`;

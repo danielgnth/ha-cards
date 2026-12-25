@@ -1,7 +1,7 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import { type Room, watchedEntityIds } from "#domain";
 import { createRoomActions, type HomeAssistantGateway, type Unsubscribe } from "#gateway";
-import { createLocalizer } from "#i18n";
+import { localizerFor } from "#i18n";
 import { EntityStore, type RoomActions, type RoomSession } from "#session";
 
 const FAILURE_NOTICE_MS = 4_000;
@@ -122,7 +122,7 @@ export class RoomController implements ReactiveController {
   }
 
   #createSession(room: Room, actions: RoomActions): RoomSession {
-    const localize = createLocalizer(this.#language ?? room.language);
+    const localize = localizerFor(this.#language ?? room.language);
     // The source is set before anything that needs a session.
     const house = this.#source?.gateway as HomeAssistantGateway;
     return { room, entities: this.#store, actions, house, localize };

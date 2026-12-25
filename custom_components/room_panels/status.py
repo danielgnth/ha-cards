@@ -108,7 +108,7 @@ def async_house_status(
         if check in found:
             found[check].append(state)
     if "lights" in found:
-        lights = hass.data[DATA_REGISTRY].house_targets("lights")
+        lights = hass.data[DATA_REGISTRY].lights
         states = (hass.states.get(light) for light in lights)
         found["lights"] = [s for s in states if s and s.state == STATE_ON]
 
@@ -205,8 +205,10 @@ class StatusWatcher:
         old, new = data["old_state"], data["new_state"]
         domain = data["entity_id"].partition(".")[0]
         if domain not in _DOMAINS:
-            return "lights" in self._request.checks and (
-                (old and old.state) != (new and new.state)
+            return (
+                "lights" in self._request.checks
+                and data["entity_id"] in self._hass.data[DATA_REGISTRY].lights
+                and (old and old.state) != (new and new.state)
             )
         below = self._request.battery_below
         before = _check(old, below) if old else None

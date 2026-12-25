@@ -23,6 +23,8 @@ class RoomRegistry:
         """Initialize an empty registry."""
         self._hass = hass
         self._rooms: dict[str, RoomConfig] = {}
+        self.lights: frozenset[str] = frozenset()
+        """Of all rooms."""
         self.assets: Assets | None = None
         self._language: str | None = None
         self.icons = IconLibrary(hass)
@@ -39,16 +41,11 @@ class RoomRegistry:
 
     def house_targets(self, action: str) -> list[str]:
         """Return what an action for the whole house commands, from all rooms."""
-        targets = (
-            entity
-            for room in self._rooms.values()
-            for entity in (
-                (light.entity for light in room.lights)
-                if action.startswith("lights")
-                else room.cover_targets
-            )
+        if action.startswith("lights"):
+            return sorted(self.lights)
+        return sorted(
+            {cover for room in self._rooms.values() for cover in room.cover_targets}
         )
-        return sorted(set(targets))
 
     def linked_from(self, room: RoomConfig) -> list[RoomConfig]:
         """Return the rooms behind the tabs. Default tabs may name the room itself."""
@@ -64,6 +61,9 @@ class RoomRegistry:
     ) -> None:
         """Publish rooms and tell open panels."""
         self._rooms = {room.slug: room for room in rooms}
+        self.lights = frozenset(
+            light.entity for room in self._rooms.values() for light in room.lights
+        )
         self.assets = assets
         self._language = language
         async_dispatcher_send(self._hass, SIGNAL_ROOMS_CHANGED)
@@ -72,6 +72,7 @@ class RoomRegistry:
     def async_unload(self) -> None:
         """Withdraw all rooms and tell open panels."""
         self._rooms = {}
+        self.lights = frozenset()
         self.assets = None
         async_dispatcher_send(self._hass, SIGNAL_ROOMS_CHANGED)
 

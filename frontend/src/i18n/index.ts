@@ -27,9 +27,21 @@ const AGE_UNITS: readonly (readonly [seconds: number, unit: Intl.RelativeTimeFor
   [60, "minute"],
 ];
 
-export function createLocalizer(language: string): Localizer {
-  const messages = language.toLowerCase().startsWith("de") ? de : en;
-  const locale = messages === de ? "de" : "en";
+const localizers = new Map<Language, Localizer>();
+
+/** Always the same one for a language, as making one is slow. */
+export function localizerFor(language: string): Localizer {
+  const locale = language.toLowerCase().startsWith("de") ? "de" : "en";
+  let localizer = localizers.get(locale);
+  if (!localizer) {
+    localizer = createLocalizer(locale);
+    localizers.set(locale, localizer);
+  }
+  return localizer;
+}
+
+function createLocalizer(locale: Language): Localizer {
+  const messages = locale === "de" ? de : en;
   const formats = new Map<number, Intl.NumberFormat>();
   const ages = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   return {

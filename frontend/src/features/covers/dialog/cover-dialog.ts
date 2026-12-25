@@ -120,18 +120,6 @@ export class CoverDialog extends RoomElement {
   /** Follows the finger on the window. */
   @state() private dragged?: number;
 
-  private clock = 0;
-
-  override connectedCallback(): void {
-    super.connectedCallback();
-    this.clock = window.setInterval(() => this.requestUpdate(), 1_000);
-  }
-
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    window.clearInterval(this.clock);
-  }
-
   protected override entityIds(): readonly string[] {
     return [this.cover.entity];
   }
@@ -194,12 +182,15 @@ export class CoverDialog extends RoomElement {
         <p class="changed">${hints.join(" · ")}</p>
       `;
     }
-    const seconds = changedAt === undefined ? 0 : Math.max(0, Date.now() / 1_000 - changedAt);
     return html`
       <p class="state">
         ${statusText}${isPartial(position) ? ` · ${localize.percent(position)}` : ""}
       </p>
-      <p class="changed">${changedAt === undefined ? nothing : localize.ago(seconds)}</p>
+      <p class="changed">${
+        changedAt === undefined
+          ? nothing
+          : html`<rp-ago .since=${changedAt} .format=${localize.ago}></rp-ago>`
+      }</p>
     `;
   }
 

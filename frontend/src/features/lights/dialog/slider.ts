@@ -1,7 +1,7 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { styleMap } from "lit/directives/style-map.js";
-import { pointerPosition } from "#ui";
+import { type Drag, startDrag } from "#ui";
 
 /** Less movement is a tap: the bar then moves there instead of jumping. */
 const DRAG_THRESHOLD_PX = 10;
@@ -131,7 +131,7 @@ export class Slider extends LitElement {
   @property({ attribute: false }) format: (value: number) => string = String;
 
   @state() private dragged?: number;
-  private press?: { readonly id: number; readonly x: number; readonly y: number };
+  private drag?: Drag | undefined;
 
   protected override render(): TemplateResult {
     const value = this.dragged ?? this.value;
@@ -156,6 +156,7 @@ export class Slider extends LitElement {
           @pointermove=${this.move}
           @pointerup=${this.end}
           @pointercancel=${this.cancel}
+          @lostpointercapture=${this.cancel}
           @keydown=${this.step}
         >
           <div class="background"></div>
@@ -172,37 +173,36 @@ export class Slider extends LitElement {
     `;
   }
 
-  private valueAt(event: PointerEvent): number {
-    const { y } = pointerPosition(event, event.currentTarget as HTMLElement);
+  private valueAt(event: PointerEvent, drag: Drag): number {
+    const { y } = drag.position(event);
     const share = clamp(this.inverted ? y : 1 - y, 0, 1);
     return Math.round(this.min + share * (this.max - this.min));
   }
 
   private start(event: PointerEvent): void {
-    if (this.disabled || !event.isPrimary || event.button !== 0) return;
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    this.press = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    if (this.disabled || this.drag) return;
+    this.drag = startDrag(event, event.currentTarget as Element);
   }
 
   private move(event: PointerEvent): void {
-    const { press } = this;
-    if (event.pointerId !== press?.id) return;
-    const distance = Math.hypot(event.clientX - press.x, event.clientY - press.y);
+    const { drag } = this;
+    if (event.pointerId !== drag?.id) return;
+    const distance = Math.hypot(event.clientX - drag.x, event.clientY - drag.y);
     if (this.dragged === undefined && distance < DRAG_THRESHOLD_PX) return;
-    this.dragged = this.valueAt(event);
+    this.dragged = this.valueAt(event, drag);
     this.dispatchEvent(new CustomEvent("slider-moved", { detail: this.dragged }));
   }
 
   private end(event: PointerEvent): void {
-    if (event.pointerId !== this.press?.id) return;
-    this.press = undefined;
-    this.dragged = undefined;
-    this.commit(this.valueAt(event));
+    const { drag } = this;
+    if (event.pointerId !== drag?.id) return;
+    this.cancel(event);
+    this.commit(this.valueAt(event, drag));
   }
 
   private cancel(event: PointerEvent): void {
-    if (event.pointerId !== this.press?.id) return;
-    this.press = undefined;
+    if (event.pointerId !== this.drag?.id) return;
+    this.drag = undefined;
     this.dragged = undefined;
   }
 

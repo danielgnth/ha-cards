@@ -1,7 +1,7 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { HueSaturation } from "#domain";
-import { pointerPosition } from "#ui";
+import { type Drag, startDrag } from "#ui";
 
 const DEGREES = 180 / Math.PI;
 
@@ -60,7 +60,7 @@ export class ColorWheel extends LitElement {
   @property({ attribute: false }) label = "";
 
   @state() private dragged?: HueSaturation;
-  private pointer?: number;
+  private drag?: Drag | undefined;
 
   protected override render(): TemplateResult {
     const value = this.dragged ?? this.value;
@@ -74,6 +74,7 @@ export class ColorWheel extends LitElement {
         @pointermove=${this.move}
         @pointerup=${this.end}
         @pointercancel=${this.cancel}
+        @lostpointercapture=${this.cancel}
       >
         ${value ? this.renderMarker(value) : nothing}
       </div>
@@ -92,36 +93,35 @@ export class ColorWheel extends LitElement {
     `;
   }
 
-  private colorAt(event: PointerEvent): HueSaturation {
-    const { x, y } = pointerPosition(event, event.currentTarget as HTMLElement);
+  private colorAt(event: PointerEvent, drag: Drag): HueSaturation {
+    const { x, y } = drag.position(event);
     const angle = Math.atan2(y - 0.5, x - 0.5) * DEGREES;
     const saturation = Math.min(100, Math.hypot(x - 0.5, y - 0.5) * 200);
     return [Math.round((angle + 360) % 360), Math.round(saturation)];
   }
 
   private start(event: PointerEvent): void {
-    if (this.disabled || !event.isPrimary || event.button !== 0) return;
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    this.pointer = event.pointerId;
-    this.dragged = this.colorAt(event);
+    if (this.disabled || this.drag) return;
+    this.drag = startDrag(event, event.currentTarget as Element);
+    if (this.drag) this.dragged = this.colorAt(event, this.drag);
   }
 
   private move(event: PointerEvent): void {
-    if (event.pointerId !== this.pointer) return;
-    this.dragged = this.colorAt(event);
+    if (event.pointerId !== this.drag?.id) return;
+    this.dragged = this.colorAt(event, this.drag);
     this.dispatchEvent(new CustomEvent("color-moved", { detail: this.dragged }));
   }
 
   private end(event: PointerEvent): void {
-    if (event.pointerId !== this.pointer) return;
-    this.value = this.colorAt(event);
+    if (event.pointerId !== this.drag?.id) return;
+    this.value = this.colorAt(event, this.drag);
     this.cancel(event);
     this.dispatchEvent(new CustomEvent("color-changed", { detail: this.value }));
   }
 
   private cancel(event: PointerEvent): void {
-    if (event.pointerId !== this.pointer) return;
-    this.pointer = undefined;
+    if (event.pointerId !== this.drag?.id) return;
+    this.drag = undefined;
     this.dragged = undefined;
   }
 }

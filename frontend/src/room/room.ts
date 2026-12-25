@@ -2,7 +2,7 @@ import { css, html, LitElement, nothing, type PropertyValues, type TemplateResul
 import { customElement, property, state } from "lit/decorators.js";
 import type { Room } from "#domain";
 import type { HomeAssistantGateway } from "#gateway";
-import { createLocalizer } from "#i18n";
+import { localizerFor } from "#i18n";
 import { tokens } from "#ui";
 import "#features";
 import "./notification-center";
@@ -96,7 +96,7 @@ export class RoomView extends LitElement {
                 .links=${home.links}
                 .hasNames=${home.tab_names}
                 .current=${this.page}
-                .localize=${createLocalizer(home.language)}
+                .localize=${localizerFor(home.language)}
                 @page-selected=${this.open}
               ></rp-tabs>`
             : nothing

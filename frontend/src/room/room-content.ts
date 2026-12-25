@@ -2,7 +2,7 @@ import { css, html, LitElement, nothing, type PropertyValues, type TemplateResul
 import { customElement, property, query } from "lit/decorators.js";
 import { completeLayout, type Room, type Section } from "#domain";
 import type { HomeAssistantGateway } from "#gateway";
-import { createLocalizer, type MessageKey } from "#i18n";
+import { localizerFor, type MessageKey } from "#i18n";
 import type { RoomSession } from "#session";
 import "#features";
 import { RoomController } from "./room-controller";
@@ -108,7 +108,7 @@ export class RoomContent extends LitElement {
   protected override render(): TemplateResult {
     const { status } = this.controller;
     const localize =
-      status.kind === "ready" ? status.session.localize : createLocalizer(navigator.language);
+      status.kind === "ready" ? status.session.localize : localizerFor(navigator.language);
     return html`
       ${
         status.kind === "ready"

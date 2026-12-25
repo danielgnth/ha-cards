@@ -17,7 +17,7 @@ export function effectiveZoom(element: Element): number {
 }
 
 /** Where a pointer is within an element: 0 is its left or top edge, 1 the opposite one. */
-export type PointerTracker = (event: PointerLike) => { x: number; y: number };
+type PointerTracker = (event: PointerLike) => { x: number; y: number };
 
 /**
  * For the time of one press. Looks up the zoom only once, which is slow in old browsers.
@@ -36,5 +36,23 @@ export function trackPointer(element: Element): PointerTracker {
   };
 }
 
-export const pointerPosition = (event: PointerLike, element: Element): { x: number; y: number } =>
-  trackPointer(element)(event);
+/** One finger or mouse button that something follows until it is let go. */
+export interface Drag {
+  readonly id: number;
+  /** Where it began. */
+  readonly x: number;
+  readonly y: number;
+  readonly position: PointerTracker;
+}
+
+/**
+ * Follows the pointer from now on, also outside of the element that received the event.
+ * `undefined` for a second finger or another button. Handle `lostpointercapture` as well
+ * as `pointercancel`, or it can get stuck.
+ */
+export function startDrag(event: PointerEvent, surface: Element): Drag | undefined {
+  if (!event.isPrimary || event.button !== 0) return undefined;
+  (event.currentTarget as Element).setPointerCapture(event.pointerId);
+  const { pointerId: id, clientX: x, clientY: y } = event;
+  return { id, x, y, position: trackPointer(surface) };
+}
