@@ -183,6 +183,9 @@ class PanelNotification(TypedDict):
     """Something to tell the people in a room, on top of whatever is shown."""
 
     id: str
+    """Of what it is about. Another one can take its place."""
+    occurrence: str
+    """Of this very one, to tell whether it is new."""
     title: str | None
     message: str
     icon: str | None

@@ -55,8 +55,9 @@ export class NotificationCenter extends LitElement {
   private source?: { readonly gateway: HomeAssistantGateway; readonly slug: string } | undefined;
   private stopWatching?: Unsubscribe | undefined;
   private cameras?: { readonly key: string; readonly stop: Unsubscribe } | undefined;
+  /** Occurrences of what Home Assistant sent last, also after a reconnect. */
   private known: ReadonlySet<string> = new Set();
-  private readonly announced = new Set<string>();
+  private hasArrival = false;
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -90,12 +91,10 @@ export class NotificationCenter extends LitElement {
   }
 
   protected override updated(): void {
-    const ids = new Set(this.notifications.map(({ id }) => id));
-    const hasNew = [...ids].some((id) => !this.known.has(id));
-    this.known = ids;
-    if (ids.size === 0) this.dialog?.close();
-    else if (hasNew && isModalOpen()) this.placeAbovePopup();
+    if (this.notifications.length === 0) this.dialog?.close();
+    else if (this.hasArrival && isModalOpen()) this.placeAbovePopup();
     else if (!this.dialog.open) this.placeAbovePage();
+    this.hasArrival = false;
   }
 
   protected override render(): TemplateResult | typeof nothing {
@@ -147,9 +146,11 @@ export class NotificationCenter extends LitElement {
   ): void {
     this.notifications = notifications;
     this.watchCameras(gateway);
-    for (const { audio } of notifications) {
-      if (!audio || this.announced.has(audio)) continue;
-      this.announced.add(audio);
+    const arrivals = notifications.filter(({ occurrence }) => !this.known.has(occurrence));
+    this.known = new Set(notifications.map(({ occurrence }) => occurrence));
+    this.hasArrival ||= arrivals.length > 0;
+    for (const { audio } of arrivals) {
+      if (!audio) continue;
       this.dispatchEvent(
         new CustomEvent("announcement", { bubbles: true, composed: true, detail: audio }),
       );

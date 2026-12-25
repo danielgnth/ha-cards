@@ -1,10 +1,11 @@
 """What displays show on top of everything else, until it is over or dismissed."""
 
 from collections.abc import Callable, Collection, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from time import monotonic
 from typing import Final
+from uuid import uuid4
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -44,6 +45,7 @@ class _Shown:
     icon: str | None
     audio: str | None
     shown_at: float
+    occurrence: str = field(default_factory=lambda: uuid4().hex)
     cancel: CALLBACK_TYPE | None = None
 
 
@@ -170,6 +172,7 @@ class NotificationCenter:
         return [
             {
                 "id": notification.id,
+                "occurrence": shown.occurrence,
                 "title": notification.title,
                 "message": notification.message,
                 "icon": shown.icon,

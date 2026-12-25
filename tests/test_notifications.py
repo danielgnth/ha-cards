@@ -84,10 +84,12 @@ async def test_shows_replaces_and_dismisses(
     assert (shown["id"], shown["title"], shown["message"]) == ("laundry", None, "Done")
     assert (shown["color"], shown["camera"]) == ("rgb(1, 2, 3)", None)
     assert shown["icon"].startswith("M")
+    first = shown["occurrence"]
 
     await notify(message="Emptied", title="Washing machine", id="laundry")
     [shown] = await received(client)
     assert (shown["title"], shown["message"]) == ("Washing machine", "Emptied")
+    assert shown["occurrence"] != first
 
     await notify(message="Later")
     assert [item["message"] for item in await received(client)] == ["Later", "Emptied"]

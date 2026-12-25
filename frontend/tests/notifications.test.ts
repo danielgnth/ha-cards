@@ -11,6 +11,7 @@ afterEach(() => {
 
 const notification = (overrides: Partial<PanelNotification> = {}): PanelNotification => ({
   id: "a",
+  occurrence: overrides.id ?? "a",
   title: null,
   message: "Hello",
   icon: null,
@@ -62,6 +63,9 @@ describe("notification center", () => {
     await receive(spoken);
     await receive(notification({ id: "b", audio: "/two.mp3" }), spoken);
     expect(announced).toEqual(["/one.mp3", "/two.mp3"]);
+    // The same thing again, such as a second ring.
+    await receive({ ...spoken, occurrence: "again", audio: "/three.mp3" });
+    expect(announced).toHaveLength(3);
   });
 
   test("receives the camera as long as it is shown, and then nothing", async () => {

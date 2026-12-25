@@ -177,7 +177,10 @@ export type HouseStatus = Readonly<Partial<Record<StatusCheck, readonly StatusIt
 
 /** Something to tell the people in a room, on top of whatever is shown. */
 export interface PanelNotification {
+  /** Of what it is about. Another one can take its place. */
   readonly id: string;
+  /** Of this very one, to tell whether it is new. */
+  readonly occurrence: string;
   readonly title: string | null;
   readonly message: string;
   /** SVG path. */

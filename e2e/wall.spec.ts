@@ -767,7 +767,13 @@ test("the doorbell shows the camera, on top of an open popup", async ({ page }, 
   await page.locator("rp-camera-dialog").getByRole("button", { name: "Close" }).tap();
   await expect(page.locator("rp-camera-dialog")).toHaveCount(0);
 
-  // Beside it, a tap leads back to the popup.
+  // Beside it, a tap leads back to the popup, until somebody rings again.
+  await page.touchscreen.tap(60, 400);
+  const isOnTop = (): Promise<boolean> =>
+    page.locator("rp-notification-center dialog").evaluate((element) => element.matches(":modal"));
+  await expect.poll(isOnTop).toBe(false);
+  await act(page, "input_button.press", { entity_id: "input_button.doorbell" });
+  await expect.poll(isOnTop).toBe(true);
   await page.touchscreen.tap(60, 400);
   await page.getByRole("dialog", { name: "Ceiling" }).getByRole("button", { name: "Close" }).tap();
   await expect(page.getByRole("dialog", { name: "Ceiling" })).toBeHidden();
