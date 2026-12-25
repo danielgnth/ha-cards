@@ -212,6 +212,7 @@ export class Popup extends LitElement {
   @query(".body") private readonly body!: HTMLElement;
 
   private pull?: Pull;
+  private snapBack?: Animation;
   /**
    * A mouse clicks at the end of a pull, wherever it is. The same goes for the long press
    * that opened the popup, so nothing counts before a press begins here.
@@ -324,13 +325,14 @@ export class Popup extends LitElement {
         return;
       }
       pull.isActive = true;
+      this.snapBack?.cancel();
       pull.zoom = effectiveZoom(this.dialog);
       this.ignoresClick = true;
       this.dialog.setPointerCapture(event.pointerId);
     }
     pull.trail.push({ y: event.clientY, time: event.timeStamp });
     pull.distance = Math.max(0, distance) / pull.zoom;
-    this.slide([`translateY(${pull.distance}px)`], 0);
+    this.dialog.style.transform = `translateY(${pull.distance}px)`;
   }
 
   /** Otherwise the browser takes over to scroll, and the pull is canceled. */
@@ -351,12 +353,14 @@ export class Popup extends LitElement {
     const isSheet = window.matchMedia(SHEET_QUERY).matches;
     // A dialog fades out while it moves on a little.
     const end = isSheet ? "translateY(100%)" : `translateY(${pull.distance + 80}px)`;
-    this.slide([start, isClosing ? end : "none"], isSheet ? SHEET_MS : DIALOG_MS);
+    const duration = isSheet ? SHEET_MS : DIALOG_MS;
+    this.dialog.style.transform = "";
+    // Only stays where it ends if that is out of sight. It would win over the way out later.
+    const transform = [start, isClosing ? end : "none"];
+    const fill = isClosing ? "forwards" : "none";
+    const animation = this.dialog.animate({ transform }, { duration, easing: "ease", fill });
     if (isClosing) this.close();
-  }
-
-  private slide(transform: string[], duration: number): void {
-    this.dialog.animate({ transform }, { duration, easing: "ease", fill: "forwards" });
+    else this.snapBack = animation;
   }
 }
 
