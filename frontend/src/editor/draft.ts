@@ -1,62 +1,13 @@
-import type { HouseAction, RoomLayout, Section, StatusCheck } from "#domain";
-import type { DraftItem } from "./draft-items";
-import type { SharedConfig } from "./shared-config";
+import type { RoomLayout, Section } from "#domain";
+import type {
+  DraftItem,
+  DraftLighting,
+  RoomConfig,
+  RoomDraft,
+  RoomSuggestion,
+} from "./protocol.generated";
 
 export type Side = keyof RoomLayout;
-
-/** One section for lights. */
-export interface DraftLighting {
-  readonly name?: string;
-  readonly lights?: readonly DraftItem[];
-  readonly lights_buttons?: boolean;
-  readonly lights_collapsed?: boolean;
-}
-
-/** One section for heating. */
-export interface DraftHeating {
-  readonly name?: string;
-  readonly climate?: string;
-  readonly climate_target?: boolean;
-  readonly temperature?: string;
-  readonly humidity?: string;
-}
-
-/**
- * A room as it is edited and stored, before the integration resolves it into a
- * `Room`. Keep in sync with `custom_components/room_panels/store.py`.
- */
-export interface RoomConfig extends SharedConfig {
-  /** A page belongs to the house, so it has no area. */
-  readonly is_page?: boolean;
-  readonly area?: string;
-  readonly icon?: string;
-  readonly tab_name?: string;
-  readonly show_in_sidebar?: boolean;
-  readonly scenes?: readonly DraftItem[];
-  readonly lighting?: readonly DraftLighting[];
-  readonly covers?: readonly DraftItem[];
-  /** Removed by someone, so filling in the area does not bring them back. */
-  readonly ignored?: readonly string[];
-  readonly cover_targets?: readonly string[];
-  readonly cover_actions?: readonly DraftItem[];
-  readonly covers_collapsed?: boolean;
-  readonly heating?: readonly DraftHeating[];
-  readonly actions?: readonly DraftItem[];
-  readonly house_actions?: readonly HouseAction["key"][];
-  readonly status?: readonly StatusCheck[];
-  readonly battery_below?: number;
-  readonly status_ignored?: readonly string[];
-  readonly cameras?: readonly DraftItem[];
-  /** Speaks notifications instead of the display itself. */
-  readonly media_player?: string;
-}
-
-export interface RoomDraft {
-  /** `null` until the room is saved for the first time. */
-  readonly slug: string | null;
-  readonly name: string;
-  readonly config: RoomConfig;
-}
 
 /** Something to start with, as an empty page does not explain itself. */
 export const NEW_PAGE: RoomDraft = {
@@ -69,11 +20,6 @@ export const NEW_PAGE: RoomDraft = {
     status: ["batteries", "openings", "updates"],
   },
 };
-
-export interface RoomSuggestion {
-  readonly name: string;
-  readonly config: RoomConfig;
-}
 
 const LISTS = ["scenes", "covers"] as const;
 export type AreaList = (typeof LISTS)[number];

@@ -2,7 +2,7 @@ import { mdiCheck, mdiClose } from "@mdi/js";
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { buttonReset } from "#ui";
-import type { DraftItem } from "./draft-items";
+import type { DraftItem } from "./protocol.generated";
 import type { EditorTexts } from "./texts";
 
 export type Color = NonNullable<DraftItem["color"]>;

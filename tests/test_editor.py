@@ -32,10 +32,7 @@ async def test_adds_changes_and_removes_rooms(call, loaded) -> None:
         "slug": "buro",
         "name": "Büro",
         # Cleared fields are not stored.
-        "config": {
-            "lighting": [{"lights": [{"entity": "light.desk"}]}],
-            "show_in_sidebar": True,
-        },
+        "config": {"lighting": [{"lights": [{"entity": "light.desk"}]}]},
     }
 
     await call("save", slug="living_room", name="Lounge", config={"links": ["buro"]})
@@ -94,7 +91,7 @@ async def test_rooms_follow_the_defaults_unless_they_set_their_own(
     assert (office.clock, office.section_spacing, office.links) == (True, 30, ())
 
     # Home Assistant's own language can be chosen in spite of the default.
-    assert (living_room.language, office.language) == ("de", None)
+    assert (living_room.language, office.language) == ("de", "system")
     assert hass.data[DATA_REGISTRY].language == "de"
 
     # A tab never opens the room it is on.

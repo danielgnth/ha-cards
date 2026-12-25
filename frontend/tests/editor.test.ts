@@ -1,21 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
 import type { Room } from "#domain";
 import type { HomeAssistantGateway } from "#gateway";
-import {
-  moveSection,
-  type RoomDraft,
-  withItems,
-  withLighting,
-  withSuggestion,
-} from "../src/editor/draft";
+import { moveSection, withItems, withLighting, withSuggestion } from "../src/editor/draft";
 import { createPreviewGateway, PREVIEW_SLUG } from "../src/editor/preview-gateway";
-import {
-  type Defaults,
-  detach,
-  follow,
-  isFollowing,
-  type SharedConfig,
-} from "../src/editor/shared-config";
+import type { RoomDraft, SharedConfig } from "../src/editor/protocol.generated";
+import { type Defaults, detach, follow, isFollowing } from "../src/editor/shared-config";
 import { errorText, textsFor } from "../src/editor/texts";
 import { room } from "./helpers";
 

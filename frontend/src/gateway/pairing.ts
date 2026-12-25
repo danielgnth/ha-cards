@@ -1,23 +1,14 @@
+import type { PairingClaim, PairingRequest } from "#domain";
 import { saveTokens } from "./tokens";
 
 const URL = "/api/room_panels/pairing";
-
-export interface PairingRequest {
-  /** Shown on the display and entered in the editor. */
-  readonly code: string;
-  /** Only this display knows it. Needed to pick up the login. */
-  readonly secret: string;
-  readonly language: string;
-}
-
-export type PairingState = "waiting" | "expired" | "paired";
 
 /** Logs in a display with a code instead of a password. */
 export interface PairingGateway {
   /** `null` means that displays may not be paired from here, such as from outside the home. */
   request(slug: string): Promise<PairingRequest | null>;
   /** Saves the login once the code was entered. */
-  claim(secret: string): Promise<PairingState>;
+  claim(secret: string): Promise<PairingClaim["state"]>;
 }
 
 const post = (url: string, data: object): Promise<Response> =>
@@ -39,10 +30,9 @@ export const pairingGateway: PairingGateway = {
   },
 
   claim: async (secret) => {
-    const { state, refresh_token } = await read<{
-      state: PairingState;
-      refresh_token?: string;
-    }>(await post(`${URL}/claim`, { secret }));
+    const { state, refresh_token } = await read<PairingClaim>(
+      await post(`${URL}/claim`, { secret }),
+    );
     if (refresh_token) {
       saveTokens({
         hassUrl: location.origin,

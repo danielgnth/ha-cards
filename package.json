@@ -29,6 +29,7 @@
     "build": "vite build",
     "test": "vitest run",
     "test:e2e": "pnpm build && playwright test",
+    "generate": "uv run python scripts/generate_protocol.py",
     "check": "pnpm check:format && pnpm check:types && pnpm check:boundaries && pnpm check:unused",
     "check:format": "biome check .",
     "check:types": "tsc -p . && tsc -p frontend",

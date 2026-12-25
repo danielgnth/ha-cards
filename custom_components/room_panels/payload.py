@@ -1,18 +1,15 @@
-"""Builds the room as panels receive it.
-
-Keep in sync with `frontend/src/domain/room.ts`.
-"""
+"""Builds the room as panels receive it."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
 
 from homeassistant.const import ATTR_ICON
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .icons import IconLibrary
-from .models import RoomConfig, RoomItem
+from .models import RoomConfig, RoomItem, css_color, language_or
+from .protocol import HouseActionKey, Room, RoomEntity
 
 
 def _icon_name(hass: HomeAssistant, item: RoomItem) -> str | None:
@@ -43,7 +40,7 @@ class House:
 
     links: Sequence[RoomConfig]
     """The rooms behind its tabs."""
-    actions: Mapping[str, Sequence[str]]
+    actions: Mapping[HouseActionKey, Sequence[str]]
     """What each of its actions for the whole house commands."""
 
 
@@ -53,14 +50,14 @@ async def async_room_payload(
     room: RoomConfig,
     house: House,
     build: str,
-) -> dict[str, Any]:
+) -> Room:
     """Return everything a panel needs, except for the entity states."""
     names = {item.entity: _icon_name(hass, item) for item in room.items}
     paths = await icons.async_resolve(
         [*names.values(), *(link.icon for link in house.links)]
     )
 
-    def item_payload(item: RoomItem) -> dict[str, Any]:
+    def item_payload(item: RoomItem) -> RoomEntity:
         return {
             "entity": item.entity,
             "name": item.name,
@@ -70,7 +67,7 @@ async def async_room_payload(
     return {
         "slug": room.slug,
         "name": room.name,
-        "language": room.language or hass.config.language,
+        "language": language_or(room.language, hass.config.language),
         "temperature_unit": hass.config.units.temperature_unit,
         "time_zone": hass.config.time_zone,
         "build": build,
@@ -82,7 +79,8 @@ async def async_room_payload(
         "button_size": room.button_size,
         "tab_size": room.tab_size,
         "scenes": [
-            {**item_payload(scene), "color": scene.color} for scene in room.scenes
+            {**item_payload(scene), "color": css_color(scene.color)}
+            for scene in room.scenes
         ],
         "lighting": [
             {
@@ -120,7 +118,8 @@ async def async_room_payload(
             if not section.is_empty
         ],
         "actions": [
-            {**item_payload(action), "color": action.color} for action in room.actions
+            {**item_payload(action), "color": css_color(action.color)}
+            for action in room.actions
         ],
         "house_actions": [
             {"key": key, "targets": list(targets)}

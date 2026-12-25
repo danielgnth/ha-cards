@@ -1,6 +1,6 @@
 import { html, LitElement, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
-import type { RoomSummary } from "#gateway";
+import type { RoomSummary } from "#domain";
 import type { RoomCardConfig } from "./card-config";
 import { gatewayFor, type Hass } from "./hass";
 

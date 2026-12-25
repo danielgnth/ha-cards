@@ -1,6 +1,6 @@
 import { html, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import type { DraftHeating } from "./draft";
+import type { DraftHeating } from "./protocol.generated";
 import { EditorSections } from "./sections";
 
 /** The heating sections of a room. */

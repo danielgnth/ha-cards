@@ -1,8 +1,8 @@
 import { css, html, LitElement, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import type { RoomDraft } from "./draft";
 import type { Hass } from "./hass";
-import { type Defaults, GROUPS, type Group, type SharedConfig } from "./shared-config";
+import type { RoomDraft, SharedConfig } from "./protocol.generated";
+import { type Defaults, GROUPS, type Group } from "./shared-config";
 import type { EditorTexts } from "./texts";
 import "./shared-fields";
 

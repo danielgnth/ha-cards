@@ -41,6 +41,7 @@ machine in every browser, so only the browser on this machine works until you cl
 | `pnpm check:python`             | Ruff, mypy, module boundaries                                                                                                |
 | `pnpm test`, `pnpm test:python` | Unit tests, including the lint rules                                                                                         |
 | `pnpm test:e2e`                 | Builds and tests in a browser against a real Home Assistant. Needs `pnpm exec playwright install --only-shell chromium` once |
+| `pnpm generate`                 | Writes the TypeScript types that come from Python                                                                            |
 | `pnpm fix`                      | Formats and fixes what can be fixed automatically                                                                            |
 | `pnpm run package`              | Builds the archive that HACS installs                                                                                        |
 
@@ -183,7 +184,8 @@ editor talks to it through the commands in `editor.py`, which are for administra
 The global settings are stored next to the rooms. `load_rooms()` puts them below the configuration of
 each room, so everything after it only knows complete rooms. A field that a room does not have
 follows the global one, which is why an empty list of tabs or presets has to be kept. A new shared
-field goes into `_SHARED` in `store.py` and into `GROUPS` in `editor/shared-config.ts`.
+field goes into `SHARED_FIELDS` in `store.py` and into `GROUPS` in `editor/shared-config.ts`. Its default is
+that of `RoomConfig` in `models.py`.
 
 The preview is the page of the displays in a frame of their size, without a connection of its own.
 The editor hands it a gateway that returns the unsaved room, while everything else is real. So
@@ -204,23 +206,31 @@ may import, as `#name`. `.dependency-cruiser.mjs` defines who may use whom and e
 | `gateway`    | The only code that talks to Home Assistant                           | domain, session                  |
 | `features/*` | Scenes, lights, covers, climate, tabs, clock. Do not know each other | domain, i18n, session, ui, popup |
 | `room`       | Puts the features together, and notifications on top                 | all of the above but popup       |
-| `pairing`    | Shows the code that logs in a display                                | gateway, ui                      |
+| `pairing`    | Shows the code that logs in a display                                | domain, gateway, ui              |
 | `offline`    | Covers a wall display while Home Assistant is out of reach           | gateway, ui                      |
 | `editor`     | The page in the sidebar: form, preview, and its own commands         | domain, gateway, room, ui        |
-| `lovelace`   | Adapters for the Home Assistant frontend                             | gateway, room, ui                |
+| `lovelace`   | Adapters for the Home Assistant frontend                             | domain, gateway, room, ui        |
 | `entries`    | What browsers load                                                   | all of the above                 |
 
 The Python modules have layers too, defined in `pyproject.toml` and enforced by import-linter.
 
+### One description for both sides
+
+`protocol.py` describes what displays receive, and `drafts.py` what the editor changes and the config
+entry stores. Python builds and checks everything against these types, and
+`scripts/generate_protocol.py` translates them to TypeScript. A test fails when the generated files are
+outdated, or when a setting is missing in the model or in the checks of `store.py`.
+
 ### Adding a feature
 
-1. Add its fields to `store.py`, `models.py` and `payload.py`, and to `domain/room.ts`. Add its
-   entities to `watchedEntityIds()`, or the page will not receive them.
+1. Add its fields to `drafts.py`, `store.py` and `models.py`, and what displays need of it to
+   `protocol.py` and `payload.py`. Run `pnpm generate`. Add its entities to `watchedEntityIds()`, or
+   the page will not receive them.
 2. Create `features/<name>/` with an element extending `RoomElement`. Return the entities it shows
    from `entityIds()`: it renders again only when one of those changes.
-3. Import it in `features/index.ts`. If it is a section, add it to `SECTIONS` in `const.py` and
-   `domain/room.ts`, and to `room/room-content.ts`.
-4. Add its fields to `editor/draft.ts`, `editor/form.ts` and `editor/texts.ts`.
+3. Import it in `features/index.ts`. If it is a section, add it to `Section` in `protocol.py`, and to
+   `room/room-content.ts`.
+4. Add its fields to `editor/form.ts` and `editor/texts.ts`.
 
 ## Lint rules
 

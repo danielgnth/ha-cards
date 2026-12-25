@@ -6,6 +6,7 @@ import type {
   HouseStatus,
   PanelNotification,
   Room,
+  RoomSummary,
 } from "#domain";
 import type { House, StreamMessage } from "#session";
 import { decodeEntitiesEvent, type EntitiesEvent } from "./entity-events";
@@ -16,11 +17,6 @@ export interface EntityWatcher {
   /** Full state after connecting or reconnecting. */
   onSnapshot(states: EntityStates): void;
   onChanges(changes: EntityChanges): void;
-}
-
-export interface RoomSummary {
-  readonly slug: string;
-  readonly name: string;
 }
 
 /** The only door to Home Assistant. Nothing else in the app talks to it. */

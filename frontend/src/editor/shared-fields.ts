@@ -2,16 +2,14 @@ import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { completeLayout, type RoomLayout } from "#domain";
 import { buttonReset } from "#ui";
-import type { RoomDraft } from "./draft";
-import type { DraftDoorbell } from "./draft-items";
 import type { Hass } from "./hass";
-import type { Group, SharedConfig } from "./shared-config";
+import type { DraftDoorbell, RoomDraft, SharedConfig } from "./protocol.generated";
+import { DOORBELL_DOMAINS, LANGUAGES, OPENING_DOMAINS } from "./protocol.generated";
+import type { Group } from "./shared-config";
 import type { EditorTexts } from "./texts";
 import "./items";
 import "./layout";
 
-/** Must match `DOORBELL_DOMAINS` of the integration. */
-const DOORBELL_DOMAINS = ["binary_sensor", "event", "input_button"];
 const PRESETS = ["none", "frost", "eco", "comfort", "boost", "away", "sleep"];
 
 const pixelField = (name: keyof SharedConfig, max: number, min = 0): object => ({
@@ -183,7 +181,7 @@ export class EditorShared extends LitElement {
               {
                 name: "openings_ignored",
                 selector: {
-                  entity: { multiple: true, filter: { domain: ["binary_sensor", "cover"] } },
+                  entity: { multiple: true, filter: { domain: OPENING_DOMAINS } },
                 },
               },
             ]
@@ -214,11 +212,8 @@ export class EditorShared extends LitElement {
   }
 
   private get languageField(): object {
-    const options = [
-      { value: "system", label: this.texts.language_system },
-      { value: "de", label: "Deutsch" },
-      { value: "en", label: "English" },
-    ];
+    const names = { system: this.texts.language_system, de: "Deutsch", en: "English" };
+    const options = LANGUAGES.map((value) => ({ value, label: names[value] }));
     return {
       name: "language",
       required: true,

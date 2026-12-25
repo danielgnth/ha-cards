@@ -1,162 +1,84 @@
 """The configured room, independent of how Home Assistant stores it."""
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
-from typing import Any, Self
+from dataclasses import dataclass, fields, replace
+from functools import cache
+from typing import Any, Self, get_args, get_type_hints
 
-from .const import (
-    CONF_ACTIONS,
-    CONF_ANNOUNCE,
-    CONF_AREA,
-    CONF_BATTERY_BELOW,
-    CONF_BUTTON_SIZE,
-    CONF_CAMERA,
-    CONF_CAMERAS,
-    CONF_CLIMATE,
-    CONF_CLIMATE_PRESETS,
-    CONF_CLIMATE_TARGET,
-    CONF_CLOCK,
-    CONF_COLOR,
-    CONF_COVER_ACTIONS,
-    CONF_COVER_TARGETS,
-    CONF_COVERS,
-    CONF_COVERS_COLLAPSED,
-    CONF_DOORBELLS,
-    CONF_ENTITY,
-    CONF_HEATING,
-    CONF_HOUSE_ACTIONS,
-    CONF_HUMIDITY,
-    CONF_ICON,
-    CONF_LANGUAGE,
-    CONF_LAYOUT,
-    CONF_LIGHTING,
-    CONF_LIGHTS,
-    CONF_LIGHTS_BUTTONS,
-    CONF_LIGHTS_COLLAPSED,
-    CONF_LINKS,
-    CONF_MEDIA_PLAYER,
-    CONF_NAME,
-    CONF_OPENINGS_AFTER,
-    CONF_OPENINGS_IGNORED,
-    CONF_POPUP_SPACING,
-    CONF_SCENES,
-    CONF_SECTION_SPACING,
-    CONF_SHOW_IN_SIDEBAR,
-    CONF_STATUS,
-    CONF_STATUS_IGNORED,
-    CONF_TAB_NAME,
-    CONF_TAB_NAMES,
-    CONF_TAB_SIZE,
-    CONF_TEMPERATURE,
-    CONF_TOP_SPACING,
-    CONF_TTS_ENGINE,
-    DEFAULT_BATTERY_BELOW,
-    DEFAULT_BUTTON_SIZE,
-    DEFAULT_POPUP_SPACING,
-    DEFAULT_ROOM_ICON,
-    DEFAULT_SECTION_SPACING,
-    DEFAULT_TAB_SIZE,
-    DEFAULT_TOP_SPACING,
-    LANGUAGE_SYSTEM,
-)
+from .drafts import Language
+from .protocol import HouseActionKey, RoomLayout, StatusCheck
 
 
-def css_color(color: Sequence[int]) -> str:
-    """Return a color from a form as displays use it."""
-    red, green, blue = color
-    return f"rgb({red}, {green}, {blue})"
+class _Form:
+    """A model whose fields have the names of the stored ones."""
+
+    __slots__ = ()
+
+    @classmethod
+    def from_form(cls, form: Mapping[str, Any], **known: Any) -> Self:
+        """Take over what somebody filled in. The rest keeps its default."""
+        values: dict[str, Any] = known
+        for name, row in _row_types(cls).items():  # type: ignore[arg-type]
+            value = form.get(name)
+            if name in known or value is None or value in ("", []):
+                continue
+            if isinstance(value, (list, tuple)):
+                value = tuple(row.from_form(item) if row else item for item in value)
+            values[name] = value
+        return cls(**values)
+
+
+@cache
+def _row_types(model: Any) -> dict[str, type[_Form] | None]:
+    """Return the fields of a model, with the model of their rows if they have some."""
+    hints = get_type_hints(model)
+    return {field.name: _row_type(hints[field.name]) for field in fields(model)}
+
+
+def _row_type(hint: Any) -> type[_Form] | None:
+    kinds = [kind for kind in get_args(hint) if isinstance(kind, type)]
+    return next((kind for kind in kinds if issubclass(kind, _Form)), None)
 
 
 @dataclass(frozen=True, slots=True)
-class RoomItem:
+class RoomItem(_Form):
     """An entity on the panel, with optional overrides for how it looks."""
 
     entity: str
     name: str | None = None
     icon: str | None = None
-    color: str | None = None
-
-    @classmethod
-    def from_config(cls, config: Mapping[str, Any]) -> Self:
-        """Create an item from one row of the room form."""
-        color = config.get(CONF_COLOR)
-        return cls(
-            entity=config[CONF_ENTITY],
-            name=config.get(CONF_NAME) or None,
-            icon=config.get(CONF_ICON) or None,
-            color=css_color(color) if color else None,
-        )
+    color: tuple[int, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
-class RoomDoorbell:
+class RoomDoorbell(_Form):
     """Something that tells when somebody is at the door."""
 
     entity: str
     name: str | None = None
     icon: str | None = None
     camera: str | None = None
-    """Without it, the one of the same device."""
-
-    @classmethod
-    def from_config(cls, config: Mapping[str, Any]) -> Self:
-        """Create a doorbell from one row of the form."""
-        return cls(
-            entity=config[CONF_ENTITY],
-            name=config.get(CONF_NAME) or None,
-            icon=config.get(CONF_ICON) or None,
-            camera=config.get(CONF_CAMERA),
-        )
-
-
-def _items(config: Mapping[str, Any], key: str) -> tuple[RoomItem, ...]:
-    return tuple(RoomItem.from_config(row) for row in config.get(key) or ())
 
 
 @dataclass(frozen=True, slots=True)
-class RoomLighting:
-    """One section for lights. A room can have several, such as one for a corner."""
+class RoomLighting(_Form):
+    """One section for lights."""
 
     name: str | None = None
-    """Its heading. Without it, it is just called lights."""
     lights: tuple[RoomItem, ...] = ()
     lights_buttons: bool = True
-    """Whether there are buttons that switch all of them."""
     lights_collapsed: bool = False
-
-    @classmethod
-    def from_config(cls, config: Mapping[str, Any]) -> Self:
-        """Create a section from its form."""
-        return cls(
-            name=config.get(CONF_NAME) or None,
-            lights=_items(config, CONF_LIGHTS),
-            lights_buttons=config.get(CONF_LIGHTS_BUTTONS, True),
-            lights_collapsed=config.get(CONF_LIGHTS_COLLAPSED, False),
-        )
 
 
 @dataclass(frozen=True, slots=True)
-class RoomHeating:
-    """One section for heating. A room can have several, such as for each radiator."""
+class RoomHeating(_Form):
+    """One section for heating."""
 
     name: str | None = None
-    """Its heading. Without it, it is just called heating."""
     climate: str | None = None
     climate_target: bool = True
-    """Whether the target is shown next to the temperature."""
     temperature: str | None = None
     humidity: str | None = None
-
-    @classmethod
-    def from_config(cls, config: Mapping[str, Any]) -> Self:
-        """Create a section from its form."""
-        return cls(
-            name=config.get(CONF_NAME) or None,
-            climate=config.get(CONF_CLIMATE),
-            climate_target=config.get(CONF_CLIMATE_TARGET, True),
-            temperature=config.get(CONF_TEMPERATURE),
-            humidity=config.get(CONF_HUMIDITY),
-        )
 
     @property
     def is_empty(self) -> bool:
@@ -165,115 +87,56 @@ class RoomHeating:
 
 
 @dataclass(frozen=True, slots=True)
-class RoomConfig:
-    """Everything the user configured for one room."""
+class RoomConfig(_Form):
+    """Everything the user configured for one room, see `drafts.RoomConfig`.
+
+    The defaults here are also those of the global settings.
+    """
 
     slug: str
     name: str
-    icon: str = DEFAULT_ROOM_ICON
+    icon: str = "mdi:sofa"
     show_in_sidebar: bool = True
     area: str | None = None
-    language: str | None = None
-    """Without it, the one of Home Assistant."""
+    language: Language = "system"
     clock: bool = False
-    layout: Mapping[str, Sequence[str]] | None = None
-    """Sections by column, `left` and `right`. Without it, displays decide."""
-    section_spacing: int = DEFAULT_SECTION_SPACING
-    top_spacing: int = DEFAULT_TOP_SPACING
-    popup_spacing: int = DEFAULT_POPUP_SPACING
-    button_size: int = DEFAULT_BUTTON_SIZE
-    """Height of the buttons next to headings."""
-    tab_size: int = DEFAULT_TAB_SIZE
+    layout: RoomLayout | None = None
+    section_spacing: int = 12
+    top_spacing: int = 4
+    popup_spacing: int = 24
+    button_size: int = 32
+    tab_size: int = 36
     scenes: tuple[RoomItem, ...] = ()
     lighting: tuple[RoomLighting, ...] = ()
     covers: tuple[RoomItem, ...] = ()
     cover_targets: tuple[str, ...] = ()
     cover_actions: tuple[RoomItem, ...] = ()
-    """Move all covers in some other way than opening and closing them."""
     covers_collapsed: bool = False
     heating: tuple[RoomHeating, ...] = ()
     climate_presets: tuple[str, ...] = ()
     actions: tuple[RoomItem, ...] = ()
-    house_actions: tuple[str, ...] = ()
-    status: tuple[str, ...] = ()
-    """What to check in the whole house."""
-    battery_below: int = DEFAULT_BATTERY_BELOW
+    house_actions: tuple[HouseActionKey, ...] = ()
+    status: tuple[StatusCheck, ...] = ()
+    battery_below: int = 20
     status_ignored: tuple[str, ...] = ()
     cameras: tuple[RoomItem, ...] = ()
     openings_after: int = 0
-    """Minutes until it tells about an open window elsewhere, or 0 for never."""
     openings_ignored: tuple[str, ...] = ()
     doorbells: tuple[RoomDoorbell, ...] = ()
     announce: bool = False
-    """Whether notifications are also spoken."""
     tts_engine: str | None = None
     media_player: str | None = None
-    """Speaks instead of the display itself."""
     links: tuple[str, ...] = ()
-    """Slugs of other rooms."""
     tab_names: bool = True
-    """Whether its tabs show names, or only icons."""
     tab_name: str | None = None
-    """What tabs of other rooms call this one, if not by its name."""
 
     @classmethod
     def from_config(cls, slug: str, name: str, config: Mapping[str, Any]) -> Self:
-        """Create a room from the stored form data."""
-
-        def items(key: str) -> tuple[RoomItem, ...]:
-            return _items(config, key)
-
-        covers = items(CONF_COVERS)
-        language = config.get(CONF_LANGUAGE, LANGUAGE_SYSTEM)
-        return cls(
-            slug=slug,
-            name=name,
-            icon=config.get(CONF_ICON) or DEFAULT_ROOM_ICON,
-            show_in_sidebar=config.get(CONF_SHOW_IN_SIDEBAR, True),
-            area=config.get(CONF_AREA),
-            language=None if language == LANGUAGE_SYSTEM else language,
-            clock=config.get(CONF_CLOCK, False),
-            layout=config.get(CONF_LAYOUT),
-            section_spacing=config.get(CONF_SECTION_SPACING, DEFAULT_SECTION_SPACING),
-            top_spacing=config.get(CONF_TOP_SPACING, DEFAULT_TOP_SPACING),
-            popup_spacing=config.get(CONF_POPUP_SPACING, DEFAULT_POPUP_SPACING),
-            button_size=config.get(CONF_BUTTON_SIZE, DEFAULT_BUTTON_SIZE),
-            tab_size=config.get(CONF_TAB_SIZE, DEFAULT_TAB_SIZE),
-            scenes=items(CONF_SCENES),
-            lighting=tuple(
-                RoomLighting.from_config(section)
-                for section in config.get(CONF_LIGHTING) or ()
-            ),
-            covers=covers,
-            cover_targets=tuple(
-                config.get(CONF_COVER_TARGETS) or (cover.entity for cover in covers)
-            ),
-            cover_actions=items(CONF_COVER_ACTIONS),
-            covers_collapsed=config.get(CONF_COVERS_COLLAPSED, False),
-            heating=tuple(
-                RoomHeating.from_config(section)
-                for section in config.get(CONF_HEATING) or ()
-            ),
-            climate_presets=tuple(config.get(CONF_CLIMATE_PRESETS) or ()),
-            actions=items(CONF_ACTIONS),
-            house_actions=tuple(config.get(CONF_HOUSE_ACTIONS) or ()),
-            status=tuple(config.get(CONF_STATUS) or ()),
-            battery_below=config.get(CONF_BATTERY_BELOW, DEFAULT_BATTERY_BELOW),
-            status_ignored=tuple(config.get(CONF_STATUS_IGNORED) or ()),
-            cameras=items(CONF_CAMERAS),
-            openings_after=config.get(CONF_OPENINGS_AFTER, 0),
-            openings_ignored=tuple(config.get(CONF_OPENINGS_IGNORED) or ()),
-            doorbells=tuple(
-                RoomDoorbell.from_config(row)
-                for row in config.get(CONF_DOORBELLS) or ()
-            ),
-            announce=config.get(CONF_ANNOUNCE, False),
-            tts_engine=config.get(CONF_TTS_ENGINE),
-            media_player=config.get(CONF_MEDIA_PLAYER),
-            links=tuple(config.get(CONF_LINKS) or ()),
-            tab_names=config.get(CONF_TAB_NAMES, True),
-            tab_name=config.get(CONF_TAB_NAME),
-        )
+        """Create a room from what is stored, on top of the global settings."""
+        room = cls.from_form(config, slug=slug, name=name)
+        # Without others, "open all" moves the covers that are shown.
+        shown = tuple(cover.entity for cover in room.covers)
+        return replace(room, cover_targets=room.cover_targets or shown)
 
     @property
     def lights(self) -> tuple[RoomItem, ...]:
@@ -323,3 +186,13 @@ class RoomConfig:
                 for section in self.heating
             ),
         )
+
+
+def language_or(language: Language, system: str) -> str:
+    """Return a language as it is set, which may be the one of the system."""
+    return system if language == "system" else language
+
+
+def css_color(color: Sequence[int] | None) -> str | None:
+    """Return a color from a form as displays use it."""
+    return f"rgb({', '.join(map(str, color))})" if color else None

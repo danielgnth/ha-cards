@@ -1,6 +1,7 @@
 import { css, html, LitElement, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import type { PairingGateway, PairingRequest } from "#gateway";
+import type { PairingRequest } from "#domain";
+import type { PairingGateway } from "#gateway";
 import { buttonReset, tokens } from "#ui";
 import { textsFor } from "./texts";
 

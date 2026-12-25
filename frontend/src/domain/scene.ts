@@ -1,5 +1,5 @@
 import type { EntityState } from "./entity";
-import type { RoomScene } from "./room";
+import type { RoomScene } from "./protocol.generated";
 
 /**
  * The scene that was activated last, by whatever means. A scene's state is the

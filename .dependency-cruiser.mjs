@@ -13,9 +13,9 @@ const ALLOWED = {
   gateway: ["domain", "session"],
   features: ["domain", "i18n", "session", "ui", "popup"],
   room: ["domain", "i18n", "session", "gateway", "features", "ui"],
-  pairing: ["gateway", "ui"],
+  pairing: ["domain", "gateway", "ui"],
   offline: ["gateway", "ui"],
-  lovelace: ["gateway", "room", "ui"],
+  lovelace: ["domain", "gateway", "room", "ui"],
   editor: ["domain", "gateway", "room", "ui"],
   entries: ["gateway", "room", "pairing", "offline", "lovelace", "editor"],
 };

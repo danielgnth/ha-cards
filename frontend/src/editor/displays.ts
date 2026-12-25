@@ -1,7 +1,8 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import { tokens } from "#ui";
-import { type Display, type EditorGateway, errorCode } from "./editor-gateway";
+import { type EditorGateway, errorCode } from "./editor-gateway";
+import type { Display } from "./protocol.generated";
 import { type EditorTexts, errorText } from "./texts";
 
 const CODE_LENGTH = 6;

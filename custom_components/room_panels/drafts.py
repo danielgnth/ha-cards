@@ -1,0 +1,161 @@
+"""What the editor changes and the config entry stores.
+
+`scripts/generate_protocol.py` turns this into `protocol.generated.ts` in
+`frontend/src/editor`. `store.py` checks the values. A field that is missing there
+or here fails a test.
+"""
+
+from typing import Final, Literal, TypedDict, get_args
+
+from .protocol import HouseActionKey, RoomLayout, StatusCheck
+
+ACTION_DOMAINS: Final = (
+    "automation",
+    "button",
+    "fan",
+    "input_boolean",
+    "input_button",
+    "light",
+    "scene",
+    "script",
+    "switch",
+)
+"""What a button for an action can run or switch."""
+COVER_ACTION_DOMAINS: Final = (
+    "automation",
+    "button",
+    "input_button",
+    "scene",
+    "script",
+)
+"""What a button next to "open all" can trigger."""
+DOORBELL_DOMAINS: Final = ("binary_sensor", "event", "input_button")
+OPENING_DOMAINS: Final = ("binary_sensor", "cover")
+"""Where windows, doors and garages are."""
+
+type Language = Literal["system", "de", "en"]
+"""`system` is the one Home Assistant is set to."""
+LANGUAGES: Final[tuple[Language, ...]] = get_args(Language.__value__)
+
+type RoomErrorCode = Literal["invalid", "name_missing", "name_taken", "room_missing"]
+"""Why a room cannot be saved."""
+type PairingErrorCode = Literal["code_unknown", "display_missing", "not_loaded"]
+"""Why a display cannot be logged in or out."""
+
+
+class _Item(TypedDict):
+    entity: str
+
+
+class DraftItem(_Item, total=False):
+    """Something from a list, with how it looks if that differs from the entity."""
+
+    name: str
+    icon: str
+    color: tuple[int, int, int]
+
+
+class DraftDoorbell(_Item, total=False):
+    """Something that tells when somebody is at the door."""
+
+    name: str
+    icon: str
+    camera: str
+    """Without it, the one of the same device."""
+
+
+class DraftLighting(TypedDict, total=False):
+    """One section for lights."""
+
+    name: str
+    lights: list[DraftItem]
+    lights_buttons: bool
+    lights_collapsed: bool
+
+
+class DraftHeating(TypedDict, total=False):
+    """One section for heating."""
+
+    name: str
+    climate: str
+    climate_target: bool
+    temperature: str
+    humidity: str
+
+
+class SharedConfig(TypedDict, total=False):
+    """What can be set for all rooms. A room without one of these follows that."""
+
+    language: Language
+    clock: bool
+    layout: RoomLayout
+    section_spacing: int
+    top_spacing: int
+    popup_spacing: int
+    button_size: int
+    tab_size: int
+    climate_presets: list[str]
+    links: list[str]
+    tab_names: bool
+    openings_after: int
+    """Minutes until a display tells about an open window elsewhere, or 0 for never."""
+    openings_ignored: list[str]
+    doorbells: list[DraftDoorbell]
+    announce: bool
+    """Also speaks notifications."""
+    tts_engine: str
+    """Without it, the integration chooses one."""
+
+
+class RoomConfig(SharedConfig, total=False):
+    """A room before the integration resolves it into what displays receive."""
+
+    is_page: bool
+    """A page belongs to the house, so it has no area. Only matters to the editor."""
+    area: str
+    icon: str
+    tab_name: str
+    show_in_sidebar: bool
+    scenes: list[DraftItem]
+    lighting: list[DraftLighting]
+    covers: list[DraftItem]
+    ignored: list[str]
+    """Removed by someone, so filling in the area does not bring them back."""
+    cover_targets: list[str]
+    cover_actions: list[DraftItem]
+    covers_collapsed: bool
+    heating: list[DraftHeating]
+    actions: list[DraftItem]
+    house_actions: list[HouseActionKey]
+    status: list[StatusCheck]
+    battery_below: int
+    status_ignored: list[str]
+    cameras: list[DraftItem]
+    media_player: str
+    """Speaks notifications instead of the display itself."""
+
+
+class RoomDraft(TypedDict):
+    """A room in the editor."""
+
+    slug: str | None
+    """`null` until the room is saved for the first time."""
+    name: str
+    config: RoomConfig
+
+
+class RoomSuggestion(TypedDict):
+    """What an area contains."""
+
+    name: str
+    config: RoomConfig
+
+
+class Display(TypedDict):
+    """A display that logged in with a code."""
+
+    id: str
+    name: str
+    """The room it showed when it was paired."""
+    address: str | None
+    last_used: str | None

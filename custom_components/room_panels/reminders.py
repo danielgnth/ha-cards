@@ -24,10 +24,11 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
-from .models import RoomConfig, RoomDoorbell
+from .drafts import OPENING_DOMAINS
+from .models import RoomConfig, RoomDoorbell, language_or
 from .notifications import DATA_NOTIFICATIONS, Notification
 from .places import async_area_of, async_camera_beside
-from .status import OPENING_DOMAINS, is_open
+from .status import is_open
 from .texts import text
 
 DOORBELL_SECONDS: Final = 60
@@ -185,7 +186,7 @@ class Reminders:
             self._center.async_end(f"{_OPENING}{entity_id}")
 
     def _language(self, room: RoomConfig) -> str:
-        return room.language or self._hass.config.language
+        return language_or(room.language, self._hass.config.language)
 
 
 def _has_rung(old: State | None, new: State) -> bool:

@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Mapping
-from typing import Any, Final
+from typing import Final
 
 from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.const import ATTR_DEVICE_CLASS
@@ -13,62 +13,51 @@ from homeassistant.helpers import (
     entity_registry as er,
 )
 
-from .const import (
-    CONF_CLIMATE,
-    CONF_COVERS,
-    CONF_ENTITY,
-    CONF_HEATING,
-    CONF_HUMIDITY,
-    CONF_LIGHTING,
-    CONF_LIGHTS,
-    CONF_SCENES,
-    CONF_TEMPERATURE,
-)
+from .drafts import DraftHeating, DraftItem, RoomConfig
 
 VERSATILE_THERMOSTAT: Final = "versatile_thermostat"
 
 
 @callback
-def async_suggest_room(hass: HomeAssistant, area_id: str) -> dict[str, Any]:
+def async_suggest_room(hass: HomeAssistant, area_id: str) -> RoomConfig:
     """Return form values for an area."""
     entries = _area_entities(hass, area_id)
 
     def of_domain(domain: str) -> list[er.RegistryEntry]:
         return [entry for entry in entries if entry.domain == domain]
 
-    def rows(found: list[er.RegistryEntry]) -> list[dict[str, str]]:
-        return [{CONF_ENTITY: entry.entity_id} for entry in found]
+    def rows(found: list[er.RegistryEntry]) -> list[DraftItem]:
+        return [{"entity": entry.entity_id} for entry in found]
 
-    suggestions: dict[str, Any] = {
-        CONF_SCENES: rows(of_domain("scene")),
-        CONF_COVERS: rows(of_domain("cover")),
+    def measuring(device_class: SensorDeviceClass) -> str | None:
+        sensors = of_domain("sensor")
+        found = (s for s in sensors if _device_class(hass, s) == device_class)
+        return entry.entity_id if (entry := next(found, None)) else None
+
+    suggestions: RoomConfig = {
+        "scenes": rows(of_domain("scene")),
+        "covers": rows(of_domain("cover")),
     }
     lights = _without_segments(of_domain("light"))
     lamps = _without_heaters(hass, of_domain("switch"))
     if found := rows([*lights, *lamps]):
-        suggestions[CONF_LIGHTING] = [{CONF_LIGHTS: found}]
-    heating: dict[str, str] = {}
-    if climate := _thermostat(hass, entries):
-        heating[CONF_CLIMATE] = climate
+        suggestions["lighting"] = [{"lights": found}]
 
+    heating: DraftHeating = {}
+    if climate := _thermostat(hass, entries):
+        heating["climate"] = climate
     # The sensors chosen for the area are used anyway. Only guess without them.
     area = ar.async_get(hass).async_get_area(area_id)
-    for key, chosen, device_class in (
-        (
-            CONF_TEMPERATURE,
-            area and area.temperature_entity_id,
-            SensorDeviceClass.TEMPERATURE,
-        ),
-        (CONF_HUMIDITY, area and area.humidity_entity_id, SensorDeviceClass.HUMIDITY),
+    if not (area and area.temperature_entity_id) and (
+        temperature := measuring(SensorDeviceClass.TEMPERATURE)
     ):
-        if chosen:
-            continue
-        for entry in of_domain("sensor"):
-            if _device_class(hass, entry) == device_class:
-                heating[key] = entry.entity_id
-                break
+        heating["temperature"] = temperature
+    if not (area and area.humidity_entity_id) and (
+        humidity := measuring(SensorDeviceClass.HUMIDITY)
+    ):
+        heating["humidity"] = humidity
     if heating:
-        suggestions[CONF_HEATING] = [heating]
+        suggestions["heating"] = [heating]
     return suggestions
 
 

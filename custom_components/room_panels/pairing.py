@@ -8,9 +8,8 @@ with the code, picks up its login.
 import asyncio
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from enum import StrEnum
 import secrets
-from typing import Any, Final
+from typing import Final
 
 from homeassistant.auth.const import GROUP_ID_USER
 from homeassistant.auth.models import RefreshToken, User
@@ -20,6 +19,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from .const import CONF_DISPLAY_USER, DOMAIN
+from .drafts import Display, PairingErrorCode
 from .registry import DATA_REGISTRY
 
 USER_NAME: Final = "Room Panels displays"
@@ -33,18 +33,10 @@ MAX_CODES_PER_ADDRESS: Final = 5
 MAX_CODES: Final = 50
 
 
-class PairingError(StrEnum):
-    """Why something did not work. The editor has a text for each."""
-
-    CODE_UNKNOWN = "code_unknown"
-    DISPLAY_MISSING = "display_missing"
-    NOT_LOADED = "not_loaded"
-
-
 class PairingFailedError(Exception):
     """The display cannot be paired or removed."""
 
-    def __init__(self, reason: PairingError) -> None:
+    def __init__(self, reason: PairingErrorCode) -> None:
         """Initialize the error."""
         super().__init__(reason)
         self.reason = reason
@@ -101,7 +93,7 @@ class DisplayPairing:
         self._forget_expired()
         return self._pairings.get(secret)
 
-    async def async_approve(self, code: str) -> dict[str, Any]:
+    async def async_approve(self, code: str) -> Display:
         """Log in the display that shows this code."""
         # One at a time, or two displays could create two users.
         async with self._lock:
@@ -115,7 +107,7 @@ class DisplayPairing:
                 None,
             )
             if pairing is None:
-                raise PairingFailedError(PairingError.CODE_UNKNOWN)
+                raise PairingFailedError("code_unknown")
             # Before creating the user, which reloads the rooms.
             room = self._hass.data[DATA_REGISTRY].rooms.get(pairing.slug)
             user = await self._async_get_or_create_user()
@@ -125,7 +117,7 @@ class DisplayPairing:
             pairing.expires_at = dt_util.utcnow() + CLAIM_LIFETIME
             return _describe(pairing.login)
 
-    async def async_list_displays(self) -> list[dict[str, Any]]:
+    async def async_list_displays(self) -> list[Display]:
         """Return all displays that are logged in, the newest first."""
         user = await self._async_get_user(self._entry())
         logins = user.refresh_tokens.values() if user else ()
@@ -139,7 +131,7 @@ class DisplayPairing:
         user = await self._async_get_user(self._entry())
         login = user.refresh_tokens.get(display_id) if user else None
         if login is None:
-            raise PairingFailedError(PairingError.DISPLAY_MISSING)
+            raise PairingFailedError("display_missing")
         self._hass.auth.async_remove_refresh_token(login)
 
     async def async_remove_user(self, entry: ConfigEntry) -> None:
@@ -151,7 +143,7 @@ class DisplayPairing:
     def _entry(self) -> ConfigEntry:
         entries = self._hass.config_entries.async_entries(DOMAIN)
         if not entries:
-            raise PairingFailedError(PairingError.NOT_LOADED)
+            raise PairingFailedError("not_loaded")
         return entries[0]
 
     async def _async_get_user(self, entry: ConfigEntry) -> User | None:
@@ -186,10 +178,10 @@ class DisplayPairing:
         }
 
 
-def _describe(login: RefreshToken) -> dict[str, Any]:
+def _describe(login: RefreshToken) -> Display:
     return {
         "id": login.id,
-        "name": login.client_name,
+        "name": login.client_name or "",
         "address": login.last_used_ip,
         "last_used": login.last_used_at.isoformat() if login.last_used_at else None,
     }

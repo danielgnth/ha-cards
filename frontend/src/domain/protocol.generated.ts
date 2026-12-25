@@ -1,0 +1,207 @@
+/** Generated from `custom_components/room_panels/protocol.py`. Run `pnpm generate`. */
+
+/** The parts of a room, by name of their feature. */
+export type Section = "scenes" | "lights" | "covers" | "climate" | "actions" | "status" | "cameras";
+
+export const SECTIONS = [
+  "scenes",
+  "lights",
+  "covers",
+  "climate",
+  "actions",
+  "status",
+  "cameras",
+] as const;
+
+/** What can be checked in the whole house. */
+export type StatusCheck = "batteries" | "openings" | "locks" | "alarms" | "lights" | "updates";
+
+export const STATUS_CHECKS = [
+  "batteries",
+  "openings",
+  "locks",
+  "alarms",
+  "lights",
+  "updates",
+] as const;
+
+/** For the lights and covers of all rooms. */
+export type HouseActionKey = "lights_off" | "covers_close" | "covers_open";
+
+export const HOUSE_ACTIONS = [
+  "lights_off",
+  "covers_close",
+  "covers_open",
+] as const;
+
+/** An entity on the panel. */
+export interface RoomEntity {
+  readonly entity: string;
+  /** Configured name. `null` falls back to the entity's friendly name. */
+  readonly name: string | null;
+  /** SVG path, resolved by the integration so no icon set ships to the display. */
+  readonly icon: string | null;
+}
+
+/** Something to run or to switch, in a color of its own. */
+export interface RoomScene extends RoomEntity {
+  /** Any CSS color. */
+  readonly color: string | null;
+}
+
+/** A shutter, blind, awning or garage door. */
+export interface RoomCover extends RoomEntity {
+  /** Favorites from Home Assistant, from closed to open. `null` if there are none. */
+  readonly positions: readonly number[] | null;
+}
+
+/** A thermostat. */
+export interface RoomClimate {
+  readonly entity: string;
+  /** In order. Empty means everything the thermostat supports. */
+  readonly presets: readonly string[];
+}
+
+/** One section for lights. A room can have several, such as one for a corner. */
+export interface RoomLighting {
+  /** The heading. `null` just calls it lights. */
+  readonly name: string | null;
+  readonly lights: readonly RoomEntity[];
+  /** Whether there are buttons that switch all of them. */
+  readonly lights_buttons: boolean;
+  /** Shows them only after a tap on the heading. */
+  readonly lights_collapsed: boolean;
+}
+
+/** One section for heating. A room can have several, such as for each radiator. */
+export interface RoomHeating {
+  /** The heading. `null` just calls it heating. */
+  readonly name: string | null;
+  readonly climate: RoomClimate | null;
+  /** Whether the target is shown next to the temperature. */
+  readonly climate_target: boolean;
+  /** A sensor, which may measure somewhere else than the thermostat. */
+  readonly temperature: string | null;
+  readonly humidity: string | null;
+}
+
+/** Does something with the lights or covers of all rooms. */
+export interface HouseAction {
+  readonly key: HouseActionKey;
+  /** Only commanded, never shown. */
+  readonly targets: readonly string[];
+}
+
+/** On narrow displays, the right column follows below the left one. */
+export interface RoomLayout {
+  readonly left: readonly Section[];
+  readonly right: readonly Section[];
+}
+
+/** Another room that can be opened from this one. */
+export interface RoomLink {
+  readonly slug: string;
+  readonly name: string;
+  readonly icon: string | null;
+}
+
+/** What to check in the house. */
+export interface StatusRequest {
+  readonly checks: readonly StatusCheck[];
+  /** In percent. */
+  readonly battery_below: number;
+  /** Entities nobody wants to hear about. */
+  readonly ignored: readonly string[];
+}
+
+/** The whole setup of a room, except for the states of its entities. */
+export interface Room {
+  readonly slug: string;
+  readonly name: string;
+  readonly language: string;
+  readonly temperature_unit: string;
+  /** IANA name, as displays may be set to another one. */
+  readonly time_zone: string;
+  /** Changes whenever the served frontend changes. */
+  readonly build: string;
+  readonly clock: boolean;
+  /** `null` until someone arranges the sections. */
+  readonly layout: RoomLayout | null;
+  /** Between two sections, in pixels. */
+  readonly section_spacing: number;
+  /** Above everything else. */
+  readonly top_spacing: number;
+  /** Above a popup that fills the display. */
+  readonly popup_spacing: number;
+  /** Height of the buttons next to headings, in pixels. The rest grows with it. */
+  readonly button_size: number;
+  readonly tab_size: number;
+  readonly scenes: readonly RoomScene[];
+  readonly lighting: readonly RoomLighting[];
+  readonly covers: readonly RoomCover[];
+  /** Driven by "open all" and "close all". */
+  readonly cover_targets: readonly string[];
+  /** Scenes, scripts, automations or buttons that move all covers in another way. */
+  readonly cover_actions: readonly RoomEntity[];
+  /** Shows the covers only after a tap on the heading. */
+  readonly covers_collapsed: boolean;
+  readonly heating: readonly RoomHeating[];
+  /** Things to run, or to switch on and off. */
+  readonly actions: readonly RoomScene[];
+  readonly house_actions: readonly HouseAction[];
+  readonly status: StatusRequest;
+  readonly cameras: readonly RoomEntity[];
+  /** Shown as tabs. */
+  readonly links: readonly RoomLink[];
+  /** Whether the tabs show names, or only icons. */
+  readonly tab_names: boolean;
+}
+
+/** A room to choose. */
+export interface RoomSummary {
+  readonly slug: string;
+  readonly name: string;
+}
+
+/** Something that needs attention. */
+export interface StatusItem {
+  readonly entity: string;
+  readonly name: string;
+  readonly area: string | null;
+  /** The level of a battery, or the version of an update. */
+  readonly value: number | string | null;
+}
+
+/** What needs attention. Sent again whenever it changes. */
+export type HouseStatus = Readonly<Partial<Record<StatusCheck, readonly StatusItem[]>>>;
+
+/** Something to tell the people in a room, on top of whatever is shown. */
+export interface PanelNotification {
+  readonly id: string;
+  readonly title: string | null;
+  readonly message: string;
+  /** SVG path. */
+  readonly icon: string | null;
+  /** Any CSS color. */
+  readonly color: string | null;
+  /** Shown as a picture, and as a video after a tap. */
+  readonly camera: RoomEntity | null;
+  /** Speech for the display to play. Only sent while the notification is new. */
+  readonly audio: string | null;
+}
+
+/** What a display without a login gets. */
+export interface PairingRequest {
+  /** Shown on the display and entered in the editor. */
+  readonly code: string;
+  /** Only this display knows it. Needed to pick up the login. */
+  readonly secret: string;
+  readonly language: string;
+}
+
+/** Whether somebody entered the code. */
+export interface PairingClaim {
+  readonly state: "waiting" | "expired" | "paired";
+  /** The login, once it is paired. */
+  readonly refresh_token?: string;
+}

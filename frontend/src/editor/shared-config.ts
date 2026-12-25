@@ -1,31 +1,5 @@
-import { completeLayout, type RoomLayout } from "#domain";
-import type { DraftDoorbell } from "./draft-items";
-
-/** `system` is the one Home Assistant is set to. */
-export type Language = "system" | "de" | "en";
-
-/** What can be set for all rooms. A room without one of these follows the global setting. */
-export interface SharedConfig {
-  readonly language?: Language;
-  readonly clock?: boolean;
-  readonly layout?: RoomLayout;
-  readonly section_spacing?: number;
-  readonly top_spacing?: number;
-  readonly popup_spacing?: number;
-  readonly button_size?: number;
-  readonly tab_size?: number;
-  readonly climate_presets?: readonly string[];
-  readonly links?: readonly string[];
-  readonly tab_names?: boolean;
-  /** Minutes until a display tells about an open window elsewhere, or 0 for never. */
-  readonly openings_after?: number;
-  readonly openings_ignored?: readonly string[];
-  readonly doorbells?: readonly DraftDoorbell[];
-  /** Also speaks notifications. */
-  readonly announce?: boolean;
-  /** Without it, the integration chooses one. */
-  readonly tts_engine?: string;
-}
+import { completeLayout } from "#domain";
+import type { SharedConfig } from "./protocol.generated";
 
 /** The global settings. The integration fills in most of them. */
 export type Defaults = SharedConfig & Required<Omit<SharedConfig, "layout" | "tts_engine">>;

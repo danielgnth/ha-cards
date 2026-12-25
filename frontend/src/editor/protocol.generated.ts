@@ -1,0 +1,161 @@
+/** Generated from `custom_components/room_panels/drafts.py`. Run `pnpm generate`. */
+
+import type { HouseActionKey, RoomLayout, StatusCheck } from "#domain";
+
+/** What a button for an action can run or switch. */
+export const ACTION_DOMAINS = [
+  "automation",
+  "button",
+  "fan",
+  "input_boolean",
+  "input_button",
+  "light",
+  "scene",
+  "script",
+  "switch",
+] as const;
+
+/** What a button next to "open all" can trigger. */
+export const COVER_ACTION_DOMAINS = [
+  "automation",
+  "button",
+  "input_button",
+  "scene",
+  "script",
+] as const;
+
+export const DOORBELL_DOMAINS = [
+  "binary_sensor",
+  "event",
+  "input_button",
+] as const;
+
+/** Where windows, doors and garages are. */
+export const OPENING_DOMAINS = [
+  "binary_sensor",
+  "cover",
+] as const;
+
+/** `system` is the one Home Assistant is set to. */
+export type Language = "system" | "de" | "en";
+
+export const LANGUAGES = [
+  "system",
+  "de",
+  "en",
+] as const;
+
+/** Why a room cannot be saved. */
+export type RoomErrorCode = "invalid" | "name_missing" | "name_taken" | "room_missing";
+
+/** Why a display cannot be logged in or out. */
+export type PairingErrorCode = "code_unknown" | "display_missing" | "not_loaded";
+
+interface _Item {
+  readonly entity: string;
+}
+
+/** Something from a list, with how it looks if that differs from the entity. */
+export interface DraftItem extends _Item {
+  readonly name?: string;
+  readonly icon?: string;
+  readonly color?: readonly [number, number, number];
+}
+
+/** Something that tells when somebody is at the door. */
+export interface DraftDoorbell extends _Item {
+  readonly name?: string;
+  readonly icon?: string;
+  /** Without it, the one of the same device. */
+  readonly camera?: string;
+}
+
+/** One section for lights. */
+export interface DraftLighting {
+  readonly name?: string;
+  readonly lights?: readonly DraftItem[];
+  readonly lights_buttons?: boolean;
+  readonly lights_collapsed?: boolean;
+}
+
+/** One section for heating. */
+export interface DraftHeating {
+  readonly name?: string;
+  readonly climate?: string;
+  readonly climate_target?: boolean;
+  readonly temperature?: string;
+  readonly humidity?: string;
+}
+
+/** What can be set for all rooms. A room without one of these follows that. */
+export interface SharedConfig {
+  readonly language?: Language;
+  readonly clock?: boolean;
+  readonly layout?: RoomLayout;
+  readonly section_spacing?: number;
+  readonly top_spacing?: number;
+  readonly popup_spacing?: number;
+  readonly button_size?: number;
+  readonly tab_size?: number;
+  readonly climate_presets?: readonly string[];
+  readonly links?: readonly string[];
+  readonly tab_names?: boolean;
+  /** Minutes until a display tells about an open window elsewhere, or 0 for never. */
+  readonly openings_after?: number;
+  readonly openings_ignored?: readonly string[];
+  readonly doorbells?: readonly DraftDoorbell[];
+  /** Also speaks notifications. */
+  readonly announce?: boolean;
+  /** Without it, the integration chooses one. */
+  readonly tts_engine?: string;
+}
+
+/** A room before the integration resolves it into what displays receive. */
+export interface RoomConfig extends SharedConfig {
+  /** A page belongs to the house, so it has no area. Only matters to the editor. */
+  readonly is_page?: boolean;
+  readonly area?: string;
+  readonly icon?: string;
+  readonly tab_name?: string;
+  readonly show_in_sidebar?: boolean;
+  readonly scenes?: readonly DraftItem[];
+  readonly lighting?: readonly DraftLighting[];
+  readonly covers?: readonly DraftItem[];
+  /** Removed by someone, so filling in the area does not bring them back. */
+  readonly ignored?: readonly string[];
+  readonly cover_targets?: readonly string[];
+  readonly cover_actions?: readonly DraftItem[];
+  readonly covers_collapsed?: boolean;
+  readonly heating?: readonly DraftHeating[];
+  readonly actions?: readonly DraftItem[];
+  readonly house_actions?: readonly HouseActionKey[];
+  readonly status?: readonly StatusCheck[];
+  readonly battery_below?: number;
+  readonly status_ignored?: readonly string[];
+  readonly cameras?: readonly DraftItem[];
+  /** Speaks notifications instead of the display itself. */
+  readonly media_player?: string;
+}
+
+/** A room in the editor. */
+export interface RoomDraft {
+  /** `null` until the room is saved for the first time. */
+  readonly slug: string | null;
+  readonly name: string;
+  readonly config: RoomConfig;
+}
+
+/** What an area contains. */
+export interface RoomSuggestion {
+  readonly name: string;
+  readonly config: RoomConfig;
+}
+
+/** A display that logged in with a code. */
+export interface Display {
+  readonly id: string;
+  /** The room it showed when it was paired. */
+  readonly name: string;
+  readonly address: string | null;
+  readonly last_used: string | null;
+}

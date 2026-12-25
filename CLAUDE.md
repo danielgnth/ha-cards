@@ -8,9 +8,10 @@ for slow wall displays. Read `docs/development.md` before changing structure.
 - Import other modules as `#name`, never their inner files. If `pnpm check:boundaries` fails, move
   the code instead of extending the allowed list.
 - Never make a page receive entities it does not show. A new entity goes into `watchedEntityIds()`.
-- `frontend/src/domain/room.ts` and `payload.py` describe the same data, as do
-  `frontend/src/editor/draft.ts` and `store.py`. Change them together.
-- Settings that also exist globally: `_SHARED` in `store.py` and `editor/shared-config.ts`.
+- `protocol.py` types what displays receive, `drafts.py` what is stored and edited. The
+  `*.generated.ts` files come from them: run `pnpm generate` after a change, never edit them.
+- A setting that also exists globally goes into `SharedConfig`, `SHARED_FIELDS` in `store.py` and
+  `GROUPS` in `editor/shared-config.ts`. Its default is the one of the model.
 - Home Assistant uses `probatio` instead of `voluptuous` since 2026.10.
 - Texts exist in English and German: `frontend/src/i18n/messages.ts`, the `texts.ts` of `editor`,
   `offline`, `pairing` and the climate dialog, and `translations/`.

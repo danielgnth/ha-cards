@@ -8,8 +8,10 @@ from homeassistant.util.hass_dict import HassKey
 
 from .assets import Assets
 from .const import DOMAIN, SIGNAL_ROOMS_CHANGED
+from .drafts import Language
 from .icons import IconLibrary
-from .models import RoomConfig
+from .models import RoomConfig, language_or
+from .protocol import HouseActionKey
 
 
 class RoomRegistry:
@@ -26,7 +28,7 @@ class RoomRegistry:
         self.lights: frozenset[str] = frozenset()
         """Of all rooms."""
         self.assets: Assets | None = None
-        self._language: str | None = None
+        self._language: Language = "system"
         self.icons = IconLibrary(hass)
 
     @property
@@ -37,11 +39,11 @@ class RoomRegistry:
     @property
     def language(self) -> str:
         """Return the language of displays that are not logged in yet."""
-        return self._language or self._hass.config.language
+        return language_or(self._language, self._hass.config.language)
 
-    def house_targets(self, action: str) -> list[str]:
+    def house_targets(self, action: HouseActionKey) -> list[str]:
         """Return what an action for the whole house commands, from all rooms."""
-        if action.startswith("lights"):
+        if action == "lights_off":
             return sorted(self.lights)
         return sorted(
             {cover for room in self._rooms.values() for cover in room.cover_targets}
@@ -57,7 +59,7 @@ class RoomRegistry:
 
     @callback
     def async_load(
-        self, rooms: Iterable[RoomConfig], assets: Assets, language: str | None
+        self, rooms: Iterable[RoomConfig], assets: Assets, language: Language
     ) -> None:
         """Publish rooms and tell open panels."""
         self._rooms = {room.slug: room for room in rooms}

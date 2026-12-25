@@ -2,7 +2,7 @@
 
 from collections.abc import Awaitable, Callable
 from functools import wraps
-from typing import Any
+from typing import Any, cast
 
 import probatio
 
@@ -12,7 +12,8 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 
 from .bindings import async_bind_area
-from .const import CONF_NAME, DOMAIN
+from .const import DOMAIN
+from .drafts import RoomConfig as RoomConfigDraft, RoomDraft, RoomSuggestion
 from .models import RoomConfig
 from .pairing import DATA_PAIRING, PairingFailedError
 from .payload import House, async_room_payload
@@ -89,17 +90,17 @@ def handle_list(
     entry: ConfigEntry,
 ) -> None:
     """Return all rooms as they are stored."""
-    connection.send_result(
-        msg["id"],
-        [
-            {
-                "slug": slug,
-                "name": room[CONF_NAME],
-                "config": {k: v for k, v in room.items() if k != CONF_NAME},
-            }
-            for slug, room in stored_rooms(entry).items()
-        ],
-    )
+    drafts: list[RoomDraft] = [
+        {
+            "slug": slug,
+            "name": room["name"],
+            "config": cast(
+                RoomConfigDraft, {k: v for k, v in room.items() if k != "name"}
+            ),
+        }
+        for slug, room in stored_rooms(entry).items()
+    ]
+    connection.send_result(msg["id"], drafts)
 
 
 @websocket_api.websocket_command(
@@ -158,7 +159,8 @@ def handle_suggest(
     config = async_suggest_room(hass, area.id)
     if area.icon:
         config["icon"] = area.icon
-    connection.send_result(msg["id"], {"name": area.name, "config": config})
+    suggestion: RoomSuggestion = {"name": area.name, "config": config}
+    connection.send_result(msg["id"], suggestion)
 
 
 @websocket_api.websocket_command(

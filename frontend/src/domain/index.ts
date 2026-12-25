@@ -21,23 +21,28 @@ export {
 } from "./entity";
 export { kelvinToRgb } from "./kelvin";
 export { type LightView, lightView } from "./light";
-export type { PanelNotification } from "./notification";
-export {
-  completeLayout,
-  type HouseAction,
-  heatingEntityIds,
-  type Room,
-  type RoomClimate,
-  type RoomCover,
-  type RoomEntity,
-  type RoomHeating,
-  type RoomLayout,
-  type RoomLighting,
-  type RoomLink,
-  type RoomScene,
-  SECTIONS,
-  type Section,
-  watchedEntityIds,
-} from "./room";
+export type {
+  HouseAction,
+  HouseActionKey,
+  HouseStatus,
+  PairingClaim,
+  PairingRequest,
+  PanelNotification,
+  Room,
+  RoomClimate,
+  RoomCover,
+  RoomEntity,
+  RoomHeating,
+  RoomLayout,
+  RoomLighting,
+  RoomLink,
+  RoomScene,
+  RoomSummary,
+  Section,
+  StatusCheck,
+  StatusItem,
+  StatusRequest,
+} from "./protocol.generated";
+export { HOUSE_ACTIONS, SECTIONS, STATUS_CHECKS } from "./protocol.generated";
+export { completeLayout, heatingEntityIds, watchedEntityIds } from "./room";
 export { activeSceneId } from "./scene";
-export type { HouseStatus, StatusCheck, StatusItem, StatusRequest } from "./status";

@@ -29,13 +29,13 @@ from .bindings import async_bind_area
 from .const import (
     SIGNAL_NOTIFICATIONS_CHANGED,
     SIGNAL_ROOMS_CHANGED,
-    STATUS_CHECKS,
 )
 from .models import RoomConfig
 from .notifications import DATA_NOTIFICATIONS
 from .payload import House, async_room_payload
+from .protocol import STATUS_CHECKS, HouseActionKey, Room, RoomSummary
 from .registry import DATA_REGISTRY
-from .status import StatusRequest, StatusWatcher
+from .status import StatusWatcher
 
 # Changing any room reloads the integration, which must not blank the panels.
 RELOAD_GRACE_SECONDS: Final = 5
@@ -66,13 +66,11 @@ def handle_list_rooms(
     msg: dict[str, Any],
 ) -> None:
     """Return the names of all rooms."""
-    connection.send_result(
-        msg["id"],
-        [
-            {"slug": room.slug, "name": room.name}
-            for room in hass.data[DATA_REGISTRY].rooms.values()
-        ],
-    )
+    rooms: list[RoomSummary] = [
+        {"slug": room.slug, "name": room.name}
+        for room in hass.data[DATA_REGISTRY].rooms.values()
+    ]
+    connection.send_result(msg["id"], rooms)
 
 
 @websocket_api.websocket_command(
@@ -91,7 +89,7 @@ def handle_subscribe_room(
     message_id = msg["id"]
 
     @callback
-    def send(room: dict[str, Any] | None) -> None:
+    def send(room: Room | None) -> None:
         connection.send_event(message_id, {"room": room})
 
     subscription = RoomSubscription(hass, connection.user, msg["slug"], send)
@@ -118,9 +116,11 @@ def handle_subscribe_status(
     message_id = msg["id"]
     watcher = StatusWatcher(
         hass,
-        StatusRequest(
-            tuple(msg["checks"]), msg["battery_below"], frozenset(msg["ignored"])
-        ),
+        {
+            "checks": msg["checks"],
+            "battery_below": msg["battery_below"],
+            "ignored": msg["ignored"],
+        },
         _reader(connection.user),
         lambda status: connection.send_event(message_id, {"status": status}),
     )
@@ -184,7 +184,7 @@ class RoomSubscription:
         hass: HomeAssistant,
         user: User,
         slug: str,
-        send: Callable[[dict[str, Any] | None], None],
+        send: Callable[[Room | None], None],
     ) -> None:
         """Initialize the subscription."""
         self._hass = hass
@@ -192,7 +192,7 @@ class RoomSubscription:
         self._slug = slug
         self._send = send
         self._lock = asyncio.Lock()
-        self._sent: list[dict[str, Any] | None] = []
+        self._sent: list[Room | None] = []
         self._stopped = False
         self._tracked: tuple[str, ...] = ()
         self._stop_tracking: CALLBACK_TYPE | None = None
@@ -254,7 +254,7 @@ class RoomSubscription:
             if registry.assets is assets:
                 self._send_once(payload)
 
-    def _house_actions(self, room: RoomConfig) -> dict[str, list[str]]:
+    def _house_actions(self, room: RoomConfig) -> dict[HouseActionKey, list[str]]:
         registry = self._hass.data[DATA_REGISTRY]
         return {
             key: [
@@ -288,7 +288,7 @@ class RoomSubscription:
             self._cancel_withdrawal = None
 
     @callback
-    def _send_once(self, payload: dict[str, Any] | None) -> None:
+    def _send_once(self, payload: Room | None) -> None:
         if not self._stopped and self._sent != [payload]:
             self._sent = [payload]
             self._send(payload)

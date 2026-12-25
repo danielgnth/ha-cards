@@ -1,16 +1,7 @@
 import type { Room } from "#domain";
 import type { Connection } from "#gateway";
-import type { RoomDraft, RoomSuggestion } from "./draft";
+import type { Display, RoomDraft, RoomSuggestion } from "./protocol.generated";
 import type { Defaults } from "./shared-config";
-
-/** A display that logged in with a code. */
-export interface Display {
-  readonly id: string;
-  /** The room it showed when it was paired. */
-  readonly name: string;
-  readonly address: string | null;
-  readonly last_used: string | null;
-}
 
 /** What the editor needs from the integration. Only works for administrators. */
 export interface EditorGateway {

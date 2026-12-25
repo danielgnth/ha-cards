@@ -13,6 +13,7 @@ import {
   displayName,
   type EntityState,
   type HouseAction,
+  type HouseActionKey,
   isAvailable,
   isToggle,
   type RoomScene,
@@ -23,7 +24,7 @@ import { bigButton, buttonReset, cardSurface } from "#ui";
 /** Most actions have no visible result here, so the button says that it worked. */
 const DONE_MS = 1_500;
 
-const HOUSE_ICONS: Readonly<Record<HouseAction["key"], string>> = {
+const HOUSE_ICONS: Readonly<Record<HouseActionKey, string>> = {
   lights_off: mdiLightbulbGroupOff,
   covers_close: mdiWindowShutter,
   covers_open: mdiWindowShutterOpen,

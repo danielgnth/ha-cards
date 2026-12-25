@@ -6,7 +6,7 @@ import {
   stringListAttribute,
   supportsFeature,
 } from "./entity";
-import type { RoomClimate } from "./room";
+import type { RoomClimate } from "./protocol.generated";
 
 /** Home Assistant's `ClimateEntityFeature`. */
 const Feature = { targetTemperature: 1, turnOff: 128, turnOn: 256 } as const;

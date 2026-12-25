@@ -4,7 +4,7 @@ from collections.abc import Callable, Collection, Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from time import monotonic
-from typing import Any, Final
+from typing import Final
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -13,6 +13,7 @@ from homeassistant.util.hass_dict import HassKey
 
 from .const import DOMAIN, SIGNAL_NOTIFICATIONS_CHANGED
 from .models import RoomConfig
+from .protocol import PanelNotification
 from .registry import DATA_REGISTRY
 from .speech import async_speak
 
@@ -141,7 +142,7 @@ class NotificationCenter:
     @callback
     def async_payload(
         self, slug: str, can_read: Callable[[str], bool]
-    ) -> list[dict[str, Any]]:
+    ) -> list[PanelNotification]:
         """Return what the display of a room receives, the newest first."""
         now = monotonic()
         return [

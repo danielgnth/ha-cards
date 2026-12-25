@@ -5,7 +5,6 @@ every battery, window and update.
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Final
 
@@ -29,6 +28,7 @@ from homeassistant.helpers.event import async_call_later
 
 from .const import SIGNAL_ROOMS_CHANGED
 from .places import async_area_of
+from .protocol import HouseStatus, StatusCheck, StatusItem, StatusRequest
 from .registry import DATA_REGISTRY
 
 _BATTERY: Final = "battery"
@@ -36,25 +36,13 @@ _OPENINGS: Final = {"door", "garage_door", "opening", "window"}
 _COVER_OPENINGS: Final = {"door", "garage", "gate", "window"}
 _ALARMS: Final = {"carbon_monoxide", "gas", "heat", "moisture", "smoke"}
 _UNLOCKED: Final = {"open", "opening", "unlocked", "unlocking", "jammed"}
-OPENING_DOMAINS: Final = ("binary_sensor", "cover")
 _DOMAINS: Final = ("binary_sensor", "cover", "lock", "sensor", "update")
 
 # Several states often change together, for example when a bridge reconnects.
 _DELAY_SECONDS: Final = 0.5
 
-type HouseStatus = dict[str, list[dict[str, Any]]]
 
-
-@dataclass(frozen=True, slots=True)
-class StatusRequest:
-    """What a display wants to know."""
-
-    checks: tuple[str, ...]
-    battery_below: int
-    ignored: frozenset[str]
-
-
-def _check(state: State, battery_below: int) -> str | None:
+def _check(state: State, battery_below: int) -> StatusCheck | None:
     """Return the check that this state belongs to, if it needs attention."""
     device_class = state.attributes.get(ATTR_DEVICE_CLASS)
     match state.domain:
@@ -102,10 +90,10 @@ def async_house_status(
     hass: HomeAssistant, request: StatusRequest, can_read: Callable[[str], bool]
 ) -> HouseStatus:
     """Return what needs attention, by check."""
-    found: dict[str, list[State]] = {check: [] for check in request.checks}
+    found: dict[StatusCheck, list[State]] = {check: [] for check in request["checks"]}
     for state in hass.states.async_all(_DOMAINS):
-        check = _check(state, request.battery_below)
-        if check in found:
+        check = _check(state, request["battery_below"])
+        if check and check in found:
             found[check].append(state)
     if "lights" in found:
         lights = hass.data[DATA_REGISTRY].lights
@@ -115,11 +103,11 @@ def async_house_status(
     registry = er.async_get(hass)
     result: HouseStatus = {}
     for check, states_found in found.items():
-        items: dict[str, dict[str, Any]] = {}
+        items: dict[str, StatusItem] = {}
         for state in states_found:
             entry = registry.async_get(state.entity_id)
             if (
-                state.entity_id in request.ignored
+                state.entity_id in request["ignored"]
                 or (entry and entry.hidden)
                 or not can_read(state.entity_id)
             ):
@@ -134,7 +122,7 @@ def async_house_status(
     return result
 
 
-def _order(item: dict[str, Any]) -> tuple[float, str]:
+def _order(item: StatusItem) -> tuple[float, str]:
     value = item["value"]
     return (value if isinstance(value, float) else 0, item["name"].casefold())
 
@@ -145,7 +133,7 @@ def _item(
     entry: er.RegistryEntry | None,
     *,
     by_device: bool,
-) -> dict[str, Any]:
+) -> StatusItem:
     area = async_area_of(hass, state.entity_id)
     name = state.name
     if by_device and entry and entry.device_id:
@@ -206,11 +194,11 @@ class StatusWatcher:
         domain = data["entity_id"].partition(".")[0]
         if domain not in _DOMAINS:
             return (
-                "lights" in self._request.checks
+                "lights" in self._request["checks"]
                 and data["entity_id"] in self._hass.data[DATA_REGISTRY].lights
                 and (old and old.state) != (new and new.state)
             )
-        below = self._request.battery_below
+        below = self._request["battery_below"]
         before = _check(old, below) if old else None
         after = _check(new, below) if new else None
         if before is None and after is None:

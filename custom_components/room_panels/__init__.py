@@ -20,8 +20,8 @@ from .sidebar import async_add_dashboard, async_add_editor
 from .store import (
     async_migrate_sections,
     async_migrate_subentries,
-    default_language,
     load_rooms,
+    stored_defaults,
 )
 from .views import PairingClaimView, PairingView, PreviewView, WallView
 from .websocket import async_register_commands
@@ -71,7 +71,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             await async_add_dashboard(hass, entry, room, assets)
 
     registry = hass.data[DATA_REGISTRY]
-    registry.async_load(rooms, assets, default_language(entry))
+    registry.async_load(rooms, assets, stored_defaults(entry)["language"])
     entry.async_on_unload(registry.async_unload)
 
     reminders = Reminders(hass, rooms)

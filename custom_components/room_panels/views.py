@@ -18,6 +18,7 @@ from homeassistant.util.network import is_local
 from .assets import Assets, Page
 from .const import PAIRING_URL, PREVIEW_URL, WALL_URL
 from .pairing import DATA_PAIRING
+from .protocol import PairingClaim, PairingRequest
 from .registry import DATA_REGISTRY
 
 _PAGE: Final = """<!doctype html>
@@ -147,16 +148,14 @@ class PairingView(HomeAssistantView):
         pairing = hass.data[DATA_PAIRING].async_start(
             data["slug"], request.remote or ""
         )
-        return self.json(
-            {
-                "code": pairing.code,
-                "secret": pairing.secret,
-                # The page cannot know it before the login. Not the one of the room,
-                # which would tell whether that exists.
-                "language": hass.data[DATA_REGISTRY].language,
-            },
-            headers=_NOT_CACHED,
-        )
+        result: PairingRequest = {
+            "code": pairing.code,
+            "secret": pairing.secret,
+            # The page cannot know it before the login. Not the one of the room,
+            # which would tell whether that exists.
+            "language": hass.data[DATA_REGISTRY].language,
+        }
+        return self.json(result, headers=_NOT_CACHED)
 
 
 class PairingClaimView(HomeAssistantView):
@@ -172,7 +171,7 @@ class PairingClaimView(HomeAssistantView):
     async def post(self, request: web.Request, data: dict[str, Any]) -> web.Response:
         """Return the state of the pairing, with the login if there is one."""
         pairing = request.app[KEY_HASS].data[DATA_PAIRING].async_get(data["secret"])
-        result: dict[str, Any]
+        result: PairingClaim
         if pairing is None:
             result = {"state": "expired"}
         elif pairing.login is None:

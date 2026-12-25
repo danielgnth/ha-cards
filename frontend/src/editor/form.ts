@@ -1,24 +1,18 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import {
-  type AreaList,
-  type DraftHeating,
-  type DraftLighting,
-  type RoomConfig,
-  type RoomDraft,
-  withItems,
-  withLighting,
-} from "./draft";
-import type { DraftItem } from "./draft-items";
+import { HOUSE_ACTIONS, STATUS_CHECKS } from "#domain";
+import { type AreaList, withItems, withLighting } from "./draft";
 import type { Hass } from "./hass";
-import {
-  type Defaults,
-  detach,
-  follow,
-  type Group,
-  isFollowing,
-  type SharedConfig,
-} from "./shared-config";
+import type {
+  DraftHeating,
+  DraftItem,
+  DraftLighting,
+  RoomConfig,
+  RoomDraft,
+  SharedConfig,
+} from "./protocol.generated";
+import { ACTION_DOMAINS, COVER_ACTION_DOMAINS } from "./protocol.generated";
+import { type Defaults, detach, follow, type Group, isFollowing } from "./shared-config";
 import type { EditorShared } from "./shared-fields";
 import type { EditorTexts } from "./texts";
 import "./heating";
@@ -27,24 +21,6 @@ import "./lighting";
 import "./shared-fields";
 
 type ListKey = AreaList | "cover_actions" | "actions" | "cameras";
-
-/** Must match `ACTION_DOMAINS` of the integration. */
-const ACTION_DOMAINS = [
-  "automation",
-  "button",
-  "fan",
-  "input_boolean",
-  "input_button",
-  "light",
-  "scene",
-  "script",
-  "switch",
-];
-const HOUSE_ACTIONS = ["lights_off", "covers_close", "covers_open"] as const;
-const STATUS_CHECKS = ["batteries", "openings", "locks", "alarms", "lights", "updates"] as const;
-
-/** Must match `COVER_ACTION_DOMAINS` of the integration. */
-const COVER_ACTION_DOMAINS = ["automation", "button", "input_button", "scene", "script"];
 
 /** Everything that can be set for a room. Fires `draft-changed` with the new draft. */
 @customElement("rp-editor-form")

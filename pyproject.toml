@@ -44,6 +44,7 @@ ignore = [
     "COM812",  # Conflicts with the formatter
     "D203",    # Conflicts with D211
     "D213",    # Conflicts with D212
+    "EM101",   # Errors have codes, the editor has their texts
     "PLR0911", # Flows return early
     "TC",      # Home Assistant resolves annotations at runtime
 ]
@@ -83,6 +84,8 @@ layers = [
     "payload : pairing : registry : bindings : status : store : notifications",
     "suggestions | icons | assets | speech | places | texts",
     "models",
+    "drafts",
+    "protocol",
     "const",
 ]
 
@@ -91,6 +94,8 @@ name = "The room model stays free of Home Assistant"
 type = "forbidden"
 source_modules = [
     "custom_components.room_panels.models",
+    "custom_components.room_panels.drafts",
+    "custom_components.room_panels.protocol",
     "custom_components.room_panels.assets",
 ]
 forbidden_modules = ["homeassistant"]

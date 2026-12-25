@@ -11,15 +11,19 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.service import async_set_service_schema
 
-from .const import CONF_CAMERA, CONF_COLOR, CONF_ICON, DOMAIN, SIGNAL_ROOMS_CHANGED
+from .const import DOMAIN, SIGNAL_ROOMS_CHANGED
 from .models import RoomConfig, css_color
 from .notifications import DATA_NOTIFICATIONS, Notification
 from .registry import DATA_REGISTRY
+from .store import COLOR
 
 SERVICE_NOTIFY: Final = "notify"
 SERVICE_DISMISS: Final = "dismiss_notification"
 
+ATTR_CAMERA: Final = "camera"
+ATTR_COLOR: Final = "color"
 ATTR_DURATION: Final = "duration"
+ATTR_ICON: Final = "icon"
 ATTR_ID: Final = "id"
 ATTR_MESSAGE: Final = "message"
 ATTR_ROOMS: Final = "rooms"
@@ -34,11 +38,9 @@ _NOTIFY_SCHEMA: Final = probatio.Schema(
         probatio.Required(ATTR_MESSAGE): cv.string,
         probatio.Optional(ATTR_TITLE): cv.string,
         **_ROOMS,
-        probatio.Optional(CONF_CAMERA): cv.entity_domain("camera"),
-        probatio.Optional(CONF_ICON, default="mdi:bell"): cv.icon,
-        probatio.Optional(CONF_COLOR): probatio.All(
-            [cv.byte], probatio.Length(min=3, max=3)
-        ),
+        probatio.Optional(ATTR_CAMERA): cv.entity_domain("camera"),
+        probatio.Optional(ATTR_ICON, default="mdi:bell"): cv.icon,
+        probatio.Optional(ATTR_COLOR): COLOR,
         probatio.Optional(ATTR_DURATION): cv.positive_int,
         probatio.Optional(ATTR_SPEAK): cv.boolean,
         probatio.Optional(ATTR_ID): cv.string,
@@ -55,15 +57,14 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     async def notify(call: ServiceCall) -> None:
         title, message = call.data.get(ATTR_TITLE), call.data[ATTR_MESSAGE]
-        color = call.data.get(CONF_COLOR)
         notification = Notification(
             id=call.data.get(ATTR_ID) or uuid4().hex,
             title=title,
             message=message,
             speech=f"{title}. {message}" if title else message,
-            icon=call.data[CONF_ICON],
-            color=css_color(color) if color else None,
-            camera=call.data.get(CONF_CAMERA),
+            icon=call.data[ATTR_ICON],
+            color=css_color(call.data.get(ATTR_COLOR)),
+            camera=call.data.get(ATTR_CAMERA),
         )
         await hass.data[DATA_NOTIFICATIONS].async_show(
             [(room, notification) for room in _chosen_rooms(hass, call)],
@@ -118,9 +119,9 @@ def _describe(hass: HomeAssistant) -> None:
         ATTR_MESSAGE: {"required": True, "selector": {"text": {"multiline": True}}},
         ATTR_TITLE: {"selector": {"text": {}}},
         ATTR_ROOMS: rooms,
-        CONF_CAMERA: {"selector": {"entity": {"filter": [{"domain": ["camera"]}]}}},
-        CONF_ICON: {"selector": {"icon": {}}},
-        CONF_COLOR: {"selector": {"color_rgb": {}}},
+        ATTR_CAMERA: {"selector": {"entity": {"filter": [{"domain": ["camera"]}]}}},
+        ATTR_ICON: {"selector": {"icon": {}}},
+        ATTR_COLOR: {"selector": {"color_rgb": {}}},
         ATTR_DURATION: {
             "selector": {
                 "number": {"min": 5, "max": 3600, "unit_of_measurement": "s"},

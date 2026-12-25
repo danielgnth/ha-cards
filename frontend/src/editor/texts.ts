@@ -1,3 +1,14 @@
+import type { HouseActionKey, StatusCheck } from "#domain";
+import type { PairingErrorCode, RoomErrorCode } from "./protocol.generated";
+import type { Group } from "./shared-config";
+
+/** Texts that are looked up by something the integration defines. */
+type Needed =
+  | `error_${RoomErrorCode | PairingErrorCode}`
+  | `group_${Group}`
+  | `house_actions_${HouseActionKey}`
+  | `status_${StatusCheck}`;
+
 /** Kept apart from `#i18n`, so that displays do not load them. */
 const en = {
   actions: "Actions",
@@ -87,6 +98,7 @@ const en = {
   error_invalid: "Something in this room is not valid.",
   error_name_missing: "Enter a name for the room.",
   error_name_taken: "There already is a room with this name.",
+  error_not_loaded: "Room Panels is not running. Check its entry under Devices & services.",
   error_room_missing: "This room was deleted in the meantime.",
   error_unknown: "That did not work. Please try again.",
   general: "General",
@@ -164,7 +176,7 @@ const en = {
   temperature: "Temperature sensor (empty: the one of the area)",
   top_spacing: "At the very top",
   unsaved: "Not saved",
-};
+} satisfies Record<Needed, string> & Record<string, string>;
 
 export type EditorTexts = Readonly<Record<keyof typeof en, string>>;
 
@@ -259,6 +271,7 @@ const de: EditorTexts = {
   error_invalid: "Etwas in diesem Raum ist nicht gültig.",
   error_name_missing: "Gib dem Raum einen Namen.",
   error_name_taken: "Es gibt schon einen Raum mit diesem Namen.",
+  error_not_loaded: "Room Panels läuft nicht. Sieh dir den Eintrag unter Geräte & Dienste an.",
   error_room_missing: "Dieser Raum wurde inzwischen gelöscht.",
   error_unknown: "Das hat nicht geklappt. Bitte versuche es erneut.",
   general: "Allgemein",
