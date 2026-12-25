@@ -26,8 +26,13 @@ from homeassistant.helpers.event import (
 )
 
 from .bindings import async_bind_area
-from .const import SIGNAL_ROOMS_CHANGED, STATUS_CHECKS
+from .const import (
+    SIGNAL_NOTIFICATIONS_CHANGED,
+    SIGNAL_ROOMS_CHANGED,
+    STATUS_CHECKS,
+)
 from .models import RoomConfig
+from .notifications import DATA_NOTIFICATIONS
 from .payload import House, async_room_payload
 from .registry import DATA_REGISTRY
 from .status import StatusRequest, StatusWatcher
@@ -42,6 +47,15 @@ def async_register_commands(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, handle_list_rooms)
     websocket_api.async_register_command(hass, handle_subscribe_room)
     websocket_api.async_register_command(hass, handle_subscribe_status)
+    websocket_api.async_register_command(hass, handle_subscribe_notifications)
+    websocket_api.async_register_command(hass, handle_dismiss_notification)
+
+
+def _reader(user: User) -> Callable[[str], bool]:
+    """Return what decides whether the user may see an entity."""
+    return lambda entity_id: (
+        user.is_admin or user.permissions.check_entity(entity_id, POLICY_READ)
+    )
 
 
 @websocket_api.websocket_command({probatio.Required("type"): "room_panels/list_rooms"})
@@ -101,22 +115,65 @@ def handle_subscribe_status(
     msg: dict[str, Any],
 ) -> None:
     """Send what needs attention in the house, now and whenever that changes."""
-    message_id, user = msg["id"], connection.user
-
-    def can_read(entity_id: str) -> bool:
-        return user.is_admin or user.permissions.check_entity(entity_id, POLICY_READ)
-
+    message_id = msg["id"]
     watcher = StatusWatcher(
         hass,
         StatusRequest(
             tuple(msg["checks"]), msg["battery_below"], frozenset(msg["ignored"])
         ),
-        can_read,
+        _reader(connection.user),
         lambda status: connection.send_event(message_id, {"status": status}),
     )
     connection.subscriptions[message_id] = watcher.async_stop
     connection.send_result(message_id)
     watcher.async_start()
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/subscribe_notifications",
+        probatio.Required("slug"): str,
+    }
+)
+@callback
+def handle_subscribe_notifications(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send what a display shows on top of its room, now and whenever that changes."""
+    message_id, slug = msg["id"], msg["slug"]
+    can_read = _reader(connection.user)
+
+    @callback
+    def send(changed: str) -> None:
+        if changed == slug:
+            shown = hass.data[DATA_NOTIFICATIONS].async_payload(slug, can_read)
+            connection.send_event(message_id, {"notifications": shown})
+
+    connection.subscriptions[message_id] = async_dispatcher_connect(
+        hass, SIGNAL_NOTIFICATIONS_CHANGED, send
+    )
+    connection.send_result(message_id)
+    send(slug)
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/dismiss_notification",
+        probatio.Required("slug"): str,
+        probatio.Required("notification"): str,
+    }
+)
+@callback
+def handle_dismiss_notification(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Hide a notification in one room."""
+    hass.data[DATA_NOTIFICATIONS].async_dismiss(msg["notification"], [msg["slug"]])
+    connection.send_result(msg["id"])
 
 
 class RoomSubscription:
@@ -131,7 +188,7 @@ class RoomSubscription:
     ) -> None:
         """Initialize the subscription."""
         self._hass = hass
-        self._user = user
+        self._can_read = _reader(user)
         self._slug = slug
         self._send = send
         self._lock = asyncio.Lock()
@@ -185,8 +242,7 @@ class RoomSubscription:
                 return
             self._keep_room()
             room = async_bind_area(self._hass, room)
-            if not self._user.is_admin:
-                room = room.visible_to(self._can_read)
+            room = room.visible_to(self._can_read)
             self._track(tuple(item.entity for item in room.items))
             payload = await async_room_payload(
                 self._hass,
@@ -204,7 +260,7 @@ class RoomSubscription:
             key: [
                 entity
                 for entity in registry.house_targets(key)
-                if self._user.is_admin or self._can_read(entity)
+                if self._can_read(entity)
             ]
             for key in room.house_actions
         }
@@ -236,9 +292,6 @@ class RoomSubscription:
         if not self._stopped and self._sent != [payload]:
             self._sent = [payload]
             self._send(payload)
-
-    def _can_read(self, entity_id: str) -> bool:
-        return self._user.permissions.check_entity(entity_id, POLICY_READ)
 
     @callback
     def _track(self, entity_ids: tuple[str, ...]) -> None:

@@ -6,9 +6,11 @@ from typing import Any, Self
 
 from .const import (
     CONF_ACTIONS,
+    CONF_ANNOUNCE,
     CONF_AREA,
     CONF_BATTERY_BELOW,
     CONF_BUTTON_SIZE,
+    CONF_CAMERA,
     CONF_CAMERAS,
     CONF_CLIMATE,
     CONF_CLIMATE_PRESETS,
@@ -19,6 +21,7 @@ from .const import (
     CONF_COVER_TARGETS,
     CONF_COVERS,
     CONF_COVERS_COLLAPSED,
+    CONF_DOORBELLS,
     CONF_ENTITY,
     CONF_HEATING,
     CONF_HOUSE_ACTIONS,
@@ -31,7 +34,10 @@ from .const import (
     CONF_LIGHTS_BUTTONS,
     CONF_LIGHTS_COLLAPSED,
     CONF_LINKS,
+    CONF_MEDIA_PLAYER,
     CONF_NAME,
+    CONF_OPENINGS_AFTER,
+    CONF_OPENINGS_IGNORED,
     CONF_POPUP_SPACING,
     CONF_SCENES,
     CONF_SECTION_SPACING,
@@ -43,6 +49,7 @@ from .const import (
     CONF_TAB_SIZE,
     CONF_TEMPERATURE,
     CONF_TOP_SPACING,
+    CONF_TTS_ENGINE,
     DEFAULT_BATTERY_BELOW,
     DEFAULT_BUTTON_SIZE,
     DEFAULT_POPUP_SPACING,
@@ -52,6 +59,12 @@ from .const import (
     DEFAULT_TOP_SPACING,
     LANGUAGE_SYSTEM,
 )
+
+
+def css_color(color: Sequence[int]) -> str:
+    """Return a color from a form as displays use it."""
+    red, green, blue = color
+    return f"rgb({red}, {green}, {blue})"
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,7 +84,28 @@ class RoomItem:
             entity=config[CONF_ENTITY],
             name=config.get(CONF_NAME) or None,
             icon=config.get(CONF_ICON) or None,
-            color=f"rgb({color[0]}, {color[1]}, {color[2]})" if color else None,
+            color=css_color(color) if color else None,
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class RoomDoorbell:
+    """Something that tells when somebody is at the door."""
+
+    entity: str
+    name: str | None = None
+    icon: str | None = None
+    camera: str | None = None
+    """Without it, the one of the same device."""
+
+    @classmethod
+    def from_config(cls, config: Mapping[str, Any]) -> Self:
+        """Create a doorbell from one row of the form."""
+        return cls(
+            entity=config[CONF_ENTITY],
+            name=config.get(CONF_NAME) or None,
+            icon=config.get(CONF_ICON) or None,
+            camera=config.get(CONF_CAMERA),
         )
 
 
@@ -166,6 +200,15 @@ class RoomConfig:
     battery_below: int = DEFAULT_BATTERY_BELOW
     status_ignored: tuple[str, ...] = ()
     cameras: tuple[RoomItem, ...] = ()
+    openings_after: int = 0
+    """Minutes until it tells about an open window elsewhere, or 0 for never."""
+    openings_ignored: tuple[str, ...] = ()
+    doorbells: tuple[RoomDoorbell, ...] = ()
+    announce: bool = False
+    """Whether notifications are also spoken."""
+    tts_engine: str | None = None
+    media_player: str | None = None
+    """Speaks instead of the display itself."""
     links: tuple[str, ...] = ()
     """Slugs of other rooms."""
     tab_names: bool = True
@@ -218,6 +261,15 @@ class RoomConfig:
             battery_below=config.get(CONF_BATTERY_BELOW, DEFAULT_BATTERY_BELOW),
             status_ignored=tuple(config.get(CONF_STATUS_IGNORED) or ()),
             cameras=items(CONF_CAMERAS),
+            openings_after=config.get(CONF_OPENINGS_AFTER, 0),
+            openings_ignored=tuple(config.get(CONF_OPENINGS_IGNORED) or ()),
+            doorbells=tuple(
+                RoomDoorbell.from_config(row)
+                for row in config.get(CONF_DOORBELLS) or ()
+            ),
+            announce=config.get(CONF_ANNOUNCE, False),
+            tts_engine=config.get(CONF_TTS_ENGINE),
+            media_player=config.get(CONF_MEDIA_PLAYER),
             links=tuple(config.get(CONF_LINKS) or ()),
             tab_names=config.get(CONF_TAB_NAMES, True),
             tab_name=config.get(CONF_TAB_NAME),

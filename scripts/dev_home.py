@@ -59,6 +59,8 @@ ROOM = {
         }
     ],
     "climate_presets": ["none", "eco", "comfort", "away"],
+    "openings_after": 10,
+    "doorbells": [{"entity": "input_button.doorbell", "camera": "camera.front_door"}],
     "links": ["garden"],
 }
 

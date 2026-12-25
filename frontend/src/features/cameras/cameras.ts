@@ -1,10 +1,11 @@
 import { mdiCctv } from "@mdi/js";
-import { css, html, nothing, type TemplateResult } from "lit";
-import { customElement } from "lit/decorators.js";
+import { css, html, type TemplateResult } from "lit";
+import { customElement, state } from "lit/decorators.js";
 import type { RoomEntity } from "#domain";
-import { LazyPopup, RoomElement } from "#session";
+import { RoomElement } from "#session";
 import type { CameraTile } from "./camera-tile";
 import "#ui";
+import "./camera-popup";
 import "./camera-tile";
 
 @customElement("rp-cameras")
@@ -24,8 +25,7 @@ export class Cameras extends RoomElement {
     }
   `;
 
-  private selected?: RoomEntity;
-  private readonly popup = new LazyPopup(this, () => import("./dialog/camera-dialog"));
+  @state() private selected?: RoomEntity | undefined;
 
   /** The tiles watch their own camera. */
   protected override entityIds(): readonly string[] {
@@ -42,31 +42,26 @@ export class Cameras extends RoomElement {
               html`<rp-camera-tile
                 .session=${this.session}
                 .camera=${camera}
-                .isPaused=${this.popup.isOpen}
+                .isPaused=${this.selected !== undefined}
                 @camera-selected=${this.open}
               ></rp-camera-tile>`,
           )}
         </div>
       </rp-section>
-      ${
-        this.popup.isOpen && this.selected
-          ? html`<rp-camera-dialog
-              .session=${this.session}
-              .camera=${this.selected}
-              @closed=${this.close}
-            ></rp-camera-dialog>`
-          : nothing
-      }
+      <rp-camera-popup
+        .session=${this.session}
+        .camera=${this.selected}
+        @closed=${this.close}
+      ></rp-camera-popup>
     `;
   }
 
   private open(event: Event): void {
     this.selected = (event.currentTarget as CameraTile).camera;
-    void this.popup.open();
   }
 
   private close(): void {
-    this.popup.close();
+    this.selected = undefined;
   }
 }
 

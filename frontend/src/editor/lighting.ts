@@ -1,6 +1,7 @@
 import { html, type TemplateResult } from "lit";
 import { customElement } from "lit/decorators.js";
-import type { DraftItem, DraftLighting } from "./draft";
+import type { DraftLighting } from "./draft";
+import type { DraftItem } from "./draft-items";
 import { EditorSections } from "./sections";
 import "./items";
 

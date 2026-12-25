@@ -27,6 +27,67 @@
   "exceptions": {
     "assets_missing": {
       "message": "The frontend files are missing. Download the integration again in HACS, or run `pnpm build` when working from the source."
+    },
+    "unknown_room": {
+      "message": "There is no such room: {room}"
+    }
+  },
+  "services": {
+    "notify": {
+      "name": "Show notification",
+      "description": "Shows something on displays of Room Panels, on top of everything else.",
+      "fields": {
+        "message": {
+          "name": "Message",
+          "description": "What it is about."
+        },
+        "title": {
+          "name": "Title",
+          "description": "A few words above the message."
+        },
+        "rooms": {
+          "name": "Rooms",
+          "description": "Whose displays show it. All of them if empty."
+        },
+        "camera": {
+          "name": "Camera",
+          "description": "Shows its picture. A tap opens the video."
+        },
+        "icon": {
+          "name": "Icon",
+          "description": "A bell if empty."
+        },
+        "color": {
+          "name": "Color",
+          "description": "Of the icon."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "How long it is shown. Until somebody closes it if empty."
+        },
+        "speak": {
+          "name": "Speak",
+          "description": "Also says it. As set for each room if empty."
+        },
+        "id": {
+          "name": "ID",
+          "description": "Another notification with the same ID replaces it, and it can be dismissed with it."
+        }
+      }
+    },
+    "dismiss_notification": {
+      "name": "Dismiss notification",
+      "description": "Hides a notification again.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "The one it was shown with."
+        },
+        "rooms": {
+          "name": "Rooms",
+          "description": "Where to hide it. Everywhere if empty."
+        }
+      }
     }
   }
 }

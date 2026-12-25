@@ -5,7 +5,7 @@ import { keyed } from "lit/directives/keyed.js";
 import { buttonReset } from "#ui";
 import type { Color } from "./color-select";
 import "./color-select";
-import type { DraftItem } from "./draft";
+import type { DraftItem } from "./draft-items";
 import type { Hass } from "./hass";
 import { moveRow } from "./row-tools";
 import type { EditorTexts } from "./texts";
@@ -78,6 +78,8 @@ export class EditorItems extends LitElement {
   @property({ attribute: false }) domain: string | readonly string[] = "";
   @property({ attribute: false }) addLabel = "";
   @property({ attribute: false }) withColor = false;
+  /** Whether each can have a camera of its own, see `DraftDoorbell`. */
+  @property({ attribute: false }) withCamera = false;
 
   @state() private open?: string;
 
@@ -148,6 +150,9 @@ export class EditorItems extends LitElement {
     const schema = [
       { name: "name", selector: { text: {} } },
       { name: "icon", selector: { icon: {} }, context: { icon_entity: "entity" } },
+      ...(this.withCamera
+        ? [{ name: "camera", selector: { entity: { filter: { domain: "camera" } } } }]
+        : []),
     ];
     return html`
       <div class="details">
@@ -178,6 +183,7 @@ export class EditorItems extends LitElement {
     const labels: Record<string, string> = {
       name: texts.item_name,
       icon: texts.icon,
+      camera: texts.doorbell_camera,
     };
     return ({ name }) => labels[name] ?? name;
   }

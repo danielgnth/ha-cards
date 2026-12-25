@@ -11,6 +11,8 @@ such as the Shelly Wall Display: light scenes, lights, shutters and heating.
   on the server, so the display never hears about the rest of the home.
 - **Feels like Home Assistant.** Same animations and the same popups: hold a light for brightness,
   color and color temperature, tap the heating for its dial, or a shutter for its window.
+- **Notifications.** A window left open in another room, the doorbell with its camera, or whatever an
+  automation wants to say, on top of the page and spoken if you like.
 - **Pages for the whole house.** Switch a guest mode, run scripts, turn off all lights, see low
   batteries, open windows and updates, and watch your cameras. Open them as a tab on any display.
 - **The same room in the sidebar** and as a dashboard card (`custom:room-panels-card`), following
@@ -73,6 +75,40 @@ global settings or in a room. Rooms can have the same things, under **More**.
 | For the whole house | All lights off, all shutters closed or open. That means the lights, switches and shutters of all your rooms here                                                    |
 | Status of the house | Counts low batteries, open windows and doors, unlocked locks, alarms, lights and updates. A tap lists them. Home Assistant sends displays only what needs attention |
 | Cameras             | A picture every ten seconds, and live after a tap: as video if the camera supports WebRTC in Home Assistant, otherwise as a series of pictures, without sound       |
+
+### Notifications
+
+Displays can show something on top of their room until it is over or somebody closes it. Set up what they
+tell by themselves under **Notifications**, globally or for a room:
+
+- **Windows and doors left open elsewhere**, after as many minutes as you like. Those in the area of the
+  room itself do not count, and the notification disappears once they are closed.
+- **Doorbells**: a sensor, an event or a button. The camera of the same device is shown, or another one
+  you choose, and a tap opens its video.
+- **Speech**: with a text-to-speech integration, the display reads them out itself, once somebody has
+  touched it since it was started. Or choose a media player for the room. The media player that Home
+  Assistant offers for a Shelly display does not work for this, as it only plays files stored on it.
+
+For everything else, use the action **Room Panels: Show notification** in an automation:
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: sensor.washing_machine
+    to: finished
+actions:
+  - action: room_panels.notify
+    data:
+      title: Washing machine
+      message: The laundry is done.
+      icon: mdi:washing-machine
+      id: laundry # replaces the one before, and hides it with room_panels.dismiss_notification
+      rooms: [living_room] # all of them without this
+      duration: 600 # in seconds, or until somebody closes it
+      speak: true
+```
+
+A notification cannot wake up a display whose screen is off.
 
 ## Setting up a Shelly Wall Display
 

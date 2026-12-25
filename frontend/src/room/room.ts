@@ -5,6 +5,7 @@ import type { HomeAssistantGateway } from "#gateway";
 import { createLocalizer } from "#i18n";
 import { tokens } from "#ui";
 import "#features";
+import "./notification-center";
 import "./room-content";
 
 /**
@@ -71,6 +72,14 @@ export class RoomView extends LitElement {
           .place=${home ? home.links.findIndex(({ slug }) => slug === this.page) : -1}
           @room-loaded=${this.remember}
         ></rp-room-content>
+        ${
+          home
+            ? html`<rp-notification-center
+                .gateway=${this.gateway}
+                .room=${home}
+              ></rp-notification-center>`
+            : nothing
+        }
       </div>
     `;
   }

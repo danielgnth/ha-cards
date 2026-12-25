@@ -1,0 +1,163 @@
+"""What displays show on top of everything else, until it is over or dismissed."""
+
+from collections.abc import Callable, Collection, Iterable
+from dataclasses import dataclass
+from datetime import datetime
+from time import monotonic
+from typing import Any, Final
+
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_call_later
+from homeassistant.util.hass_dict import HassKey
+
+from .const import DOMAIN, SIGNAL_NOTIFICATIONS_CHANGED
+from .models import RoomConfig
+from .registry import DATA_REGISTRY
+from .speech import async_speak
+
+# A display that connects later shows it, but does not start to talk about it.
+_SPOKEN_FOR_SECONDS: Final = 20
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Notification:
+    """Something to tell the people in a room."""
+
+    id: str
+    """Another one with the same id takes its place."""
+    title: str | None = None
+    message: str
+    speech: str
+    icon: str = "mdi:bell"
+    color: str | None = None
+    camera: str | None = None
+    """Its picture is shown, and a tap opens the video."""
+
+
+@dataclass(slots=True)
+class _Shown:
+    notification: Notification
+    icon: str | None
+    audio: str | None
+    shown_at: float
+    cancel: CALLBACK_TYPE | None = None
+
+
+class NotificationCenter:
+    """Knows what is shown on each display.
+
+    Lives as long as Home Assistant runs, so changing a room hides nothing.
+    """
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Initialize without any notifications."""
+        self._hass = hass
+        self._shown: dict[str, dict[str, _Shown]] = {}
+        self._occasions: dict[tuple[str, str], datetime] = {}
+
+    async def async_show(
+        self,
+        notices: Iterable[tuple[RoomConfig, Notification]],
+        *,
+        duration: float | None = None,
+        speak: bool | None = None,
+        occasion: datetime | None = None,
+    ) -> None:
+        """Show notifications, each in its room.
+
+        `speak` replaces the setting of the rooms. With an `occasion`, a room is only
+        told once about it, even if someone dismissed that.
+        """
+        notices = [
+            (room, notification)
+            for room, notification in notices
+            if occasion is None
+            or self._occasions.get((room.slug, notification.id)) != occasion
+        ]
+        icons = await self._hass.data[DATA_REGISTRY].icons.async_resolve(
+            notification.icon for _, notification in notices
+        )
+        spoken_on: set[str] = set()
+        for room, notification in notices:
+            if occasion is not None:
+                self._occasions[room.slug, notification.id] = occasion
+            audio = None
+            # Rooms can share a player.
+            if (room.announce if speak is None else speak) and (
+                room.media_player not in spoken_on
+            ):
+                audio = async_speak(self._hass, room, notification.speech)
+                if room.media_player:
+                    spoken_on.add(room.media_player)
+            self._show(
+                room.slug,
+                _Shown(notification, icons.get(notification.icon), audio, monotonic()),
+                duration,
+            )
+
+    @callback
+    def _show(self, slug: str, shown: _Shown, duration: float | None) -> None:
+        notification_id = shown.notification.id
+        self._remove(slug, notification_id)
+        if duration is not None:
+
+            @callback
+            def expire(_now: datetime) -> None:
+                shown.cancel = None
+                self.async_dismiss(notification_id, [slug])
+
+            shown.cancel = async_call_later(self._hass, duration, expire)
+        self._shown.setdefault(slug, {})[notification_id] = shown
+        async_dispatcher_send(self._hass, SIGNAL_NOTIFICATIONS_CHANGED, slug)
+
+    @callback
+    def async_dismiss(
+        self, notification_id: str, slugs: Collection[str] | None = None
+    ) -> None:
+        """Hide a notification in some rooms, or in all of them."""
+        for slug in list(self._shown) if slugs is None else slugs:
+            if self._remove(slug, notification_id):
+                async_dispatcher_send(self._hass, SIGNAL_NOTIFICATIONS_CHANGED, slug)
+
+    @callback
+    def async_end(self, notification_id: str) -> None:
+        """Hide a notification everywhere, because its reason is gone."""
+        self.async_dismiss(notification_id)
+        for key in [key for key in self._occasions if key[1] == notification_id]:
+            del self._occasions[key]
+
+    def _remove(self, slug: str, notification_id: str) -> bool:
+        shown = self._shown.get(slug, {}).pop(notification_id, None)
+        if shown and shown.cancel:
+            shown.cancel()
+        return shown is not None
+
+    @callback
+    def async_payload(
+        self, slug: str, can_read: Callable[[str], bool]
+    ) -> list[dict[str, Any]]:
+        """Return what the display of a room receives, the newest first."""
+        now = monotonic()
+        return [
+            {
+                "id": notification.id,
+                "title": notification.title,
+                "message": notification.message,
+                "icon": shown.icon,
+                "color": notification.color,
+                "camera": (
+                    {"entity": notification.camera, "name": None, "icon": None}
+                    if notification.camera and can_read(notification.camera)
+                    else None
+                ),
+                "audio": (
+                    shown.audio if now - shown.shown_at < _SPOKEN_FOR_SECONDS else None
+                ),
+            }
+            for shown in reversed(self._shown.get(slug, {}).values())
+            for notification in (shown.notification,)
+        ]
+
+
+DATA_NOTIFICATIONS: HassKey[NotificationCenter] = HassKey(f"{DOMAIN}_notifications")

@@ -1,7 +1,7 @@
 import { mdiClose } from "@mdi/js";
 import { css, html, LitElement, type TemplateResult } from "lit";
 import { customElement, property, query } from "lit/decorators.js";
-import { buttonReset, effectiveZoom } from "#ui";
+import { buttonReset, effectiveZoom, modalOpened } from "#ui";
 
 /** Must match the media query in the styles. The same limits as in Home Assistant. */
 const SHEET_QUERY = "(max-width: 870px), (max-height: 500px)";
@@ -218,9 +218,17 @@ export class Popup extends LitElement {
    */
   private ignoresClick = true;
   private closeTimer = 0;
+  private modalClosed?: (() => void) | undefined;
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.modalClosed = modalOpened();
+  }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.modalClosed?.();
+    this.modalClosed = undefined;
     window.clearTimeout(this.closeTimer);
   }
 

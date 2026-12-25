@@ -1,7 +1,7 @@
 /** Standalone page for wall displays: this room, this connection, nothing else. */
 import { ConnectionMonitor, connectStandalone, createGateway } from "#gateway";
 import type { Locale } from "#offline";
-import "#room";
+import { Speaker } from "#room";
 
 const RELOADED_FOR_KEY = "room-panels-build";
 
@@ -50,6 +50,8 @@ async function start(): Promise<void> {
 if (view) {
   view.slug = decodeURIComponent(location.pathname.split("/").filter(Boolean).pop() ?? "");
   view.addEventListener("room-loaded", (event) => reloadWhenOutdated(event.detail.build));
+  const speaker = new Speaker();
+  view.addEventListener("announcement", ({ detail }) => speaker.play(detail));
   void start();
   void prepareForOutages();
 }

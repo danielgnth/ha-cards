@@ -1,5 +1,12 @@
 import { type Connection, callService } from "home-assistant-js-websocket";
-import type { EntityChanges, EntityState, EntityStates, HouseStatus, Room } from "#domain";
+import type {
+  EntityChanges,
+  EntityState,
+  EntityStates,
+  HouseStatus,
+  PanelNotification,
+  Room,
+} from "#domain";
 import type { House, StreamMessage } from "#session";
 import { decodeEntitiesEvent, type EntitiesEvent } from "./entity-events";
 import { completeRoom, type SentRoom } from "./older-room";
@@ -22,6 +29,13 @@ export interface HomeAssistantGateway extends House {
   /** `null` means the room is not configured (yet). */
   watchRoom(slug: string, onRoom: (room: Room | null) => void): Unsubscribe;
   watchEntities(entityIds: readonly string[], watcher: EntityWatcher): Unsubscribe;
+  /** What to show on top of a room, now and whenever that changes. The newest comes first. */
+  watchNotifications(
+    slug: string,
+    onNotifications: (notifications: readonly PanelNotification[]) => void,
+  ): Unsubscribe;
+  /** Only hides it in this room. */
+  dismissNotification(slug: string, id: string): void;
   watchConnection(onChange: (connected: boolean) => void): Unsubscribe;
   callService(
     domain: string,
@@ -64,6 +78,19 @@ export function createGateway(connection: Connection): HomeAssistantGateway {
           else if (changes.size > 0) watcher.onChanges(changes);
         },
       );
+    },
+
+    watchNotifications: (slug, onNotifications) =>
+      subscribePersistently<{ notifications: readonly PanelNotification[] }>(
+        connection,
+        { type: "room_panels/subscribe_notifications", slug },
+        ({ notifications }) => onNotifications(notifications),
+      ),
+
+    dismissNotification: (slug, notification) => {
+      connection
+        .sendMessagePromise({ type: "room_panels/dismiss_notification", slug, notification })
+        .catch(() => undefined);
     },
 
     watchConnection: (onChange) => {

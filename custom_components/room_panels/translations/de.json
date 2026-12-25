@@ -27,6 +27,67 @@
   "exceptions": {
     "assets_missing": {
       "message": "Die Frontend-Dateien fehlen. Lade die Integration in HACS erneut herunter oder führe `pnpm build` aus, wenn du mit dem Quellcode arbeitest."
+    },
+    "unknown_room": {
+      "message": "Diesen Raum gibt es nicht: {room}"
+    }
+  },
+  "services": {
+    "notify": {
+      "name": "Benachrichtigung anzeigen",
+      "description": "Zeigt etwas auf Displays von Room Panels, über allem anderen.",
+      "fields": {
+        "message": {
+          "name": "Nachricht",
+          "description": "Worum es geht."
+        },
+        "title": {
+          "name": "Titel",
+          "description": "Ein paar Worte über der Nachricht."
+        },
+        "rooms": {
+          "name": "Räume",
+          "description": "Auf wessen Displays sie erscheint. Leer: auf allen."
+        },
+        "camera": {
+          "name": "Kamera",
+          "description": "Zeigt ihr Bild. Antippen öffnet das Video."
+        },
+        "icon": {
+          "name": "Symbol",
+          "description": "Leer: eine Glocke."
+        },
+        "color": {
+          "name": "Farbe",
+          "description": "Die des Symbols."
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "Wie lange sie zu sehen ist. Leer: bis jemand sie schließt."
+        },
+        "speak": {
+          "name": "Vorlesen",
+          "description": "Liest sie auch vor. Leer: wie für den Raum eingestellt."
+        },
+        "id": {
+          "name": "ID",
+          "description": "Eine weitere Benachrichtigung mit derselben ID ersetzt sie, und sie lässt sich damit ausblenden."
+        }
+      }
+    },
+    "dismiss_notification": {
+      "name": "Benachrichtigung ausblenden",
+      "description": "Blendet eine Benachrichtigung wieder aus.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "Die, mit der sie angezeigt wurde."
+        },
+        "rooms": {
+          "name": "Räume",
+          "description": "Wo sie ausgeblendet wird. Leer: überall."
+        }
+      }
     }
   }
 }

@@ -1,14 +1,8 @@
 import type { HouseAction, RoomLayout, Section, StatusCheck } from "#domain";
+import type { DraftItem } from "./draft-items";
 import type { SharedConfig } from "./shared-config";
 
 export type Side = keyof RoomLayout;
-
-export interface DraftItem {
-  readonly entity: string;
-  readonly name?: string;
-  readonly icon?: string;
-  readonly color?: readonly [red: number, green: number, blue: number];
-}
 
 /** One section for lights. */
 export interface DraftLighting {
@@ -53,6 +47,8 @@ export interface RoomConfig extends SharedConfig {
   readonly battery_below?: number;
   readonly status_ignored?: readonly string[];
   readonly cameras?: readonly DraftItem[];
+  /** Speaks notifications instead of the display itself. */
+  readonly media_player?: string;
 }
 
 export interface RoomDraft {

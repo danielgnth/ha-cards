@@ -21,6 +21,7 @@ export {
 } from "./entity";
 export { kelvinToRgb } from "./kelvin";
 export { type LightView, lightView } from "./light";
+export type { PanelNotification } from "./notification";
 export {
   completeLayout,
   type HouseAction,

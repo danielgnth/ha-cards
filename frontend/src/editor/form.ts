@@ -3,13 +3,13 @@ import { customElement, property } from "lit/decorators.js";
 import {
   type AreaList,
   type DraftHeating,
-  type DraftItem,
   type DraftLighting,
   type RoomConfig,
   type RoomDraft,
   withItems,
   withLighting,
 } from "./draft";
+import type { DraftItem } from "./draft-items";
 import type { Hass } from "./hass";
 import {
   type Defaults,
@@ -127,6 +127,7 @@ export class EditorForm extends LitElement {
       </ha-card>
       ${isPage ? nothing : this.renderRoom()}
       <ha-card>${this.renderShared("tabs")}</ha-card>
+      ${this.renderNotifications()}
       <details>
         <summary>${isPage ? texts.more_page : texts.more_room}</summary>
         ${isPage ? this.renderRoom() : this.renderHouse()}
@@ -261,6 +262,34 @@ export class EditorForm extends LitElement {
         ${this.renderShared("climate_presets")}
       </ha-card>
     `;
+  }
+
+  private renderNotifications(): TemplateResult {
+    const { texts, draft } = this;
+    return html`
+      <ha-card data-card="notifications">
+        ${this.renderShared("notifications")}
+        <div class="extra">
+          ${this.renderFields(draft.config, [
+            {
+              name: "media_player",
+              selector: { entity: { filter: { domain: "media_player" } } },
+            },
+          ])}
+        </div>
+        ${
+          draft.slug
+            ? html`<ha-button class="extra" appearance="plain" @click=${this.test}>
+                ${texts.notification_test}
+              </ha-button>`
+            : nothing
+        }
+      </ha-card>
+    `;
+  }
+
+  private test(): void {
+    this.dispatchEvent(new CustomEvent("notification-test"));
   }
 
   private renderShared(group: Group): TemplateResult {

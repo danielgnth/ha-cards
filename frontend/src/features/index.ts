@@ -5,6 +5,7 @@ import "./climate";
 import "./clock";
 import "./covers";
 import "./lights";
+import "./notifications";
 import "./scenes";
 import "./status";
 import "./tabs";

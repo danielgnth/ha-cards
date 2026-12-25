@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test, type WebSocket } from "@playwright/test";
-import { openDisplay } from "./display";
+import { act, openDisplay } from "./display";
 
 const WALL = "/wall/living_room";
 
@@ -729,3 +729,73 @@ for (const [name, width, height] of [
     await page.screenshot({ path: testInfo.outputPath(`${name}.png`), fullPage: true });
   });
 }
+
+test("the doorbell shows the camera, on top of an open popup", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 960, height: 480 });
+  await openLight(page, "Ceiling");
+  await expect(page.getByRole("dialog", { name: "Ceiling" })).toBeVisible();
+  await act(page, "input_button.press", { entity_id: "input_button.doorbell" });
+  const bell = page.locator("rp-notification");
+  await expect(bell).toContainText("Someone is at the door");
+  // The popup does not cover it.
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("doorbell-over-popup.png") });
+  const picture = bell.locator("rp-camera-tile img");
+  await expect
+    .poll(() => picture.evaluate((image) => (image as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+  await page.screenshot({ path: testInfo.outputPath("doorbell.png") });
+  await bell.locator(".content").tap();
+  await expect(page.locator("rp-camera-dialog").getByRole("dialog")).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("doorbell-video.png") });
+  await page.locator("rp-camera-dialog").getByRole("button", { name: "Close" }).tap();
+  await expect(page.locator("rp-camera-dialog")).toHaveCount(0);
+
+  // Beside it, a tap leads back to the popup.
+  await page.touchscreen.tap(60, 400);
+  await page.getByRole("dialog", { name: "Ceiling" }).getByRole("button", { name: "Close" }).tap();
+  await expect(page.getByRole("dialog", { name: "Ceiling" })).toBeHidden();
+  await bell.getByRole("button", { name: "Close" }).tap();
+  await expect(bell).toHaveCount(0);
+});
+
+test("automations show and hide notifications, whatever tab is open", async ({
+  page,
+}, testInfo) => {
+  await page.getByRole("button", { name: "Garden" }).tap();
+  await expect(page.locator("rp-cover-tile .name").first()).toHaveText("Awning");
+  const show = (data: object): Promise<void> =>
+    act(page, "room_panels.notify", { rooms: ["living_room"], speak: false, ...data });
+  await show({
+    message: "The washing machine is done.",
+    id: "laundry",
+    icon: "mdi:washing-machine",
+  });
+  await show({
+    title: "Kitchen window",
+    message: "Kitchen · Open since 14:32",
+    icon: "mdi:window-open-variant",
+    color: [66, 165, 245],
+    id: "window",
+  });
+  const shown = page.locator("rp-notification");
+  await expect(shown).toHaveCount(2);
+  for (const [width, height] of [
+    [480, 480],
+    [1280, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: testInfo.outputPath(`notifications-${width}.png`) });
+    // Rounded, as the page is scaled.
+    for (const card of await shown.all()) await expect(card).toBeInViewport({ ratio: 0.99 });
+  }
+  await act(page, "room_panels.dismiss_notification", { id: "window" });
+  await expect(shown).toHaveText(/The washing machine is done/);
+  await shown.getByRole("button", { name: "Close" }).tap();
+  await expect(shown).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator("rp-scenes")).toBeVisible();
+  await expect(shown).toHaveCount(0);
+});

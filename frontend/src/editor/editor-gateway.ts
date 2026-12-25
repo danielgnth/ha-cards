@@ -28,6 +28,8 @@ export interface EditorGateway {
   /** Logs in the display that shows this code. */
   pairDisplay(code: string): Promise<Display>;
   removeDisplay(id: string): Promise<void>;
+  /** Shows something on the displays of a room. */
+  notify(slug: string, title: string, message: string): Promise<void>;
 }
 
 export function createEditorGateway(connection: Connection): EditorGateway {
@@ -44,6 +46,13 @@ export function createEditorGateway(connection: Connection): EditorGateway {
     displays: () => send("displays"),
     pairDisplay: (code) => send("pair_display", { code }),
     removeDisplay: (id) => send("remove_display", { display_id: id }),
+    notify: (slug, title, message) =>
+      connection.sendMessagePromise({
+        type: "call_service",
+        domain: "room_panels",
+        service: "notify",
+        service_data: { rooms: [slug], title, message, id: "test", duration: 30 },
+      }),
   };
 }
 

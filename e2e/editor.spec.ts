@@ -212,6 +212,30 @@ test("changes the size of the buttons and tabs", async ({ page }, testInfo) => {
   await expect.poll(() => height(button)).toBe(32);
 });
 
+test("sets up notifications and shows a test", async ({ page, context }, testInfo) => {
+  const display = await context.newPage();
+  await display.goto("/wall/living_room");
+  await expect(display.locator("rp-scenes")).toBeVisible();
+  const card = editor(page).locator('ha-card[data-card="notifications"]');
+  await card.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("editor-notifications.png"), fullPage: true });
+  await card.getByRole("button", { name: "Show a test" }).click();
+  await expect(editor(page).getByText("Sent, with the settings")).toBeVisible();
+  const shown = display.locator("rp-notification");
+  await expect(shown).toContainText("Living room");
+  await expect(preview(page).locator("rp-notification")).toHaveCount(0);
+  await shown.getByRole("button", { name: "Close" }).click();
+  await expect(shown).toHaveCount(0);
+
+  // The global settings have the same, except for what belongs to a single display.
+  await card.getByRole("radio", { name: "Global" }).click();
+  await expect(card.locator("rp-editor-items")).toHaveCount(0);
+  await expect(card.getByText("Speak on this player")).toBeVisible();
+  await editor(page).locator(".discard").click();
+  await expect(card.locator("li")).toHaveCount(1);
+});
+
 test("creates and deletes a room", async ({ page }) => {
   await editor(page).getByRole("button", { name: "New room" }).click();
   const name = editor(page).locator("rp-editor-form").getByRole("textbox", { name: /^Name/ });

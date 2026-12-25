@@ -282,6 +282,7 @@ export class RoomPanelsEditor extends LitElement {
         .others=${saved.filter((room) => room.slug !== draft.slug)}
         @draft-changed=${this.change}
         @fill-from-area=${this.fillFromArea}
+        @notification-test=${this.testNotification}
       ></rp-editor-form>`,
     )}`;
   }
@@ -444,6 +445,16 @@ export class RoomPanelsEditor extends LitElement {
         await this.load(slug);
       }
       this.notice = { type: "success", text: this.texts.saved };
+    });
+  }
+
+  private async testNotification(): Promise<void> {
+    const { texts, draft } = this;
+    const { slug } = draft;
+    if (!slug) return;
+    await this.attempt(async () => {
+      await this.editorGateway.notify(slug, draft.name, texts.notification_test_message);
+      this.notice = { type: "success", text: texts.notification_test_sent };
     });
   }
 

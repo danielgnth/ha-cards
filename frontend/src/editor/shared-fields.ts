@@ -3,11 +3,15 @@ import { customElement, property } from "lit/decorators.js";
 import { completeLayout, type RoomLayout } from "#domain";
 import { buttonReset } from "#ui";
 import type { RoomDraft } from "./draft";
+import type { DraftDoorbell } from "./draft-items";
 import type { Hass } from "./hass";
 import type { Group, SharedConfig } from "./shared-config";
 import type { EditorTexts } from "./texts";
+import "./items";
 import "./layout";
 
+/** Must match `DOORBELL_DOMAINS` of the integration. */
+const DOORBELL_DOMAINS = ["binary_sensor", "event", "input_button"];
 const PRESETS = ["none", "frost", "eco", "comfort", "boost", "away", "sleep"];
 
 const pixelField = (name: keyof SharedConfig, max: number, min = 0): object => ({
@@ -69,10 +73,13 @@ export class EditorShared extends LitElement {
         color: var(--text-primary-color, #ffffff);
       }
       .fields {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
         margin-top: 8px;
       }
       p {
-        margin: 8px 0 0;
+        margin: -8px 0 0;
         color: var(--secondary-text-color);
         font-size: 13px;
       }
@@ -151,12 +158,59 @@ export class EditorShared extends LitElement {
             },
           },
         ]);
+      case "notifications":
+        return this.renderNotifications();
       case "tabs":
         return html`
           ${this.others.length > 0 ? this.renderForm([this.linksField, TAB_NAMES_FIELD]) : nothing}
           <p>${texts.tabs_help}</p>
         `;
     }
+  }
+
+  private renderNotifications(): TemplateResult {
+    const { texts, config } = this;
+    return html`
+      ${this.renderForm([
+        {
+          name: "openings_after",
+          selector: {
+            number: { min: 0, max: 60, step: 5, mode: "slider", unit_of_measurement: "min" },
+          },
+        },
+        ...(config.openings_after
+          ? [
+              {
+                name: "openings_ignored",
+                selector: {
+                  entity: { multiple: true, filter: { domain: ["binary_sensor", "cover"] } },
+                },
+              },
+            ]
+          : []),
+      ])}
+      <rp-editor-items
+        data-list="doorbells"
+        .hass=${this.hass}
+        .texts=${texts}
+        .items=${config.doorbells ?? []}
+        .domain=${DOORBELL_DOMAINS}
+        .addLabel=${texts.add_doorbell}
+        .withCamera=${true}
+        @items-changed=${this.changeDoorbells}
+      ></rp-editor-items>
+      ${this.renderForm([
+        { name: "announce", selector: { boolean: {} } },
+        ...(config.announce
+          ? [{ name: "tts_engine", selector: { entity: { filter: { domain: "tts" } } } }]
+          : []),
+      ])}
+      <p>${texts.notifications_help}</p>
+    `;
+  }
+
+  private changeDoorbells(event: CustomEvent<readonly DraftDoorbell[]>): void {
+    this.announce({ doorbells: event.detail });
   }
 
   private get languageField(): object {

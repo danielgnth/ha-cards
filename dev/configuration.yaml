@@ -44,6 +44,9 @@ input_boolean:
   heater: { name: Heater, initial: false }
   floor_heater: { name: Floor heater, initial: false }
 
+input_button:
+  doorbell: { name: Doorbell }
+
 scene:
   - name: "On"
     icon: mdi:lightbulb-on

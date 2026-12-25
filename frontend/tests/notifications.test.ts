@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { PanelNotification } from "#domain";
+import type { HomeAssistantGateway } from "#gateway";
+import { Speaker } from "#room";
+import { room } from "./helpers";
+
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+});
+
+const notification = (overrides: Partial<PanelNotification> = {}): PanelNotification => ({
+  id: "a",
+  title: null,
+  message: "Hello",
+  icon: null,
+  color: null,
+  camera: null,
+  audio: null,
+  ...overrides,
+});
+
+describe("notification center", () => {
+  const open = async () => {
+    let send: (notifications: readonly PanelNotification[]) => void = () => undefined;
+    const gateway = {
+      watchNotifications: vi.fn((_slug: string, onNotifications: typeof send) => {
+        send = onNotifications;
+        return () => undefined;
+      }),
+      watchEntities: vi.fn(() => vi.fn()),
+      dismissNotification: vi.fn(),
+    };
+    const center = document.createElement("rp-notification-center");
+    center.gateway = gateway as unknown as HomeAssistantGateway;
+    center.room = room();
+    const announced: string[] = [];
+    center.addEventListener("announcement", ({ detail }) => announced.push(detail));
+    document.body.append(center);
+    await center.updateComplete;
+    const receive = async (...notifications: PanelNotification[]) => {
+      send(notifications);
+      await center.updateComplete;
+    };
+    const cards = () => [...(center.shadowRoot?.querySelectorAll("rp-notification") ?? [])];
+    return { announced, cards, center, gateway, receive };
+  };
+
+  test("hides a dismissed one at once, and tells Home Assistant", async () => {
+    const { cards, center, gateway, receive } = await open();
+    await receive(notification(), notification({ id: "b", title: "Door" }));
+    expect(cards()).toHaveLength(2);
+    cards()[1]?.dispatchEvent(new CustomEvent("notification-closed"));
+    await center.updateComplete;
+    expect(cards().map((card) => card.notification.id)).toEqual(["a"]);
+    expect(gateway.dismissNotification).toHaveBeenCalledExactlyOnceWith("living_room", "b");
+  });
+
+  test("announces each speech once, also after a reconnect", async () => {
+    const { announced, receive } = await open();
+    const spoken = notification({ audio: "/one.mp3" });
+    await receive(spoken);
+    await receive(notification({ id: "b", audio: "/two.mp3" }), spoken);
+    expect(announced).toEqual(["/one.mp3", "/two.mp3"]);
+  });
+
+  test("receives the camera as long as it is shown, and then nothing", async () => {
+    const { center, cards, gateway, receive } = await open();
+    const camera = { entity: "camera.door", name: null, icon: null };
+    expect(gateway.watchEntities).not.toHaveBeenCalled();
+    await receive(notification({ camera }));
+    expect(gateway.watchEntities).toHaveBeenLastCalledWith(["camera.door"], expect.anything());
+    cards()[0]?.dispatchEvent(new CustomEvent("notification-opened"));
+    await center.updateComplete;
+    // The notification is over, but somebody still looks at the video.
+    await receive();
+    expect(gateway.watchEntities).toHaveBeenCalledOnce();
+    const popup = center.shadowRoot?.querySelector("rp-camera-popup");
+    expect(popup?.camera).toEqual(camera);
+    popup?.dispatchEvent(new CustomEvent("closed"));
+    expect(gateway.watchEntities).toHaveBeenLastCalledWith([], expect.anything());
+  });
+
+  test("starts over in another room", async () => {
+    const { cards, center, gateway, receive } = await open();
+    await receive(notification());
+    center.room = room({ slug: "garden" });
+    await center.updateComplete;
+    expect(cards()).toHaveLength(0);
+    expect(gateway.watchNotifications.mock.calls.map(([slug]) => slug)).toEqual([
+      "living_room",
+      "garden",
+    ]);
+  });
+});
+
+describe("speaker", () => {
+  let audio: HTMLAudioElement;
+  beforeEach(() => {
+    vi.stubGlobal(
+      "Audio",
+      class {
+        constructor() {
+          audio = document.createElement("audio");
+          audio.play = vi.fn(async () => undefined);
+          // biome-ignore lint/correctness/noConstructorReturn: stands in for a built-in one
+          return audio;
+        }
+      },
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  test("speaks one after the other", () => {
+    const speaker = new Speaker();
+    speaker.play("/one.mp3");
+    speaker.play("/two.mp3");
+    expect(audio.src).toContain("/one.mp3");
+    audio.dispatchEvent(new Event("ended"));
+    expect(audio.src).toContain("/two.mp3");
+    audio.dispatchEvent(new Event("error"));
+    speaker.play("/three.mp3");
+    expect(audio.src).toContain("/three.mp3");
+  });
+
+  test("goes on if the browser refuses, and is allowed to after a touch", async () => {
+    const speaker = new Speaker();
+    vi.mocked(audio.play).mockRejectedValueOnce(new DOMException("", "NotAllowedError"));
+    speaker.play("/one.mp3");
+    await Promise.resolve();
+    await Promise.resolve();
+    window.dispatchEvent(new Event("click"));
+    expect(audio.src).toContain("data:audio/wav");
+    audio.dispatchEvent(new Event("ended"));
+    speaker.play("/two.mp3");
+    expect(audio.src).toContain("/two.mp3");
+  });
+});

@@ -22,6 +22,8 @@ export function createPreviewGateway(gateway: HomeAssistantGateway): PreviewGate
       current = room;
       for (const listener of listeners) listener(room);
     },
+    // They belong to real displays.
+    watchNotifications: () => () => undefined,
     watchRoom: (slug, onRoom) => {
       if (slug !== PREVIEW_SLUG) return gateway.watchRoom(slug, onRoom);
       listeners.add(onRoom);

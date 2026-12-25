@@ -136,6 +136,21 @@ Live video follows Home Assistant's own player: `live-stream.ts` exchanges WebRT
 WebSocket connection. If that fails or takes too long, the popup shows the pictures of
 `camera_proxy_stream`, which every camera has. The development home has no camera with video.
 
+### Notifications
+
+`notifications.py` holds what each display shows, so that a display that connects later or reloads shows
+the same. `reminders.py` adds windows and the doorbell, `services.py` what automations send. The display
+gets the whole list with `room_panels/subscribe_notifications`, and only subscribes to the state of a
+camera while its notification is there.
+
+`rp-notification-center` belongs to the room of the display, whatever tab is open. It is an open
+`<dialog>` above the page. A popup makes everything else inert, so if one is open when a notification
+arrives, it opens as a modal of its own on top of that. `ui/modals.ts` counts the popups.
+
+Home Assistant cannot play anything on a Shelly's speaker: its media player only takes numbers of files
+stored there. So `speech.py` sends the address of the speech, and `Speaker` plays it on the wall page.
+WebViews only allow that for an element that a touch has started once.
+
 ### Losing the connection
 
 The library reconnects by itself, but does not say how that goes. `openSocket()` in
@@ -188,7 +203,7 @@ may import, as `#name`. `.dependency-cruiser.mjs` defines who may use whom and e
 | `session`    | What features get: states, actions, texts. `RoomElement` base class  | domain, i18n                     |
 | `gateway`    | The only code that talks to Home Assistant                           | domain, session                  |
 | `features/*` | Scenes, lights, covers, climate, tabs, clock. Do not know each other | domain, i18n, session, ui, popup |
-| `room`       | Puts the features together                                           | all of the above                 |
+| `room`       | Puts the features together, and notifications on top                 | all of the above but popup       |
 | `pairing`    | Shows the code that logs in a display                                | gateway, ui                      |
 | `offline`    | Covers a wall display while Home Assistant is out of reach           | gateway, ui                      |
 | `editor`     | The page in the sidebar: form, preview, and its own commands         | domain, gateway, room, ui        |

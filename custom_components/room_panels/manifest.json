@@ -1,6 +1,7 @@
 {
   "domain": "room_panels",
   "name": "Room Panels",
+  "after_dependencies": ["tts"],
   "codeowners": ["@danielgnth"],
   "config_flow": true,
   "dependencies": ["frontend", "http", "panel_custom", "websocket_api"],

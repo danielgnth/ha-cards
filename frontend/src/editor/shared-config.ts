@@ -1,4 +1,5 @@
 import { completeLayout, type RoomLayout } from "#domain";
+import type { DraftDoorbell } from "./draft-items";
 
 /** `system` is the one Home Assistant is set to. */
 export type Language = "system" | "de" | "en";
@@ -16,10 +17,18 @@ export interface SharedConfig {
   readonly climate_presets?: readonly string[];
   readonly links?: readonly string[];
   readonly tab_names?: boolean;
+  /** Minutes until a display tells about an open window elsewhere, or 0 for never. */
+  readonly openings_after?: number;
+  readonly openings_ignored?: readonly string[];
+  readonly doorbells?: readonly DraftDoorbell[];
+  /** Also speaks notifications. */
+  readonly announce?: boolean;
+  /** Without it, the integration chooses one. */
+  readonly tts_engine?: string;
 }
 
-/** The global settings. The integration fills in all but the layout. */
-export type Defaults = SharedConfig & Required<Omit<SharedConfig, "layout">>;
+/** The global settings. The integration fills in most of them. */
+export type Defaults = SharedConfig & Required<Omit<SharedConfig, "layout" | "tts_engine">>;
 
 /** Fields that follow the global settings together, or not at all. */
 export const GROUPS = {
@@ -30,6 +39,7 @@ export const GROUPS = {
   sizes: ["button_size", "tab_size"],
   climate_presets: ["climate_presets"],
   tabs: ["links", "tab_names"],
+  notifications: ["openings_after", "openings_ignored", "doorbells", "announce", "tts_engine"],
 } as const satisfies Record<string, readonly (keyof SharedConfig)[]>;
 
 export type Group = keyof typeof GROUPS;

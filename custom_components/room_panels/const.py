@@ -7,9 +7,11 @@ DOMAIN: Final = "room_panels"
 CONF_DEV_SERVER: Final = "dev_server"
 
 CONF_ACTIONS: Final = "actions"
+CONF_ANNOUNCE: Final = "announce"
 CONF_AREA: Final = "area"
 CONF_BATTERY_BELOW: Final = "battery_below"
 CONF_BUTTON_SIZE: Final = "button_size"
+CONF_CAMERA: Final = "camera"
 CONF_CAMERAS: Final = "cameras"
 CONF_CLIMATE: Final = "climate"
 CONF_CLOCK: Final = "clock"
@@ -22,6 +24,7 @@ CONF_COVERS_COLLAPSED: Final = "covers_collapsed"
 CONF_COVER_TARGETS: Final = "cover_targets"
 CONF_DEFAULTS: Final = "defaults"
 CONF_DISPLAY_USER: Final = "display_user"
+CONF_DOORBELLS: Final = "doorbells"
 CONF_ENTITY: Final = "entity"
 CONF_HEATING: Final = "heating"
 CONF_HOUSE_ACTIONS: Final = "house_actions"
@@ -36,7 +39,10 @@ CONF_LIGHTS: Final = "lights"
 CONF_LIGHTS_BUTTONS: Final = "lights_buttons"
 CONF_LIGHTS_COLLAPSED: Final = "lights_collapsed"
 CONF_LINKS: Final = "links"
+CONF_MEDIA_PLAYER: Final = "media_player"
 CONF_NAME: Final = "name"
+CONF_OPENINGS_AFTER: Final = "openings_after"
+CONF_OPENINGS_IGNORED: Final = "openings_ignored"
 CONF_POPUP_SPACING: Final = "popup_spacing"
 CONF_ROOMS: Final = "rooms"
 CONF_SCENES: Final = "scenes"
@@ -49,6 +55,7 @@ CONF_TAB_NAMES: Final = "tab_names"
 CONF_TAB_SIZE: Final = "tab_size"
 CONF_TEMPERATURE: Final = "temperature"
 CONF_TOP_SPACING: Final = "top_spacing"
+CONF_TTS_ENGINE: Final = "tts_engine"
 
 SECTIONS: Final = (
     "scenes",
@@ -93,6 +100,8 @@ COVER_ACTION_DOMAINS: Final = (
     "script",
 )
 
+DOORBELL_DOMAINS: Final = ("binary_sensor", "event", "input_button")
+
 # The one Home Assistant is set to. Not empty, because a room without a language
 # follows the default instead.
 LANGUAGE_SYSTEM: Final = "system"
@@ -119,4 +128,5 @@ SIDEBAR_URL_PREFIX: Final = "room-"
 PANEL_ELEMENT: Final = "room-panels-panel"
 EDITOR_ELEMENT: Final = "room-panels-editor"
 
+SIGNAL_NOTIFICATIONS_CHANGED: Final = "room_panels_notifications_changed"
 SIGNAL_ROOMS_CHANGED: Final = "room_panels_rooms_changed"

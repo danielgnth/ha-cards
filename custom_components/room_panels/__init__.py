@@ -11,8 +11,11 @@ from homeassistant.helpers.typing import ConfigType
 from .assets import ASSET_DIRECTORY, Assets, AssetsMissingError
 from .const import CONF_DEV_SERVER, DOMAIN, STATIC_URL
 from .editor import async_register_editor
+from .notifications import DATA_NOTIFICATIONS, NotificationCenter
 from .pairing import DATA_PAIRING, DisplayPairing
 from .registry import DATA_REGISTRY, RoomRegistry
+from .reminders import Reminders
+from .services import async_register_services
 from .sidebar import async_add_dashboard, async_add_editor
 from .store import (
     async_migrate_sections,
@@ -30,6 +33,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up what cannot be removed again: routes and commands."""
     hass.data[DATA_REGISTRY] = RoomRegistry(hass)
     hass.data[DATA_PAIRING] = DisplayPairing(hass)
+    hass.data[DATA_NOTIFICATIONS] = NotificationCenter(hass)
     if await hass.async_add_executor_job(ASSET_DIRECTORY.is_dir):
         await hass.http.async_register_static_paths(
             [StaticPathConfig(STATIC_URL, str(ASSET_DIRECTORY), cache_headers=True)]
@@ -40,6 +44,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.http.register_view(PairingClaimView())
     async_register_commands(hass)
     async_register_editor(hass)
+    async_register_services(hass)
     return True
 
 
@@ -68,6 +73,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     registry = hass.data[DATA_REGISTRY]
     registry.async_load(rooms, assets, default_language(entry))
     entry.async_on_unload(registry.async_unload)
+
+    reminders = Reminders(hass, rooms)
+    reminders.async_start()
+    entry.async_on_unload(reminders.async_stop)
 
     # Rooms are part of the entry, so saving one ends up here as well.
     entry.async_on_unload(entry.add_update_listener(_async_reload))

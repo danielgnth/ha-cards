@@ -14,9 +14,11 @@ from homeassistant.util import slugify
 from .const import (
     ACTION_DOMAINS,
     CONF_ACTIONS,
+    CONF_ANNOUNCE,
     CONF_AREA,
     CONF_BATTERY_BELOW,
     CONF_BUTTON_SIZE,
+    CONF_CAMERA,
     CONF_CAMERAS,
     CONF_CLIMATE,
     CONF_CLIMATE_PRESETS,
@@ -28,6 +30,7 @@ from .const import (
     CONF_COVERS,
     CONF_COVERS_COLLAPSED,
     CONF_DEFAULTS,
+    CONF_DOORBELLS,
     CONF_ENTITY,
     CONF_HEATING,
     CONF_HOUSE_ACTIONS,
@@ -42,7 +45,10 @@ from .const import (
     CONF_LIGHTS_BUTTONS,
     CONF_LIGHTS_COLLAPSED,
     CONF_LINKS,
+    CONF_MEDIA_PLAYER,
     CONF_NAME,
+    CONF_OPENINGS_AFTER,
+    CONF_OPENINGS_IGNORED,
     CONF_POPUP_SPACING,
     CONF_ROOMS,
     CONF_SCENES,
@@ -55,12 +61,14 @@ from .const import (
     CONF_TAB_SIZE,
     CONF_TEMPERATURE,
     CONF_TOP_SPACING,
+    CONF_TTS_ENGINE,
     COVER_ACTION_DOMAINS,
     DEFAULT_BUTTON_SIZE,
     DEFAULT_POPUP_SPACING,
     DEFAULT_SECTION_SPACING,
     DEFAULT_TAB_SIZE,
     DEFAULT_TOP_SPACING,
+    DOORBELL_DOMAINS,
     HOUSE_ACTIONS,
     LANGUAGE_SYSTEM,
     LANGUAGES,
@@ -90,6 +98,13 @@ def _items(*domains: str) -> list[Any]:
 
 
 _ITEMS = _items()
+
+_DOORBELL = {
+    probatio.Required(CONF_ENTITY): cv.entity_domain(list(DOORBELL_DOMAINS)),
+    probatio.Optional(CONF_NAME): cv.string,
+    probatio.Optional(CONF_ICON): cv.icon,
+    probatio.Optional(CONF_CAMERA): cv.entity_domain("camera"),
+}
 
 _LIGHTING = {
     probatio.Optional(CONF_NAME): cv.string,
@@ -127,6 +142,13 @@ _SHARED: dict[Any, Any] = {
     probatio.Optional(CONF_CLIMATE_PRESETS): [cv.string],
     probatio.Optional(CONF_LINKS): [cv.string],
     probatio.Optional(CONF_TAB_NAMES): cv.boolean,
+    probatio.Optional(CONF_OPENINGS_AFTER): probatio.All(
+        probatio.Coerce(int), probatio.Range(min=0, max=24 * 60)
+    ),
+    probatio.Optional(CONF_OPENINGS_IGNORED): [cv.entity_id],
+    probatio.Optional(CONF_DOORBELLS): [_DOORBELL],
+    probatio.Optional(CONF_ANNOUNCE): cv.boolean,
+    probatio.Optional(CONF_TTS_ENGINE): cv.entity_domain("tts"),
 }
 
 _DEFAULTS_SCHEMA = probatio.Schema(_SHARED)
@@ -157,11 +179,17 @@ _CONFIG_SCHEMA = probatio.Schema(
         ),
         probatio.Optional(CONF_STATUS_IGNORED): [cv.entity_id],
         probatio.Optional(CONF_CAMERAS): _items("camera"),
+        probatio.Optional(CONF_MEDIA_PLAYER): cv.entity_domain("media_player"),
     }
 )
 
-# Here an empty list differs from following the default: no tabs, or all presets.
-_MAY_BE_EMPTY = (CONF_CLIMATE_PRESETS, CONF_LINKS)
+# Here an empty list differs from following the default, such as no tabs.
+_MAY_BE_EMPTY = (
+    CONF_CLIMATE_PRESETS,
+    CONF_DOORBELLS,
+    CONF_LINKS,
+    CONF_OPENINGS_IGNORED,
+)
 
 
 class RoomError(StrEnum):
@@ -214,7 +242,7 @@ def clean_defaults(defaults: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def stored_defaults(entry: ConfigEntry) -> dict[str, Any]:
-    """Return the settings for all rooms. Only the layout can be missing."""
+    """Return the settings for all rooms. The layout and the voice can be missing."""
     return {
         CONF_LANGUAGE: LANGUAGE_SYSTEM,
         CONF_CLOCK: False,
@@ -226,6 +254,10 @@ def stored_defaults(entry: ConfigEntry) -> dict[str, Any]:
         CONF_CLIMATE_PRESETS: [],
         CONF_LINKS: [],
         CONF_TAB_NAMES: True,
+        CONF_OPENINGS_AFTER: 0,
+        CONF_OPENINGS_IGNORED: [],
+        CONF_DOORBELLS: [],
+        CONF_ANNOUNCE: False,
         **entry.data.get(CONF_DEFAULTS, {}),
     }
 

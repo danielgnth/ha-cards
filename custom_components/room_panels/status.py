@@ -23,15 +23,12 @@ from homeassistant.core import (
     State,
     callback,
 )
-from homeassistant.helpers import (
-    area_registry as ar,
-    device_registry as dr,
-    entity_registry as er,
-)
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_call_later
 
 from .const import SIGNAL_ROOMS_CHANGED
+from .places import async_area_of
 from .registry import DATA_REGISTRY
 
 _BATTERY: Final = "battery"
@@ -39,6 +36,7 @@ _OPENINGS: Final = {"door", "garage_door", "opening", "window"}
 _COVER_OPENINGS: Final = {"door", "garage", "gate", "window"}
 _ALARMS: Final = {"carbon_monoxide", "gas", "heat", "moisture", "smoke"}
 _UNLOCKED: Final = {"open", "opening", "unlocked", "unlocking", "jammed"}
+OPENING_DOMAINS: Final = ("binary_sensor", "cover")
 _DOMAINS: Final = ("binary_sensor", "cover", "lock", "sensor", "update")
 
 # Several states often change together, for example when a bridge reconnects.
@@ -76,6 +74,11 @@ def _check(state: State, battery_below: int) -> str | None:
         case "update" if state.state == STATE_ON:
             return "updates"
     return None
+
+
+def is_open(state: State) -> bool:
+    """Return if this is an open window, door or garage."""
+    return _check(state, 0) == "openings"
 
 
 def _level(state: State) -> float | None:
@@ -143,16 +146,11 @@ def _item(
     *,
     by_device: bool,
 ) -> dict[str, Any]:
-    device = (
-        dr.async_get(hass).async_get(entry.device_id)
-        if entry and entry.device_id
-        else None
-    )
-    area_id = (entry and entry.area_id) or (device and device.area_id)
-    area = ar.async_get(hass).async_get_area(area_id) if area_id else None
+    area = async_area_of(hass, state.entity_id)
     name = state.name
-    if by_device and device:
-        name = device.name_by_user or device.name or name
+    if by_device and entry and entry.device_id:
+        device = dr.async_get(hass).async_get(entry.device_id)
+        name = (device and (device.name_by_user or device.name)) or name
     return {
         "entity": state.entity_id,
         "name": name,

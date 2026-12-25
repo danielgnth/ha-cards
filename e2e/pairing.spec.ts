@@ -23,7 +23,7 @@ async function readCode(display: Page): Promise<string> {
 
 test("a display is logged in with a code and out again", async ({ page, browser }, testInfo) => {
   await page.goto("/room-panels");
-  await page.getByRole("button", { name: "Displays" }).click({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Displays", exact: true }).click({ timeout: 30_000 });
   const displays = page.locator("rp-editor-displays");
   const input = displays.getByLabel("Code on the display");
 
