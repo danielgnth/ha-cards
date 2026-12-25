@@ -151,6 +151,16 @@ async def test_refuses_unusable_defaults(call, loaded, defaults) -> None:
         ({"slug": "gone", "name": "A", "config": {}}, "room_missing"),
         ({"name": "A", "config": {"heating": [{"climate": "nonsense"}]}}, "invalid"),
         ({"name": "A", "config": {"unknown": 1}}, "invalid"),
+        ({"name": "A", "config": {"plan": {"shapes": [{"x": 0}]}}}, "invalid"),
+        (
+            {
+                "name": "A",
+                "config": {
+                    "plan": {"lights": [{"entity": "light.a", "x": 25, "y": 0}]}
+                },
+            },
+            "invalid",
+        ),
         ({"name": "A", "config": {"cover_actions": [{"entity": "lock.a"}]}}, "invalid"),
         ({"name": "A", "config": {"layout": {"left": ["nonsense"]}}}, "invalid"),
     ],

@@ -5,6 +5,7 @@ from datetime import timedelta
 import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+from custom_components.room_panels.registry import DATA_REGISTRY
 from custom_components.room_panels.websocket import RELOAD_GRACE_SECONDS
 from homeassistant.auth.permissions import PolicyPermissions
 from homeassistant.core import HomeAssistant
@@ -81,6 +82,48 @@ async def test_sends_buttons_and_language(hass: HomeAssistant, loaded, client) -
     [sent_action] = sent["cover_actions"]
     assert (sent_action["entity"], sent_action["name"]) == ("scene.half", "Half")
     assert sent_action["icon"].startswith("M")
+
+
+PLAN = {
+    "tap": "room",
+    "shapes": [
+        {
+            "name": "Office",
+            "icon": "mdi:desk",
+            "action": "script.work",
+            "x": 0,
+            "y": 0.5,
+            "width": 12,
+            "height": 8,
+        },
+        {"kind": "building", "x": 12, "y": 0, "width": 4, "height": 4},
+    ],
+    "lights": [
+        {"entity": "light.a", "x": 3, "y": 4},
+        {"entity": "switch.b", "name": "B", "x": 6, "y": 4, "shape": "beam"},
+    ],
+}
+
+
+async def test_sends_the_floor_plan(hass: HomeAssistant, loaded, client) -> None:
+    assert (await subscribe(client, "living_room"))["plan"] is None
+    set_rooms(hass, loaded, living_room={"name": "Office", "plan": PLAN})
+    await hass.async_block_till_done()
+    plan = (await client.receive_json())["event"]["room"]["plan"]
+    office, building = plan["shapes"]
+    assert (plan["name"], plan["tap"]) == (None, "room")
+    assert (office["kind"], office["y"], office["action"]) == (
+        "room",
+        0.5,
+        "script.work",
+    )
+    assert office["icon"].startswith("M")
+    assert (building["name"], building["icon"]) == (None, None)
+    first, second = plan["lights"]
+    assert (first["shape"], first["reach"], first["name"]) == ("around", 8, None)
+    assert (second["shape"], second["angle"], second["name"]) == ("beam", 70, "B")
+    # They count as lights of the house.
+    assert hass.data[DATA_REGISTRY].lights == {"light.a", "switch.b"}
 
 
 async def test_an_entity_can_look_different_in_two_places(
@@ -160,13 +203,15 @@ async def test_leaves_out_what_the_user_may_not_see(
     )
     stored = loaded.data["rooms"]["living_room"]
     ignored = {"status_ignored": ["scene.ignored", "lock.secret"]}
-    set_rooms(hass, loaded, living_room={**stored, **ignored})
+    set_rooms(hass, loaded, living_room={**stored, **ignored, "plan": PLAN})
     await hass.async_block_till_done()
     client = await hass_ws_client(hass, hass_read_only_access_token)
     room = await subscribe(client, "living_room")
     assert [scene["entity"] for scene in room["scenes"]] == ["scene.on"]
     assert (room["covers"], room["cover_targets"], room["heating"]) == ([], [], [])
     assert room["status"]["ignored"] == ["scene.ignored"]
+    assert room["plan"]["lights"] == []
+    assert [shape["action"] for shape in room["plan"]["shapes"]] == [None, None]
 
 
 async def test_resolves_links_to_other_rooms(

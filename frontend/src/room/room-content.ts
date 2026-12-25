@@ -173,6 +173,7 @@ function hasContent(room: Room, section: Section): boolean {
     return room.covers.length + room.cover_targets.length + room.cover_actions.length > 0;
   }
   if (section === "lights") return room.lighting.length > 0;
+  if (section === "plan") return (room.plan?.shapes.length ?? 0) > 0;
   if (section === "climate") return room.heating.length > 0;
   if (section === "actions") return room.actions.length + room.house_actions.length > 0;
   if (section === "status") return room.status.checks.length > 0;
@@ -182,10 +183,16 @@ function hasContent(room: Room, section: Section): boolean {
 function renderSection(
   section: Section,
   session: RoomSession,
-): TemplateResult | readonly TemplateResult[] {
+): TemplateResult | readonly TemplateResult[] | typeof nothing {
   switch (section) {
     case "scenes":
       return html`<rp-scenes .session=${session}></rp-scenes>`;
+    case "plan": {
+      const { plan } = session.room;
+      return plan
+        ? html`<rp-light-plan .session=${session} .plan=${plan}></rp-light-plan>`
+        : nothing;
+    }
     case "lights":
       return session.room.lighting.map(
         (lighting) => html`<rp-lights .session=${session} .lighting=${lighting}></rp-lights>`,

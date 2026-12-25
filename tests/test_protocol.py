@@ -49,6 +49,22 @@ def test_the_rows_of_lists_match(field, draft, model) -> None:
     assert keys(row) == typed == {field.name for field in fields(model)}
 
 
+@pytest.mark.parametrize(
+    ("name", "draft", "model"),
+    [
+        ("shapes", drafts.DraftShape, models.PlanShape),
+        ("lights", drafts.DraftPlanLight, models.PlanLight),
+    ],
+)
+def test_what_is_on_a_floor_plan_matches(name, draft, model) -> None:
+    [row] = store.ROOM_FIELDS["plan"][name]
+    known = {field.name for field in fields(model)} - {"color"}
+    assert keys(row) == draft.__annotations__.keys() == known
+    plan = {field.name for field in fields(models.RoomPlan)}
+    assert keys(store.ROOM_FIELDS["plan"]) == set(drafts.DraftPlan.__annotations__)
+    assert keys(store.ROOM_FIELDS["plan"]) == plan
+
+
 def test_the_types_of_the_frontend_are_up_to_date() -> None:
     script = [sys.executable, "scripts/generate_protocol.py", "--check"]
     assert subprocess.run(script, check=False).returncode == 0  # noqa: S603

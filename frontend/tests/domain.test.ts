@@ -56,7 +56,7 @@ describe("watchedEntityIds", () => {
 describe("completeLayout", () => {
   test("has a default", () => {
     expect(completeLayout(null)).toEqual({
-      left: ["scenes", "lights", "actions"],
+      left: ["scenes", "plan", "lights", "actions"],
       right: ["covers", "climate", "status", "cameras"],
     });
   });
@@ -64,7 +64,7 @@ describe("completeLayout", () => {
   test("shows every section once, whatever was stored", () => {
     const stored = { left: ["climate", "climate", "gone"], right: ["scenes", "climate"] };
     expect(completeLayout(stored as unknown as Parameters<typeof completeLayout>[0])).toEqual({
-      left: ["climate", "lights", "actions"],
+      left: ["climate", "plan", "lights", "actions"],
       right: ["scenes", "covers", "status", "cameras"],
     });
   });

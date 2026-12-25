@@ -7,7 +7,14 @@ or here fails a test.
 
 from typing import Final, Literal, TypedDict, get_args
 
-from .protocol import HouseActionKey, RoomLayout, StatusCheck
+from .protocol import (
+    HouseActionKey,
+    LightShape,
+    PlanTap,
+    RoomLayout,
+    ShapeKind,
+    StatusCheck,
+)
 
 ACTION_DOMAINS: Final = (
     "automation",
@@ -21,14 +28,14 @@ ACTION_DOMAINS: Final = (
     "switch",
 )
 """What a button for an action can run or switch."""
-COVER_ACTION_DOMAINS: Final = (
+TRIGGER_DOMAINS: Final = (
     "automation",
     "button",
     "input_button",
     "scene",
     "script",
 )
-"""What a button next to "open all" can trigger."""
+"""What only runs, and is not on or off."""
 DOORBELL_DOMAINS: Final = ("binary_sensor", "event", "input_button")
 OPENING_DOMAINS: Final = ("binary_sensor", "cover")
 """Where windows, doors and garages are."""
@@ -71,6 +78,47 @@ class DraftLighting(TypedDict, total=False):
     lights: list[DraftItem]
     lights_buttons: bool
     lights_collapsed: bool
+
+
+class _Box(TypedDict):
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+class DraftShape(_Box, total=False):
+    """A rectangle on a floor plan, in cells of its grid."""
+
+    kind: ShapeKind
+    name: str
+    icon: str
+    action: str
+
+
+class _Point(TypedDict):
+    x: float
+    y: float
+
+
+class DraftPlanLight(_Item, _Point, total=False):
+    """A light where it is on a floor plan."""
+
+    name: str
+    icon: str
+    shape: LightShape
+    reach: float
+    angle: int
+    direction: int
+
+
+class DraftPlan(TypedDict, total=False):
+    """A garden, a room or a floor from above."""
+
+    name: str
+    tap: PlanTap
+    shapes: list[DraftShape]
+    lights: list[DraftPlanLight]
 
 
 class DraftHeating(TypedDict, total=False):
@@ -139,6 +187,7 @@ class RoomConfig(SharedConfig, total=False):
     tab_name: str
     show_in_sidebar: bool
     scenes: list[DraftItem]
+    plan: DraftPlan
     lighting: list[DraftLighting]
     covers: list[DraftItem]
     ignored: list[str]

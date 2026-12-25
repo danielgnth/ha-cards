@@ -8,4 +8,4 @@ export { isModalOpen, modalOpened } from "./modals";
 export { type Drag, effectiveZoom, startDrag } from "./pointer";
 export { evenRows } from "./rows";
 export { formatTime } from "./time";
-export { bigButton, buttonReset, cardSurface, tokens } from "./tokens";
+export { bigButton, buttonReset, cardSurface, iconCircle, tokens } from "./tokens";

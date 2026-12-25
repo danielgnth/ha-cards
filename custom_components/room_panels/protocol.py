@@ -8,7 +8,14 @@ description there.
 from typing import Final, Literal, NotRequired, TypedDict, get_args
 
 type Section = Literal[
-    "scenes", "lights", "covers", "climate", "actions", "status", "cameras"
+    "scenes",
+    "plan",
+    "lights",
+    "covers",
+    "climate",
+    "actions",
+    "status",
+    "cameras",
 ]
 """The parts of a room, by name of their feature."""
 SECTIONS: Final[tuple[Section, ...]] = get_args(Section.__value__)
@@ -22,6 +29,19 @@ STATUS_CHECKS: Final[tuple[StatusCheck, ...]] = get_args(StatusCheck.__value__)
 type HouseActionKey = Literal["lights_off", "covers_close", "covers_open"]
 """For the lights and covers of all rooms."""
 HOUSE_ACTIONS: Final[tuple[HouseActionKey, ...]] = get_args(HouseActionKey.__value__)
+
+
+type PlanTap = Literal["light", "room"]
+"""What a tap on a floor plan switches: one light, or all of a room."""
+PLAN_TAPS: Final[tuple[PlanTap, ...]] = get_args(PlanTap.__value__)
+
+type ShapeKind = Literal["room", "area", "building"]
+"""Rooms have walls, buildings keep the light out, and areas do neither."""
+SHAPE_KINDS: Final[tuple[ShapeKind, ...]] = get_args(ShapeKind.__value__)
+
+type LightShape = Literal["around", "beam"]
+"""Where a light on a floor plan shines."""
+LIGHT_SHAPES: Final[tuple[LightShape, ...]] = get_args(LightShape.__value__)
 
 
 class RoomEntity(TypedDict):
@@ -66,6 +86,46 @@ class RoomLighting(TypedDict):
     """Whether there are buttons that switch all of them."""
     lights_collapsed: bool
     """Shows them only after a tap on the heading."""
+
+
+class PlanShape(TypedDict):
+    """A rectangle on a floor plan, in cells of its grid."""
+
+    kind: ShapeKind
+    name: str | None
+    icon: str | None
+    """SVG path."""
+    action: str | None
+    """Runs with a tap, instead of switching the lights."""
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+class PlanLight(RoomEntity):
+    """A light where it is on a floor plan."""
+
+    x: float
+    y: float
+    shape: LightShape
+    reach: float
+    """How far it shines, in cells. Walls end it earlier."""
+    angle: int
+    """How wide a beam is, in degrees."""
+    direction: int
+    """Of a beam, in degrees: 0 is up, 90 to the right."""
+
+
+class RoomPlan(TypedDict):
+    """A garden, a room or a floor from above."""
+
+    name: str | None
+    """The heading. `null` just calls it a floor plan."""
+    tap: PlanTap
+    shapes: list[PlanShape]
+    """What comes later lies on top."""
+    lights: list[PlanLight]
 
 
 class RoomHeating(TypedDict):
@@ -138,6 +198,7 @@ class Room(TypedDict):
     """Height of the buttons next to headings, in pixels. The rest grows with it."""
     tab_size: int
     scenes: list[RoomScene]
+    plan: RoomPlan | None
     lighting: list[RoomLighting]
     covers: list[RoomCover]
     cover_targets: list[str]

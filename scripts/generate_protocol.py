@@ -22,6 +22,9 @@ MODELS: Final = {
     "RoomConfig": "RoomConfig",
     "DraftLighting": "RoomLighting",
     "DraftHeating": "RoomHeating",
+    "DraftPlan": "RoomPlan",
+    "DraftShape": "PlanShape",
+    "DraftPlanLight": "PlanLight",
 }
 
 NAMES: Final = {
@@ -172,10 +175,12 @@ def defaults() -> list[str]:
             match value:
                 case ast.Constant(value=bool() | int() as shown) if name in settings:
                     lines.append(f"    {name}: {str(shown).lower()},")
+                case ast.Constant(value=str() as shown) if name in settings:
+                    lines.append(f'    {name}: "{shown}",')
                 case ast.Tuple(elts=[]) if name in settings:
                     lines.append(f"    {name}: [],")
         lines.append("  },")
-    kinds = "; ".join(f"{draft}: {draft}" for draft in MODELS)
+    kinds = "; ".join(f"{draft}: Partial<{draft}>" for draft in MODELS)
     return [*lines, f"}} as const satisfies {{ {kinds} }};", ""]
 
 

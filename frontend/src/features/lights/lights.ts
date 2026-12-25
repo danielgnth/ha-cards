@@ -1,29 +1,23 @@
-import { mdiLightbulb, mdiLightbulbGroup, mdiLightbulbOutline } from "@mdi/js";
+import { mdiLightbulbGroup } from "@mdi/js";
 import { css, html, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import type { RoomEntity, RoomLighting } from "#domain";
 import { compactPopup, LazyPopup, RoomElement } from "#session";
-import { type BarButton, evenRows } from "#ui";
+import type { BarButton } from "#ui";
 import type { LightTile } from "./light-tile";
-import "./light-tile";
+import { lightTiles, powerButtons, renderLightTiles } from "./light-tiles";
 
 /** One section for lights, with buttons for all of them. */
 @customElement("rp-lights")
 export class Lights extends RoomElement {
-  static override styles = css`
-    :host {
-      display: block;
-    }
-    .lights {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--rp-gap);
-    }
-    rp-light-tile {
-      flex: 1 1 max(96px, var(--share));
-      min-width: 0;
-    }
-  `;
+  static override styles = [
+    lightTiles,
+    css`
+      :host {
+        display: block;
+      }
+    `,
+  ];
 
   @property({ attribute: false }) lighting!: RoomLighting;
 
@@ -81,43 +75,14 @@ export class Lights extends RoomElement {
   }
 
   private renderLights(): TemplateResult {
-    const { lights } = this.lighting;
-    return html`
-      <div class="lights" style=${evenRows(lights.length)}>
-        ${lights.map(
-          (light) =>
-            html`<rp-light-tile
-              .session=${this.session}
-              .light=${light}
-              @light-selected=${this.open}
-            ></rp-light-tile>`,
-        )}
-      </div>
-    `;
+    return renderLightTiles(this.session, this.lighting.lights, this.open);
   }
 
   /** A single light needs them only if it is not shown itself. */
   private get buttons(): readonly BarButton[] {
-    const { localize } = this.session;
     const { lights, lights_buttons, lights_collapsed } = this.lighting;
-    const isSingle = lights.length === 1;
-    if (!lights_buttons || (isSingle && !lights_collapsed)) return [];
-    const off = localize.text("light.off");
-    const on = localize.text("light.on");
-    return [
-      {
-        key: "off",
-        icon: mdiLightbulbOutline,
-        label: isSingle ? off : localize.text("light.all_off"),
-        short: off,
-      },
-      {
-        key: "on",
-        icon: mdiLightbulb,
-        label: isSingle ? on : localize.text("light.all_on"),
-        short: on,
-      },
-    ];
+    if (!lights_buttons || (lights.length === 1 && !lights_collapsed)) return [];
+    return powerButtons(this.session.localize, lights.length);
   }
 
   private switchAll({ detail }: CustomEvent<string>): void {

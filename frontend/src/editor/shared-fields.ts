@@ -1,7 +1,6 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { CLIMATE_PRESETS, completeLayout, type RoomLayout } from "#domain";
-import { buttonReset } from "#ui";
 import { entitiesField, entityField, type Field, field, sliderField, switchField } from "./fields";
 import type { Hass } from "./hass";
 import type { DraftDoorbell, RoomDraft, SharedConfig } from "./protocol.generated";
@@ -9,6 +8,7 @@ import { LANGUAGES, OPENING_DOMAINS } from "./protocol.generated";
 import type { Group } from "./shared-config";
 import { cardStyles } from "./styles";
 import type { EditorTexts } from "./texts";
+import "./choice";
 import "./fields";
 import "./items";
 import "./layout";
@@ -36,7 +36,6 @@ const FORMS = {
 @customElement("rp-editor-shared")
 export class EditorShared extends LitElement {
   static override styles = [
-    buttonReset,
     cardStyles,
     css`
       :host {
@@ -54,26 +53,6 @@ export class EditorShared extends LitElement {
       h2,
       h3 {
         flex: 1;
-      }
-      .choice {
-        display: flex;
-        padding: 2px;
-        border-radius: 18px;
-        background: var(--rp-control);
-      }
-      .choice button {
-        position: relative;
-        height: 32px;
-        padding: 0 14px;
-        overflow: hidden;
-        border-radius: 16px;
-        color: var(--secondary-text-color);
-        font-size: 13px;
-        font-weight: 500;
-      }
-      .choice button[aria-checked="true"] {
-        background: var(--primary-color);
-        color: var(--text-primary-color, #ffffff);
       }
     `,
   ];
@@ -105,23 +84,15 @@ export class EditorShared extends LitElement {
   private renderChoices(title: string): TemplateResult {
     const { texts } = this;
     return html`
-      <div class="choice" role="radiogroup" aria-label=${title}>
-        ${this.renderChoice(true, texts.global)}
-        ${this.renderChoice(false, this.isPage ? texts.own_page : texts.own)}
-      </div>
-    `;
-  }
-
-  private renderChoice(following: boolean, label: string): TemplateResult {
-    return html`
-      <button
-        role="radio"
-        aria-checked=${following === this.following}
-        data-following=${following}
-        @click=${this.choose}
-      >
-        ${label}<rp-ripple></rp-ripple>
-      </button>
+      <rp-editor-choice
+        .label=${title}
+        .options=${[
+          { value: "global", label: texts.global },
+          { value: "own", label: this.isPage ? texts.own_page : texts.own },
+        ]}
+        .value=${this.following ? "global" : "own"}
+        @choice-changed=${this.choose}
+      ></rp-editor-choice>
     `;
   }
 
@@ -247,10 +218,8 @@ export class EditorShared extends LitElement {
     `;
   }
 
-  private choose(event: Event): void {
-    const detail = (event.currentTarget as HTMLElement).dataset["following"] === "true";
-    if (detail === this.following) return;
-    this.dispatchEvent(new CustomEvent("following-changed", { detail }));
+  private choose({ detail }: CustomEvent<string>): void {
+    this.dispatchEvent(new CustomEvent("following-changed", { detail: detail === "global" }));
   }
 
   private changeFields({ detail }: CustomEvent<SharedConfig>): void {

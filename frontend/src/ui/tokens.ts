@@ -58,11 +58,32 @@ export const cardSurface = css`
   }
 `;
 
+/** An icon in a circle of its color, as Home Assistant's tiles have it. */
+export const iconCircle = css`
+  .icon {
+    position: relative;
+    display: flex;
+    padding: 7px;
+    color: var(--color);
+    transition: transform 180ms ease-in-out;
+    --rp-icon-size: 28px;
+  }
+  .icon::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: 0.12;
+  }
+`;
+
 /**
  * The large buttons of scenes and lights: an icon in a circle above a name, four next
  * to each other on the smallest display, see `evenRows()`. `--color` belongs to what the button is for.
  */
 export const bigButton = css`
+  ${iconCircle}
   .card {
     position: relative;
     display: flex;
@@ -85,22 +106,6 @@ export const bigButton = css`
     transition: opacity 180ms ease-in-out;
   }
   .card.active::before {
-    opacity: 0.12;
-  }
-  .icon {
-    position: relative;
-    display: flex;
-    padding: 7px;
-    color: var(--color);
-    transition: transform 180ms ease-in-out;
-    --rp-icon-size: 28px;
-  }
-  .icon::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    background: currentColor;
     opacity: 0.12;
   }
   .name,

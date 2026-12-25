@@ -15,16 +15,23 @@ from homeassistant.util import slugify
 from .const import CONF_DEFAULTS, CONF_ROOMS
 from .drafts import (
     ACTION_DOMAINS,
-    COVER_ACTION_DOMAINS,
     DOORBELL_DOMAINS,
     LANGUAGES,
     SHARED_GROUPS,
+    TRIGGER_DOMAINS,
     RoomConfig as RoomDraftConfig,
     RoomErrorCode,
     SharedConfig,
 )
 from .models import RoomConfig
-from .protocol import HOUSE_ACTIONS, SECTIONS, STATUS_CHECKS
+from .protocol import (
+    HOUSE_ACTIONS,
+    LIGHT_SHAPES,
+    PLAN_TAPS,
+    SECTIONS,
+    SHAPE_KINDS,
+    STATUS_CHECKS,
+)
 
 
 def _optional(fields: Mapping[str, Any]) -> dict[Any, Any]:
@@ -42,8 +49,14 @@ def _items(*domains: str, **more: Any) -> list[Any]:
     return [{probatio.Required("entity"): entity, **_optional(details)}]
 
 
+def _required(*names: str, check: Any) -> dict[Any, Any]:
+    return {probatio.Required(name): check for name in names}
+
+
 COLOR = probatio.All([cv.byte], probatio.Length(min=3, max=3))
 _ITEMS = _items(color=COLOR)
+# Floor plans are drawn on a grid.
+_CELLS = probatio.All(probatio.Coerce(float), probatio.Range(min=0, max=24))
 
 # What can be set for all rooms. A room without one of these follows that.
 SHARED_FIELDS: dict[str, Any] = {
@@ -77,6 +90,41 @@ ROOM_FIELDS: dict[str, Any] = {
     "icon": cv.icon,
     "show_in_sidebar": cv.boolean,
     "scenes": _ITEMS,
+    "plan": _optional(
+        {
+            "name": cv.string,
+            "tap": probatio.In(PLAN_TAPS),
+            "shapes": [
+                {
+                    **_required("x", "y", "width", "height", check=_CELLS),
+                    **_optional(
+                        {
+                            "kind": probatio.In(SHAPE_KINDS),
+                            "name": cv.string,
+                            "icon": cv.icon,
+                            "action": cv.entity_domain(list(TRIGGER_DOMAINS)),
+                        }
+                    ),
+                }
+            ],
+            "lights": [
+                {
+                    probatio.Required("entity"): cv.entity_domain(["light", "switch"]),
+                    **_required("x", "y", check=_CELLS),
+                    **_optional(
+                        {
+                            "name": cv.string,
+                            "icon": cv.icon,
+                            "shape": probatio.In(LIGHT_SHAPES),
+                            "reach": _CELLS,
+                            "angle": _number(10, 180),
+                            "direction": _number(0, 360),
+                        }
+                    ),
+                }
+            ],
+        }
+    ),
     "lighting": [
         _optional(
             {
@@ -90,7 +138,7 @@ ROOM_FIELDS: dict[str, Any] = {
     "covers": _ITEMS,
     "ignored": [cv.entity_id],
     "cover_targets": [cv.entity_id],
-    "cover_actions": _items(*COVER_ACTION_DOMAINS, color=COLOR),
+    "cover_actions": _items(*TRIGGER_DOMAINS, color=COLOR),
     "covers_collapsed": cv.boolean,
     "heating": [
         _optional(

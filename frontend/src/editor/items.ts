@@ -5,7 +5,7 @@ import { entityField, type Field, field, textField } from "./fields";
 import type { Hass } from "./hass";
 import type { ListRow } from "./list";
 import type { DraftDoorbell, DraftItem } from "./protocol.generated";
-import { ACTION_DOMAINS, COVER_ACTION_DOMAINS, DOORBELL_DOMAINS } from "./protocol.generated";
+import { ACTION_DOMAINS, DOORBELL_DOMAINS, TRIGGER_DOMAINS } from "./protocol.generated";
 import type { EditorTexts } from "./texts";
 import "./color-select";
 import "./fields";
@@ -33,7 +33,7 @@ const KINDS = {
   /** Lamps on a smart plug or relay are switches in Home Assistant. */
   lights: { domain: ["light", "switch"], add: "add_light", fields: NAME_ICON },
   covers: { domain: ["cover"], add: "add_cover", fields: NAME },
-  cover_actions: { domain: COVER_ACTION_DOMAINS, add: "add_cover_action", fields: NAME_ICON },
+  cover_actions: { domain: TRIGGER_DOMAINS, add: "add_cover_action", fields: NAME_ICON },
   actions: { domain: ACTION_DOMAINS, add: "add_action", fields: NAME_ICON, hasColor: true },
   cameras: { domain: ["camera"], add: "add_camera", fields: NAME },
   doorbells: {

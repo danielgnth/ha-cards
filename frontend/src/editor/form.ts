@@ -17,6 +17,7 @@ import type {
   DraftHeating,
   DraftItem,
   DraftLighting,
+  DraftPlan,
   RoomConfig,
   RoomDraft,
   SharedConfig,
@@ -30,6 +31,7 @@ import "./fields";
 import "./heating";
 import "./items";
 import "./lighting";
+import "./plan";
 import "./shared-fields";
 
 type ItemList = Exclude<ItemListKey, "lights" | "doorbells">;
@@ -79,6 +81,15 @@ export class EditorForm extends LitElement {
         <h2>${texts.layout}</h2>
         ${this.renderShared("layout")} ${this.renderShared("spacing")}
         ${this.renderShared("sizes")} ${this.renderShared("clock")}
+      </ha-card>
+      <ha-card data-card="plan">
+        <h2>${texts.plan}</h2>
+        <rp-editor-plan
+          .hass=${this.hass}
+          .texts=${texts}
+          .config=${this.draft.config}
+          @plan-changed=${this.changePlan}
+        ></rp-editor-plan>
       </ha-card>
       ${isPage ? nothing : this.renderRoom()}
       <ha-card>${this.renderShared("tabs", true)}</ha-card>
@@ -264,6 +275,11 @@ export class EditorForm extends LitElement {
     this.configure(
       isAreaList(key) ? withItems(config, key, event.detail) : { ...config, [key]: event.detail },
     );
+  }
+
+  private changePlan({ detail }: CustomEvent<DraftPlan | undefined>): void {
+    const { plan: _, ...config } = this.draft.config;
+    this.configure(detail ? { ...config, plan: detail } : config);
   }
 
   private changeLighting({ detail }: CustomEvent<readonly DraftLighting[]>): void {

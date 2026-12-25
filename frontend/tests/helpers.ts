@@ -1,4 +1,4 @@
-import type { EntityState, Room, RoomHeating, RoomLighting } from "#domain";
+import type { EntityState, PlanLight, PlanShape, Room, RoomHeating, RoomLighting } from "#domain";
 import { localizerFor } from "#i18n";
 import { EntityStore, type House, type RoomActions, type RoomSession } from "#session";
 
@@ -23,6 +23,7 @@ export const room = (overrides: Partial<Room> = {}): Room => ({
   button_size: 32,
   tab_size: 36,
   scenes: [],
+  plan: null,
   lighting: [],
   covers: [],
   cover_targets: [],
@@ -43,6 +44,31 @@ export const lighting = (overrides: Partial<RoomLighting> = {}): RoomLighting =>
   lights: [],
   lights_buttons: true,
   lights_collapsed: false,
+  ...overrides,
+});
+
+export const planShape = (overrides: Partial<PlanShape> = {}): PlanShape => ({
+  kind: "room",
+  name: null,
+  icon: null,
+  action: null,
+  x: 0,
+  y: 0,
+  width: 24,
+  height: 19,
+  ...overrides,
+});
+
+export const planLight = (overrides: Partial<PlanLight> = {}): PlanLight => ({
+  entity: "light.a",
+  name: null,
+  icon: null,
+  x: 12,
+  y: 10,
+  shape: "around",
+  reach: 5,
+  angle: 60,
+  direction: 0,
   ...overrides,
 });
 

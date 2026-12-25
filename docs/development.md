@@ -144,6 +144,20 @@ Live video follows Home Assistant's own player: `live-stream.ts` exchanges WebRT
 WebSocket connection. If that fails or takes too long, the popup shows the pictures of
 `camera_proxy_stream`, which every camera has. The development home has no camera with video.
 
+### Floor plans
+
+A plan is a few rectangles and lights on a grid of 24 by 19 cells, which fits the smallest display.
+`domain/plan.ts` works out from them where the light of each lamp ends, with rays to the next wall, and
+which part of the plan belongs to a tap on it. `rp-plan-view` does that once per plan. Afterwards a
+change of a light only changes an opacity and a color, because how the light fades is a CSS mask.
+
+Everything is placed in percent of the plan, so nothing has to be measured. The areas to tap are
+buttons with a `clip-path`, which browsers respect for touches: near to two lights, the nearer one gets
+the tap without any code of ours.
+
+The canvas of the editor is the same `rp-plan-view`, through `rp-plan-drawing` of the `room` module. Only
+the handles are its own. `editor/plan-draft.ts` has what dragging them does, as plain functions.
+
 ### Notifications
 
 `notifications.py` holds what each display shows, so that a display that connects later or reloads shows
@@ -199,7 +213,7 @@ its own as well. So a field that joins an existing group needs a migration, see 
 `Workspace` holds what is stored, what is changed and which room is open. Whatever waits for Home
 Assistant looks again afterwards, as somebody may have gone on typing or left the room.
 
-The forms are built from three elements. `rp-editor-list` is every list there is: entities, tabs,
+The forms are built from four elements. `rp-editor-choice` is one of a few things, next to each other. `rp-editor-list` is every list there is: entities, tabs,
 presets, the layout, and the sections for lights and heating. It answers anything that happens with the
 keys as they should be now, so its owner has nothing else to handle. `rp-editor-fields` wraps Home
 Assistant's form and reports only what changed. `rp-editor-shared` adds the choice between global and

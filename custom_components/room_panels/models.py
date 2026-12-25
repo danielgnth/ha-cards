@@ -6,7 +6,14 @@ from functools import cache
 from typing import Any, Self, get_args, get_type_hints
 
 from .drafts import Language
-from .protocol import HouseActionKey, RoomLayout, StatusCheck
+from .protocol import (
+    HouseActionKey,
+    LightShape,
+    PlanTap,
+    RoomLayout,
+    ShapeKind,
+    StatusCheck,
+)
 
 
 class _Form:
@@ -24,6 +31,8 @@ class _Form:
                 continue
             if isinstance(value, (list, tuple)):
                 value = tuple(row.from_form(item) if row else item for item in value)
+            elif row:
+                value = row.from_form(value)
             values[name] = value
         return cls(**values)
 
@@ -70,6 +79,42 @@ class RoomLighting(_Form):
     lights_collapsed: bool = False
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PlanShape(_Form):
+    """A rectangle on a floor plan."""
+
+    x: float
+    y: float
+    width: float
+    height: float
+    kind: ShapeKind = "room"
+    name: str | None = None
+    icon: str | None = None
+    action: str | None = None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class PlanLight(RoomItem):
+    """A light where it is on a floor plan."""
+
+    x: float
+    y: float
+    shape: LightShape = "around"
+    reach: float = 8
+    angle: int = 70
+    direction: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class RoomPlan(_Form):
+    """A garden, a room or a floor from above."""
+
+    name: str | None = None
+    tap: PlanTap = "light"
+    shapes: tuple[PlanShape, ...] = ()
+    lights: tuple[PlanLight, ...] = ()
+
+
 @dataclass(frozen=True, slots=True)
 class RoomHeating(_Form):
     """One section for heating."""
@@ -107,6 +152,7 @@ class RoomConfig(_Form):
     button_size: int = 32
     tab_size: int = 36
     scenes: tuple[RoomItem, ...] = ()
+    plan: RoomPlan | None = None
     lighting: tuple[RoomLighting, ...] = ()
     covers: tuple[RoomItem, ...] = ()
     cover_targets: tuple[str, ...] = ()
@@ -141,8 +187,9 @@ class RoomConfig(_Form):
 
     @property
     def lights(self) -> tuple[RoomItem, ...]:
-        """Return the lights of all sections."""
-        return tuple(light for section in self.lighting for light in section.lights)
+        """Return the lights of all sections, and those on the floor plan."""
+        sections = (light for section in self.lighting for light in section.lights)
+        return (*sections, *(self.plan.lights if self.plan else ()))
 
     @property
     def items_with_icon(self) -> tuple[RoomItem, ...]:
@@ -159,7 +206,7 @@ class RoomConfig(_Form):
     def visible_to(self, can_read: Callable[[str], bool]) -> Self:
         """Return the room without anything the user has no access to."""
 
-        def items(all_items: tuple[RoomItem, ...]) -> tuple[RoomItem, ...]:
+        def items[T: RoomItem](all_items: tuple[T, ...]) -> tuple[T, ...]:
             return tuple(item for item in all_items if can_read(item.entity))
 
         def entity(entity_id: str | None) -> str | None:
@@ -168,6 +215,15 @@ class RoomConfig(_Form):
         return replace(
             self,
             scenes=items(self.scenes),
+            plan=self.plan
+            and replace(
+                self.plan,
+                shapes=tuple(
+                    replace(shape, action=entity(shape.action))
+                    for shape in self.plan.shapes
+                ),
+                lights=items(self.plan.lights),
+            ),
             lighting=tuple(
                 replace(section, lights=items(section.lights))
                 for section in self.lighting

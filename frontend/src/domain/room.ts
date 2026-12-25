@@ -19,6 +19,7 @@ export function heatingEntityIds(heating: RoomHeating): string[] {
 export function watchedEntityIds(room: Room): string[] {
   const ids = [
     ...room.scenes.map((scene) => scene.entity),
+    ...(room.plan?.lights ?? []).map((light) => light.entity),
     ...room.lighting.flatMap(({ lights }) => lights.map((light) => light.entity)),
     ...room.covers.map((cover) => cover.entity),
     ...room.cover_actions.map((action) => action.entity),
@@ -30,7 +31,7 @@ export function watchedEntityIds(room: Room): string[] {
 }
 
 const DEFAULT_LAYOUT: RoomLayout = {
-  left: ["scenes", "lights", "actions"],
+  left: ["scenes", "plan", "lights", "actions"],
   right: ["covers", "climate", "status", "cameras"],
 };
 

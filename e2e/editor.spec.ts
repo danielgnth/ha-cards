@@ -346,7 +346,9 @@ test("arranges the sections by dragging and with buttons", async ({ page }) => {
     layout.locator('li[data-key="climate"] .handle'),
     layout.locator('li[data-key="scenes"] .handle'),
   );
-  await expect.poll(() => names("left")).toEqual(["climate", "scenes", "lights", "actions"]);
+  await expect
+    .poll(() => names("left"))
+    .toEqual(["climate", "scenes", "plan", "lights", "actions"]);
   await expect.poll(() => names("right")).toEqual(["covers", "status", "cameras"]);
   await expect(columns.nth(0).locator("rp-climate")).toHaveCount(1);
 

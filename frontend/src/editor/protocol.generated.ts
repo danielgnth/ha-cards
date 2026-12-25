@@ -1,6 +1,6 @@
 /** Generated from `custom_components/room_panels/drafts.py`. Run `pnpm generate`. */
 
-import type { HouseActionKey, RoomLayout, StatusCheck } from "#domain";
+import type { HouseActionKey, LightShape, PlanTap, RoomLayout, ShapeKind, StatusCheck } from "#domain";
 
 /** What a button for an action can run or switch. */
 export const ACTION_DOMAINS = [
@@ -15,8 +15,8 @@ export const ACTION_DOMAINS = [
   "switch",
 ] as const;
 
-/** What a button next to "open all" can trigger. */
-export const COVER_ACTION_DOMAINS = [
+/** What only runs, and is not on or off. */
+export const TRIGGER_DOMAINS = [
   "automation",
   "button",
   "input_button",
@@ -78,6 +78,44 @@ export interface DraftLighting {
   readonly lights_collapsed?: boolean;
 }
 
+interface _Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A rectangle on a floor plan, in cells of its grid. */
+export interface DraftShape extends _Box {
+  readonly kind?: ShapeKind;
+  readonly name?: string;
+  readonly icon?: string;
+  readonly action?: string;
+}
+
+interface _Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+/** A light where it is on a floor plan. */
+export interface DraftPlanLight extends _Item, _Point {
+  readonly name?: string;
+  readonly icon?: string;
+  readonly shape?: LightShape;
+  readonly reach?: number;
+  readonly angle?: number;
+  readonly direction?: number;
+}
+
+/** A garden, a room or a floor from above. */
+export interface DraftPlan {
+  readonly name?: string;
+  readonly tap?: PlanTap;
+  readonly shapes?: readonly DraftShape[];
+  readonly lights?: readonly DraftPlanLight[];
+}
+
 /** One section for heating. */
 export interface DraftHeating {
   readonly name?: string;
@@ -133,6 +171,7 @@ export interface RoomConfig extends SharedConfig {
   readonly tab_name?: string;
   readonly show_in_sidebar?: boolean;
   readonly scenes?: readonly DraftItem[];
+  readonly plan?: DraftPlan;
   readonly lighting?: readonly DraftLighting[];
   readonly covers?: readonly DraftItem[];
   /** Removed by someone, so filling in the area does not bring them back. */
@@ -189,6 +228,7 @@ export interface Display {
 /** What a missing setting means. Only to show it, never to store it. */
 export const DEFAULTS = {
   SharedConfig: {
+    language: "system",
     clock: false,
     section_spacing: 12,
     top_spacing: 4,
@@ -205,6 +245,7 @@ export const DEFAULTS = {
     tab_names: true,
   },
   RoomConfig: {
+    icon: "mdi:sofa",
     show_in_sidebar: true,
     scenes: [],
     lighting: [],
@@ -228,4 +269,18 @@ export const DEFAULTS = {
   DraftHeating: {
     climate_target: true,
   },
-} as const satisfies { SharedConfig: SharedConfig; RoomConfig: RoomConfig; DraftLighting: DraftLighting; DraftHeating: DraftHeating };
+  DraftPlan: {
+    tap: "light",
+    shapes: [],
+    lights: [],
+  },
+  DraftShape: {
+    kind: "room",
+  },
+  DraftPlanLight: {
+    shape: "around",
+    reach: 8,
+    angle: 70,
+    direction: 0,
+  },
+} as const satisfies { SharedConfig: Partial<SharedConfig>; RoomConfig: Partial<RoomConfig>; DraftLighting: Partial<DraftLighting>; DraftHeating: Partial<DraftHeating>; DraftPlan: Partial<DraftPlan>; DraftShape: Partial<DraftShape>; DraftPlanLight: Partial<DraftPlanLight> };

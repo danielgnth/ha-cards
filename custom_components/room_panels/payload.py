@@ -8,8 +8,8 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .icons import IconLibrary
-from .models import RoomConfig, RoomItem, css_color, language_or
-from .protocol import HouseActionKey, Room, RoomEntity
+from .models import RoomConfig, RoomItem, RoomPlan, css_color, language_or
+from .protocol import HouseActionKey, Room, RoomEntity, RoomPlan as SentPlan
 
 
 def _icon_name(hass: HomeAssistant, item: RoomItem) -> str | None:
@@ -55,7 +55,11 @@ async def async_room_payload(
     # By item, as the same entity can have another icon elsewhere on the page.
     names = {item: _icon_name(hass, item) for item in room.items_with_icon}
     paths = await icons.async_resolve(
-        [*names.values(), *(link.icon for link in house.links)]
+        [
+            *names.values(),
+            *(link.icon for link in house.links),
+            *(shape.icon for shape in (room.plan.shapes if room.plan else ())),
+        ]
     )
 
     def item_payload(item: RoomItem) -> RoomEntity:
@@ -63,6 +67,37 @@ async def async_room_payload(
             "entity": item.entity,
             "name": item.name,
             "icon": paths.get(names.get(item) or ""),
+        }
+
+    def plan_payload(plan: RoomPlan) -> SentPlan:
+        return {
+            "name": plan.name,
+            "tap": plan.tap,
+            "shapes": [
+                {
+                    "kind": shape.kind,
+                    "name": shape.name,
+                    "icon": paths.get(shape.icon or ""),
+                    "action": shape.action,
+                    "x": shape.x,
+                    "y": shape.y,
+                    "width": shape.width,
+                    "height": shape.height,
+                }
+                for shape in plan.shapes
+            ],
+            "lights": [
+                {
+                    **item_payload(light),
+                    "x": light.x,
+                    "y": light.y,
+                    "shape": light.shape,
+                    "reach": light.reach,
+                    "angle": light.angle,
+                    "direction": light.direction,
+                }
+                for light in plan.lights
+            ],
         }
 
     return {
@@ -83,6 +118,7 @@ async def async_room_payload(
             {**item_payload(scene), "color": css_color(scene.color)}
             for scene in room.scenes
         ],
+        "plan": plan_payload(room.plan) if room.plan else None,
         "lighting": [
             {
                 "name": section.name,

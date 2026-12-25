@@ -146,6 +146,7 @@ test("a room follows the global settings group by group", () => {
   // Without a global layout, it starts with the one displays use.
   expect(detach<SharedConfig>({}, defaults, "layout").layout?.left).toEqual([
     "scenes",
+    "plan",
     "lights",
     "actions",
   ]);

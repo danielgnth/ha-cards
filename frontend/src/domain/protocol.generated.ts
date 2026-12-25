@@ -1,10 +1,11 @@
 /** Generated from `custom_components/room_panels/protocol.py`. Run `pnpm generate`. */
 
 /** The parts of a room, by name of their feature. */
-export type Section = "scenes" | "lights" | "covers" | "climate" | "actions" | "status" | "cameras";
+export type Section = "scenes" | "plan" | "lights" | "covers" | "climate" | "actions" | "status" | "cameras";
 
 export const SECTIONS = [
   "scenes",
+  "plan",
   "lights",
   "covers",
   "climate",
@@ -32,6 +33,31 @@ export const HOUSE_ACTIONS = [
   "lights_off",
   "covers_close",
   "covers_open",
+] as const;
+
+/** What a tap on a floor plan switches: one light, or all of a room. */
+export type PlanTap = "light" | "room";
+
+export const PLAN_TAPS = [
+  "light",
+  "room",
+] as const;
+
+/** Rooms have walls, buildings keep the light out, and areas do neither. */
+export type ShapeKind = "room" | "area" | "building";
+
+export const SHAPE_KINDS = [
+  "room",
+  "area",
+  "building",
+] as const;
+
+/** Where a light on a floor plan shines. */
+export type LightShape = "around" | "beam";
+
+export const LIGHT_SHAPES = [
+  "around",
+  "beam",
 ] as const;
 
 /** An entity on the panel. */
@@ -71,6 +97,43 @@ export interface RoomLighting {
   readonly lights_buttons: boolean;
   /** Shows them only after a tap on the heading. */
   readonly lights_collapsed: boolean;
+}
+
+/** A rectangle on a floor plan, in cells of its grid. */
+export interface PlanShape {
+  readonly kind: ShapeKind;
+  readonly name: string | null;
+  /** SVG path. */
+  readonly icon: string | null;
+  /** Runs with a tap, instead of switching the lights. */
+  readonly action: string | null;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** A light where it is on a floor plan. */
+export interface PlanLight extends RoomEntity {
+  readonly x: number;
+  readonly y: number;
+  readonly shape: LightShape;
+  /** How far it shines, in cells. Walls end it earlier. */
+  readonly reach: number;
+  /** How wide a beam is, in degrees. */
+  readonly angle: number;
+  /** Of a beam, in degrees: 0 is up, 90 to the right. */
+  readonly direction: number;
+}
+
+/** A garden, a room or a floor from above. */
+export interface RoomPlan {
+  /** The heading. `null` just calls it a floor plan. */
+  readonly name: string | null;
+  readonly tap: PlanTap;
+  /** What comes later lies on top. */
+  readonly shapes: readonly PlanShape[];
+  readonly lights: readonly PlanLight[];
 }
 
 /** One section for heating. A room can have several, such as for each radiator. */
@@ -137,6 +200,7 @@ export interface Room {
   readonly button_size: number;
   readonly tab_size: number;
   readonly scenes: readonly RoomScene[];
+  readonly plan: RoomPlan | null;
   readonly lighting: readonly RoomLighting[];
   readonly covers: readonly RoomCover[];
   /** Driven by "open all" and "close all". */

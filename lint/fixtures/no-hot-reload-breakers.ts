@@ -17,6 +17,12 @@ class View extends LiveElement {
 class Sections extends EditorSections<Draft> {
   private readonly toggle = () => undefined; // expect
 }
+class Button extends PowerButton {
+  #count = 0; // expect
+}
+class Light extends LightButton {
+  private readonly toggle = () => undefined; // expect
+}
 class Store {
   readonly #states = new Map();
   private readonly listener = () => undefined;

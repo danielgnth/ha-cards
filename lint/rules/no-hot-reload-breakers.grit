@@ -17,7 +17,9 @@ or {
     `LitElement`,
     `LiveElement`,
     `RoomElement`,
-    `EditorSections`
+    `EditorSections`,
+    `PowerButton`,
+    `LightButton`
   }),
   register_diagnostic(span=$member, message=$message)
 }

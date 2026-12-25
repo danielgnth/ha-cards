@@ -15,6 +15,7 @@ const NEW_FIELDS = {
   covers_collapsed: false,
   house_actions: [],
   status: { checks: [], battery_below: 0, ignored: [] },
+  plan: null,
   tab_names: true,
 } satisfies Partial<Room>;
 

@@ -11,6 +11,8 @@ such as the Shelly Wall Display: light scenes, lights, shutters and heating.
   on the server, so the display never hears about the rest of the home.
 - **Feels like Home Assistant.** Same animations and the same popups: hold a light for brightness,
   color and color temperature, tap the heating for its dial, or a shutter for its window.
+- **Floor plans.** Draw a garden, a room or a whole floor in the editor, put your lights where they are,
+  and see on the display what they light up. Tap near a light to switch it.
 - **Notifications.** A window left open in another room, the doorbell with its camera, or whatever an
   automation wants to say, on top of the page and spoken if you like.
 - **Pages for the whole house.** Switch a guest mode, run scripts, turn off all lights, see low
@@ -63,6 +65,21 @@ room follows them, or has its own when you choose **This room** there.
 | Presets                                   | Which presets to show, and in which order                                                                                                       |
 | Tabs                                      | Buttons at the top that open other rooms. For things outside the room, such as the garden, add a room for them and hide it from the sidebar     |
 | Names on tabs                             | Or only icons. A room can have a shorter name for its tab, in its general settings                                                              |
+
+### Floor plan
+
+**Draw a floor plan** in a room or page shows it from above, as a section like all others. It begins with
+one room and the first lights that are there already.
+
+| Setting         | Use                                                                                                                                                            |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Drawing         | Drag shapes and lights to move them, and the round handles to change their size, or how far, how wide and where to a light shines                              |
+| Rooms           | Have walls, which end the light                                                                                                                                |
+| Areas           | Such as a lawn or a terrace, which light passes                                                                                                                |
+| Buildings       | Keep the light out, such as the house in the middle of a garden. One without a name is a plain wall                                                            |
+| Lights          | Shine all around or in one direction. On the display, their light has their color and brightness                                                               |
+| A tap switches  | One light, which can be missed by a finger's breadth and more, or the whole room, for a floor with several. Holding opens the light, or the lights of the room |
+| Runs with a tap | A scene, script or automation that a room or area starts instead of switching its lights                                                                       |
 
 ### Pages
 
