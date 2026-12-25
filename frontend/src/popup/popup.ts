@@ -212,8 +212,11 @@ export class Popup extends LitElement {
   @query(".body") private readonly body!: HTMLElement;
 
   private pull?: Pull;
-  /** A mouse clicks at the end of a pull, wherever it is. */
-  private ignoresClick = false;
+  /**
+   * A mouse clicks at the end of a pull, wherever it is. The same goes for the long press
+   * that opened the popup, so nothing counts before a press begins here.
+   */
+  private ignoresClick = true;
   private closeTimer = 0;
 
   override disconnectedCallback(): void {
