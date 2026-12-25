@@ -1,7 +1,7 @@
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { Room } from "#domain";
-import type { HomeAssistantGateway } from "#gateway";
+import type { HomeAssistantGateway, Unsubscribe } from "#gateway";
 import { localizerFor } from "#i18n";
 import { tokens } from "#ui";
 import "#features";
@@ -52,12 +52,31 @@ export class RoomView extends LitElement {
   @state() private home?: Room;
   @state() private page?: string;
 
+  /** Goes on while another tab is open, as the home decides about more than its own page. */
+  private subscription?:
+    | { readonly gateway: HomeAssistantGateway; readonly slug: string; readonly stop: Unsubscribe }
+    | undefined;
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.requestUpdate();
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.subscription?.stop();
+    this.subscription = undefined;
+  }
+
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
-    if (changed.has("slug") || changed.has("gateway")) {
-      this.home = undefined;
-      this.page = undefined;
-    }
+    const { gateway, slug, subscription } = this;
+    if (!this.isConnected || !gateway || !slug) return;
+    if (subscription?.gateway === gateway && subscription.slug === slug) return;
+    subscription?.stop();
+    if (changed.has("slug") || changed.has("gateway")) this.leave();
+    const stop = gateway.watchRoom(slug, (room) => this.follow(room));
+    this.subscription = { gateway, slug, stop };
   }
 
   protected override render(): TemplateResult {
@@ -71,7 +90,6 @@ export class RoomView extends LitElement {
           .language=${this.page && home?.language}
           .place=${home ? home.links.findIndex(({ slug }) => slug === this.page) : -1}
           @room-loaded=${this.remember}
-          @room-missing=${this.forget}
         ></rp-room-content>
         ${
           home
@@ -111,16 +129,26 @@ export class RoomView extends LitElement {
     this.page = event.detail ?? undefined;
   }
 
-  /** It was deleted, and with it its tabs and what it was told. It may come back. */
-  private forget({ detail }: CustomEvent<string>): void {
-    if (detail === this.slug) this.home = undefined;
+  /** The first time, the tabs wait for the page, or it would jump. */
+  private remember({ detail }: CustomEvent<Room>): void {
+    if (detail.slug === this.slug) this.adopt(detail);
   }
 
-  private remember({ detail }: CustomEvent<Room>): void {
-    if (detail.slug !== this.slug) return;
-    this.home = detail;
+  private follow(room: Room | null): void {
+    if (!room) this.leave();
+    else if (this.home) this.adopt(room);
+  }
+
+  private adopt(room: Room): void {
+    this.home = room;
     // The tab of the open page may be gone.
-    if (!detail.links.some(({ slug }) => slug === this.page)) this.page = undefined;
+    if (!room.links.some(({ slug }) => slug === this.page)) this.page = undefined;
+  }
+
+  /** Without a home there are no tabs, and nothing it was told. It may come back. */
+  private leave(): void {
+    this.home = undefined;
+    this.page = undefined;
   }
 }
 

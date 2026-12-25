@@ -444,6 +444,12 @@ describe("covers", () => {
       const { labels, tiles } = await show(1, false);
       expect([tiles(), labels]).toEqual([1, ["Half"]]);
     });
+
+    test("a slower variant of the one that is shown keeps its buttons", async () => {
+      const room = { covers: covers.slice(0, 1), cover_targets: ["cover.a_slow"] };
+      const element = await mount("rp-covers", session(room, states));
+      expect((await bar(element)).labels).toEqual(["Close", "Open"]);
+    });
   });
 
   test("offers no stop for shutters that cannot", async () => {

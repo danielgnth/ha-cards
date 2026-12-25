@@ -87,6 +87,10 @@ A display opens other rooms through tabs, but keeps the language of its own (`rp
 `NEW_FIELDS` in the gateway fills in what the integration does not send between an update and the
 restart, when the scripts are newer than the Python code.
 
+The display stays subscribed to its own room while another tab is open, because that decides about the
+tabs, the language and the notifications. `shareRooms()` in the gateway subscribes to each room once,
+however many listen.
+
 Things that are easy to get wrong:
 
 - An empty `entity_ids` makes `subscribe_entities` send **everything**. The gateway never does that.

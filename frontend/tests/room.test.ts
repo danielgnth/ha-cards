@@ -18,7 +18,10 @@ async function open() {
   document.body.append(element);
   await element.updateComplete;
   const sendRoom = async (value: unknown) => {
-    active(connection, "room_panels/subscribe_room")[0]?.emit({ room: value });
+    const subscriptions = active(connection, "room_panels/subscribe_room");
+    const { slug } = (value ?? {}) as { slug?: string };
+    const own = subscriptions.find(({ message }) => message["slug"] === slug);
+    (own ?? subscriptions[0])?.emit({ room: value });
     // Subscribing and unsubscribing take a few microtasks.
     await settle();
   };
@@ -70,6 +73,24 @@ test("a deleted room takes its tabs and notifications with it", async () => {
   expect(tabs()).toBeFalsy();
   expect(active(connection, "room_panels/subscribe_notifications")).toHaveLength(0);
   expect(active(connection, "room_panels/subscribe_room")).toHaveLength(1);
+});
+
+test("the home decides about the tabs also while another one is open", async () => {
+  const { connection, element, sendRoom, sendStates, tabs } = await open();
+  const garden = { slug: "garden", name: "Garden", icon: null };
+  await sendRoom(room({ ...lights, links: [garden] }));
+  await sendStates();
+  await element.updateComplete;
+  const subscribed = () =>
+    active(connection, "room_panels/subscribe_room").map(({ message }) => message["slug"]);
+  // The page and its display share one.
+  expect(subscribed()).toEqual(["living_room"]);
+  tabs()?.querySelector<HTMLElement>('[data-slug="garden"]')?.click();
+  await vi.waitFor(() => expect(subscribed()).toEqual(["living_room", "garden"]));
+
+  await sendRoom(room({ ...lights, links: [] }));
+  await vi.waitFor(() => expect(subscribed()).toEqual(["living_room"]));
+  expect(tabs()).toBeFalsy();
 });
 
 test("everything stops when the page is left", async () => {

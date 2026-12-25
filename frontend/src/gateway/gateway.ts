@@ -10,7 +10,7 @@ import type {
 } from "#domain";
 import type { House, StreamMessage } from "#session";
 import { decodeEntitiesEvent, type EntitiesEvent } from "./entity-events";
-import { completeRoom, type SentRoom } from "./older-room";
+import { shareRooms } from "./shared-rooms";
 import { subscribePersistently, type Unsubscribe } from "./subscription";
 
 export interface EntityWatcher {
@@ -46,12 +46,7 @@ export function createGateway(connection: Connection): HomeAssistantGateway {
     listRooms: () =>
       connection.sendMessagePromise<RoomSummary[]>({ type: "room_panels/list_rooms" }),
 
-    watchRoom: (slug, onRoom) =>
-      subscribePersistently<{ room: SentRoom | null }>(
-        connection,
-        { type: "room_panels/subscribe_room", slug },
-        ({ room }) => onRoom(room && completeRoom(room)),
-      ),
+    watchRoom: shareRooms(connection),
 
     watchEntities: (entityIds, watcher) => {
       if (entityIds.length === 0) {

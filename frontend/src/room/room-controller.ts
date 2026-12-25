@@ -25,7 +25,7 @@ export class RoomController implements ReactiveController {
   actionFailed = false;
 
   readonly #host: ReactiveControllerHost;
-  readonly #onRoom: (room: Room | null) => void;
+  readonly #onRoom: (room: Room) => void;
   #source: { readonly gateway: HomeAssistantGateway; readonly slug: string } | undefined;
   #language: string | undefined;
   #actions: RoomActions | undefined;
@@ -37,7 +37,7 @@ export class RoomController implements ReactiveController {
   #patience: ReturnType<typeof setTimeout> | undefined;
   #failureTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(host: ReactiveControllerHost, onRoom: (room: Room | null) => void) {
+  constructor(host: ReactiveControllerHost, onRoom: (room: Room) => void) {
     this.#host = host;
     this.#onRoom = onRoom;
     host.addController(this);
@@ -117,7 +117,6 @@ export class RoomController implements ReactiveController {
       this.#entities?.stop();
       this.#entities = undefined;
       this.#store.replace(new Map());
-      this.#onRoom(null);
     }
     this.#host.requestUpdate();
   }

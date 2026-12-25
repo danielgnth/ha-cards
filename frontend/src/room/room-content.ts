@@ -11,10 +11,7 @@ import { RoomController } from "./room-controller";
 const SLIDE_MS = 200;
 const SLIDE_PX = 32;
 
-/**
- * The controls of one room. Fires `room-loaded` with the room whenever its setup arrives,
- * and `room-missing` with the slug if there is none.
- */
+/** The controls of one room. Fires `room-loaded` with the room whenever its setup arrives. */
 @customElement("rp-room-content")
 export class RoomContent extends LitElement {
   static override styles = css`
@@ -156,11 +153,7 @@ export class RoomContent extends LitElement {
     return nothing;
   }
 
-  private announce(room: Room | null): void {
-    if (!room) {
-      this.dispatchEvent(new CustomEvent("room-missing", { detail: this.slug }));
-      return;
-    }
+  private announce(room: Room): void {
     this.dispatchEvent(
       new CustomEvent<Room>("room-loaded", { bubbles: true, composed: true, detail: room }),
     );
@@ -168,7 +161,9 @@ export class RoomContent extends LitElement {
 }
 
 function hasContent(room: Room, section: Section): boolean {
-  if (section === "covers") return room.covers.length + room.cover_actions.length > 0;
+  if (section === "covers") {
+    return room.covers.length + room.cover_targets.length + room.cover_actions.length > 0;
+  }
   if (section === "lights") return room.lighting.length > 0;
   if (section === "climate") return room.heating.length > 0;
   if (section === "actions") return room.actions.length + room.house_actions.length > 0;
@@ -208,6 +203,5 @@ declare global {
   }
   interface HTMLElementEventMap {
     "room-loaded": CustomEvent<Room>;
-    "room-missing": CustomEvent<string>;
   }
 }
