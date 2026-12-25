@@ -74,11 +74,19 @@ export class EditorPreview extends LitElement {
   @query(".frame") private readonly frameBox!: HTMLElement;
 
   private previewGateway?: PreviewGateway;
-  private resizeObserver?: ResizeObserver;
+  private readonly resizeObserver = new ResizeObserver(([entry]) => {
+    if (entry) this.available = entry.contentRect.width;
+  });
+
+  /** Home Assistant puts the editor back after it was in the background. */
+  override connectedCallback(): void {
+    super.connectedCallback();
+    if (this.frameBox) this.resizeObserver.observe(this.frameBox);
+  }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.resizeObserver?.disconnect();
+    this.resizeObserver.disconnect();
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
@@ -93,9 +101,6 @@ export class EditorPreview extends LitElement {
   }
 
   protected override firstUpdated(): void {
-    this.resizeObserver = new ResizeObserver(([entry]) => {
-      if (entry) this.available = entry.contentRect.width;
-    });
     this.resizeObserver.observe(this.frameBox);
   }
 

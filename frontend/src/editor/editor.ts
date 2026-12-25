@@ -426,7 +426,8 @@ export class RoomPanelsEditor extends LitElement {
       const room = await this.editorGateway.preview(previewed.draft, previewed.defaults);
       if (previewed === this.previewed) this.shown = { key: previewed.key, room };
     } catch {
-      // Something is half typed. Keep showing the last valid state.
+      // Something is half typed. Keep showing the last valid state, but not of another room.
+      if (previewed === this.previewed && this.shown?.key !== previewed.key) this.shown = undefined;
     }
   }
 }

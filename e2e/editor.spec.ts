@@ -1,5 +1,9 @@
 import { expect, type FrameLocator, type Locator, type Page, test } from "@playwright/test";
 
+interface Sender {
+  sendMessagePromise(message: { type: string }): Promise<unknown>;
+}
+
 const editor = (page: Page): Locator => page.locator("room-panels-editor");
 const preview = (page: Page): FrameLocator => page.frameLocator("rp-editor-preview iframe");
 const roomCard = (page: Page, name: string): Locator =>
@@ -437,6 +441,43 @@ test("the preview starts over with another room", async ({ page }) => {
   await page.waitForTimeout(500);
   await expect(preview(page).locator("rp-cover-tile .name").first()).toHaveText("Awning");
   await editor(page).locator(".discard").click();
+});
+
+test("the preview shows no other room if it cannot show the chosen one", async ({ page }) => {
+  const refuse = (isRefusing: boolean) =>
+    editor(page).evaluate((element, isOn) => {
+      const { connection } = (element as unknown as { currentHass: { connection: Sender } })
+        .currentHass;
+      const { sendMessagePromise } = Object.getPrototypeOf(connection) as Sender;
+      connection.sendMessagePromise = (message) =>
+        isOn && message.type === "room_panels/editor/preview"
+          ? Promise.reject(new Error("Refused"))
+          : sendMessagePromise.call(connection, message);
+    }, isRefusing);
+  await refuse(true);
+  await roomCard(page, "Garden").click();
+  await expect(preview(page).locator("rp-scenes")).toHaveCount(0);
+  await refuse(false);
+  await roomCard(page, "Living room").click();
+  await expect(preview(page).locator("rp-scenes")).toBeVisible();
+});
+
+test("the preview keeps its size when Home Assistant puts the editor back", async ({ page }) => {
+  await editor(page)
+    .locator("rp-editor-preview select")
+    .selectOption({ label: "Shelly Wall Display XL (1280 × 800)" });
+  await editor(page).evaluate((element) => {
+    const { parentElement } = element;
+    element.remove();
+    parentElement?.append(element);
+  });
+  const frame = editor(page).locator("rp-editor-preview iframe");
+  const width = async () => Math.round((await frame.boundingBox())?.width ?? 0);
+  const before = await width();
+  // The preview moves below the form, where there is more space.
+  await page.setViewportSize({ width: 900, height: 1100 });
+  await expect.poll(width).toBeGreaterThan(before);
+  await expect(preview(page).locator("rp-scenes")).toBeVisible();
 });
 
 test("the preview ends its subscriptions when the editor is left", async ({ page }) => {

@@ -181,7 +181,7 @@ async def test_previews_without_saving(hass: HomeAssistant, call, loaded) -> Non
             defaults={"clock": False, "popup_spacing": 40},
         )
     )["result"]
-    assert (room["slug"], room["name"]) == ("preview", "New")
+    assert (room["slug"], room["name"]) == ("room preview", "New")
     assert room["scenes"][0]["color"] == "rgb(1, 2, 3)"
     assert room["scenes"][0]["icon"].startswith("M")
     assert room["links"][0]["name"] == "Living room"

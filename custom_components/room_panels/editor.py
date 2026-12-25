@@ -36,7 +36,8 @@ from .store import (
 )
 from .suggestions import async_suggest_room
 
-PREVIEW_SLUG = "preview"
+# Those of real rooms cannot contain a space.
+PREVIEW_SLUG = "room preview"
 
 type _Command = Callable[
     [HomeAssistant, websocket_api.ActiveConnection, dict[str, Any]], None

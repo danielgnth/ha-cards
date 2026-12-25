@@ -1,8 +1,8 @@
 import type { Room } from "#domain";
 import type { HomeAssistantGateway } from "#gateway";
 
-/** Slug the integration gives to rooms that are not saved. */
-export const PREVIEW_SLUG = "preview";
+/** Slug the integration gives to the room in the preview. Others cannot contain a space. */
+export const PREVIEW_SLUG = "room preview";
 
 export interface PreviewGateway extends HomeAssistantGateway {
   /** Replaces the room that is being edited. */
