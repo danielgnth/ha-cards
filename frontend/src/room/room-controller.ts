@@ -64,6 +64,14 @@ export class RoomController implements ReactiveController {
     this.#start();
   }
 
+  /** Until there is a room again. */
+  close(): void {
+    if (!this.#source) return;
+    this.#stop();
+    this.#source = undefined;
+    this.status = { kind: "loading" };
+  }
+
   hostConnected(): void {
     if (this.#subscriptions.length === 0) this.#start();
   }

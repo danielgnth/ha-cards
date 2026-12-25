@@ -78,7 +78,7 @@ export class RoomView extends LitElement {
     subscription?.stop();
     this.subscription = undefined;
     if (changed.has("slug") || changed.has("gateway")) this.leave();
-    if (changed.has("gateway")) this.shown = undefined;
+    if (changed.has("gateway") || !slug) this.shown = undefined;
     if (!gateway || !slug) return;
     const stop = gateway.watchRoom(slug, (room) => this.follow(room));
     this.subscription = { gateway, slug, stop };

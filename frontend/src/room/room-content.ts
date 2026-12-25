@@ -83,6 +83,8 @@ export class RoomContent extends LitElement {
     super.willUpdate(changed);
     if (this.gateway && this.slug) {
       this.controller.open(this.gateway, this.slug, this.language);
+    } else {
+      this.controller.close();
     }
   }
 

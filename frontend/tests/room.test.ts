@@ -94,7 +94,7 @@ test("the home decides about the tabs also while another one is open", async () 
 });
 
 test("the room behind a tab can become the home", async () => {
-  const { connection, element, sendRoom, sendStates, tabs } = await open();
+  const { connection, content, element, sendRoom, sendStates, tabs } = await open();
   const garden = { slug: "garden", name: "Garden", icon: null };
   await sendRoom(room({ ...lights, links: [garden] }));
   await sendStates();
@@ -114,6 +114,9 @@ test("the room behind a tab can become the home", async () => {
 
   Object.assign(element, { slug: undefined });
   await vi.waitFor(() => expect(tabs()).toBeFalsy());
+  await vi.waitFor(() => expect(content()?.querySelector("rp-lights")).toBeNull());
+  expect(active(connection, "room_panels/subscribe_room")).toHaveLength(0);
+  expect(active(connection, "subscribe_entities")).toHaveLength(0);
 });
 
 test("everything stops when the page is left", async () => {
