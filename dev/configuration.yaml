@@ -42,6 +42,7 @@ input_boolean:
   kitchen_window: { name: Kitchen window contact, initial: false }
   plug: { name: Plug, initial: false }
   heater: { name: Heater, initial: false }
+  floor_heater: { name: Floor heater, initial: false }
 
 scene:
   - name: "On"
@@ -310,3 +311,10 @@ climate:
     eco_temp: 18
     comfort_temp: 21
     sleep_temp: 17
+  - platform: generic_thermostat
+    name: Floor heating
+    heater: input_boolean.floor_heater
+    target_sensor: sensor.room_temperature
+    initial_hvac_mode: heat
+    target_temp: 19
+    target_temp_step: 0.5

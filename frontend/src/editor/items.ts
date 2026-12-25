@@ -1,4 +1,4 @@
-import { mdiArrowDown, mdiArrowUp, mdiChevronDown, mdiChevronUp, mdiClose } from "@mdi/js";
+import { mdiChevronDown, mdiChevronUp } from "@mdi/js";
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";
@@ -7,7 +7,9 @@ import type { Color } from "./color-select";
 import "./color-select";
 import type { DraftItem } from "./draft";
 import type { Hass } from "./hass";
+import { moveRow } from "./row-tools";
 import type { EditorTexts } from "./texts";
+import "./row-tools";
 
 /** A sortable list of entities. Fires `items-changed` with the new list. */
 @customElement("rp-editor-items")
@@ -63,22 +65,6 @@ export class EditorItems extends LitElement {
       .entity {
         color: var(--secondary-text-color);
         font-size: 12px;
-      }
-      .tool {
-        position: relative;
-        display: flex;
-        flex: none;
-        align-items: center;
-        justify-content: center;
-        width: 40px;
-        height: 40px;
-        overflow: hidden;
-        border-radius: 50%;
-        color: var(--secondary-text-color);
-        --rp-icon-size: 20px;
-      }
-      .tool:disabled {
-        opacity: 0.3;
       }
       .details {
         padding: 4px 12px 12px;
@@ -143,40 +129,18 @@ export class EditorItems extends LitElement {
             <span class="name">${name}</span>
             <span class="entity">${item.entity}</span>
           </button>
-          ${this.renderTool(texts.move_up, mdiArrowUp, index, this.moveUp, index === 0)}
-          ${this.renderTool(
-            texts.move_down,
-            mdiArrowDown,
-            index,
-            this.moveDown,
-            index === this.items.length - 1,
-          )}
-          ${this.renderTool(texts.remove, mdiClose, index, this.removeItem)}
+          <rp-editor-row-tools
+            data-index=${index}
+            .texts=${texts}
+            .isFirst=${index === 0}
+            .isLast=${index === this.items.length - 1}
+            @row-moved=${this.move}
+            @row-removed=${this.removeItem}
+          ></rp-editor-row-tools>
           <rp-icon .path=${isOpen ? mdiChevronUp : mdiChevronDown}></rp-icon>
         </div>
         ${isOpen ? this.renderDetails(item, index) : nothing}
       </li>
-    `;
-  }
-
-  private renderTool(
-    label: string,
-    icon: string,
-    index: number,
-    action: (event: Event) => void,
-    disabled = false,
-  ): TemplateResult {
-    return html`
-      <button
-        class="tool"
-        aria-label=${label}
-        title=${label}
-        data-index=${index}
-        ?disabled=${disabled}
-        @click=${action}
-      >
-        <rp-icon .path=${icon}></rp-icon><rp-ripple></rp-ripple>
-      </button>
     `;
   }
 
@@ -254,20 +218,8 @@ export class EditorItems extends LitElement {
     this.announce(this.items.filter((_, at) => at !== index));
   }
 
-  private moveUp(event: Event): void {
-    this.move(indexOf(event), -1);
-  }
-
-  private moveDown(event: Event): void {
-    this.move(indexOf(event), 1);
-  }
-
-  private move(index: number, by: -1 | 1): void {
-    const items = [...this.items];
-    const [moved] = items.splice(index, 1);
-    if (!moved) return;
-    items.splice(index + by, 0, moved);
-    this.announce(items);
+  private move(event: CustomEvent<number>): void {
+    this.announce(moveRow(this.items, indexOf(event), event.detail));
   }
 
   private announce(items: readonly DraftItem[]): void {

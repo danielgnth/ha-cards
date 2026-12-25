@@ -43,30 +43,41 @@ async def test_sends_the_room(client) -> None:
             "color": "rgb(255, 235, 59)",
         }
     ]
-    assert room["climate"] == {"entity": "climate.heating", "presets": []}
+    [heating] = room["heating"]
+    assert heating["climate"] == {"entity": "climate.heating", "presets": []}
+    assert (heating["name"], heating["climate_target"]) == (None, True)
     # Without separate targets, "open all" moves the covers shown.
     assert room["cover_targets"] == ["cover.window"]
 
 
 async def test_sends_buttons_and_language(hass: HomeAssistant, loaded, client) -> None:
     before = await subscribe(client, "living_room")
-    assert (before["language"], before["climate_target"]) == ("en", True)
+    assert before["language"] == "en"
     action = {"entity": "scene.half", "name": "Half", "icon": "mdi:sofa"}
     room = {
         "name": "Living room",
         "language": "de",
         "cover_actions": [action],
         "covers_collapsed": True,
-        "climate_target": False,
-        "lights_buttons": False,
-        "lights_collapsed": True,
+        "lighting": [
+            {"lights": [{"entity": "light.a"}]},
+            {"name": "Nothing yet"},
+            {
+                "name": "Desk",
+                "lights": [{"entity": "light.b"}],
+                "lights_buttons": False,
+                "lights_collapsed": True,
+            },
+        ],
     }
     set_rooms(hass, loaded, living_room=room)
     await hass.async_block_till_done()
     sent = (await client.receive_json())["event"]["room"]
     assert (sent["language"], sent["covers_collapsed"]) == ("de", True)
-    assert sent["climate_target"] is False
-    assert (sent["lights_buttons"], sent["lights_collapsed"]) == (False, True)
+    lights, desk = sent["lighting"]
+    assert (lights["name"], lights["lights_buttons"]) == (None, True)
+    assert (desk["name"], desk["lights_buttons"]) == ("Desk", False)
+    assert (desk["lights"][0]["entity"], desk["lights_collapsed"]) == ("light.b", True)
     [sent_action] = sent["cover_actions"]
     assert (sent_action["entity"], sent_action["name"]) == ("scene.half", "Half")
     assert sent_action["icon"].startswith("M")
@@ -137,7 +148,7 @@ async def test_leaves_out_what_the_user_may_not_see(
     client = await hass_ws_client(hass, hass_read_only_access_token)
     room = await subscribe(client, "living_room")
     assert [scene["entity"] for scene in room["scenes"]] == ["scene.on"]
-    assert (room["covers"], room["cover_targets"], room["climate"]) == ([], [], None)
+    assert (room["covers"], room["cover_targets"], room["heating"]) == ([], [], [])
 
 
 async def test_resolves_links_to_other_rooms(
@@ -168,15 +179,25 @@ async def test_follows_the_sensors_of_the_area(
     room = {"name": "Office", "area": area.id}
     set_rooms(hass, loaded, living_room=room)
     await hass.async_block_till_done()
-    assert (await subscribe(client, "living_room"))["temperature"] == "sensor.a"
+    [heating] = (await subscribe(client, "living_room"))["heating"]
+    assert (heating["climate"], heating["temperature"]) == (None, "sensor.a")
 
     areas.async_update(area.id, temperature_entity_id="sensor.b")
-    sent = (await client.receive_json())["event"]["room"]
-    assert (sent["temperature"], sent["humidity"]) == ("sensor.b", None)
+    [heating] = (await client.receive_json())["event"]["room"]["heating"]
+    assert (heating["temperature"], heating["humidity"]) == ("sensor.b", None)
 
-    set_rooms(hass, loaded, living_room={**room, "temperature": "sensor.own"})
-    sent = (await client.receive_json())["event"]["room"]
-    assert sent["temperature"] == "sensor.own"
+    # They belong to the first section, and what is set there comes first.
+    sections = [
+        {"name": "Radiator", "temperature": "sensor.own"},
+        {"name": "Floor", "climate": "climate.floor", "climate_target": False},
+        {"name": "Nothing yet"},
+    ]
+    set_rooms(hass, loaded, living_room={**room, "heating": sections})
+    radiator, floor = (await client.receive_json())["event"]["room"]["heating"]
+    assert (radiator["name"], radiator["temperature"]) == ("Radiator", "sensor.own")
+    assert (floor["name"], floor["temperature"]) == ("Floor", None)
+    assert floor["climate"]["entity"] == "climate.floor"
+    assert floor["climate_target"] is False
 
     # Without the area the room keeps working.
     areas.async_delete(area.id)

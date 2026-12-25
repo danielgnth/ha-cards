@@ -44,10 +44,49 @@ async def test_takes_over_rooms_from_before_the_editor(hass: HomeAssistant) -> N
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
-    assert entry.version == 2
+    assert (entry.version, entry.minor_version) == (2, 2)
     assert not entry.subentries
+    office = {"name": "Office", "heating": [{"climate": "climate.heating"}]}
+    assert entry.data == {"rooms": {"office": office}}
+
+
+async def test_keeps_lights_and_heating_from_before_there_were_sections(
+    hass: HomeAssistant,
+) -> None:
+    heating = {
+        "climate": "climate.heating",
+        "climate_target": False,
+        "temperature": "sensor.temperature",
+        "humidity": "sensor.humidity",
+    }
+    lighting = {
+        "lights": [{"entity": "light.desk"}],
+        "lights_buttons": False,
+        "lights_collapsed": True,
+    }
+    shared = {"defaults": {"clock": True}, "display_user": "abc"}
+    office = {"name": "Office", "climate_presets": ["eco"]}
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        version=2,
+        minor_version=1,
+        data={
+            **shared,
+            "rooms": {
+                "office": {**office, **heating, **lighting},
+                "garden": {"name": "Garden"},
+            },
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    assert (entry.version, entry.minor_version) == (2, 2)
     assert entry.data == {
-        "rooms": {"office": {"name": "Office", "climate": "climate.heating"}}
+        **shared,
+        "rooms": {
+            "office": {**office, "lighting": [lighting], "heating": [heating]},
+            "garden": {"name": "Garden"},
+        },
     }
 
 

@@ -82,9 +82,16 @@ async def async_room_payload(
         "scenes": [
             {**item_payload(scene), "color": scene.color} for scene in room.scenes
         ],
-        "lights": [item_payload(light) for light in room.lights],
-        "lights_buttons": room.lights_buttons,
-        "lights_collapsed": room.lights_collapsed,
+        "lighting": [
+            {
+                "name": section.name,
+                "lights": [item_payload(light) for light in section.lights],
+                "lights_buttons": section.lights_buttons,
+                "lights_collapsed": section.lights_collapsed,
+            }
+            for section in room.lighting
+            if section.lights
+        ],
         "covers": [
             {
                 **item_payload(cover),
@@ -95,14 +102,21 @@ async def async_room_payload(
         "cover_targets": list(room.cover_targets),
         "cover_actions": [item_payload(action) for action in room.cover_actions],
         "covers_collapsed": room.covers_collapsed,
-        "climate": (
-            {"entity": room.climate, "presets": list(room.climate_presets)}
-            if room.climate
-            else None
-        ),
-        "climate_target": room.climate_target,
-        "temperature": room.temperature,
-        "humidity": room.humidity,
+        "heating": [
+            {
+                "name": section.name,
+                "climate": (
+                    {"entity": section.climate, "presets": list(room.climate_presets)}
+                    if section.climate
+                    else None
+                ),
+                "climate_target": section.climate_target,
+                "temperature": section.temperature,
+                "humidity": section.humidity,
+            }
+            for section in room.heating
+            if not section.is_empty
+        ],
         "actions": [
             {**item_payload(action), "color": action.color} for action in room.actions
         ],

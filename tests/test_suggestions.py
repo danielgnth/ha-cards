@@ -44,20 +44,22 @@ async def test_suggests_what_is_in_the_area(hass: HomeAssistant, loaded) -> None
     add("sensor", "temperature", original_device_class="temperature")
 
     suggestions = async_suggest_room(hass, area.id)
-    assert suggestions["lights"] == [
+    [lighting] = suggestions["lighting"]
+    assert lighting["lights"] == [
         {"entity": "light.lamp"},
         {"entity": "light.strip"},
         # Neither settings of devices nor what heats.
         {"entity": "switch.plug"},
     ]
     assert suggestions["covers"] == []
-    assert suggestions["temperature"] == "sensor.temperature"
-    assert "humidity" not in suggestions
+    heating = {"climate": thermostat.entity_id, "temperature": "sensor.temperature"}
+    assert suggestions["heating"] == [heating]
 
     # What is chosen for the area is not copied, so that later changes count.
     hass.states.async_set("sensor.chosen", "20", {"device_class": "temperature"})
     ar.async_get(hass).async_update(area.id, temperature_entity_id="sensor.chosen")
-    assert "temperature" not in async_suggest_room(hass, area.id)
+    [heating] = async_suggest_room(hass, area.id)["heating"]
+    assert heating == {"climate": thermostat.entity_id}
 
 
 async def test_prefers_a_versatile_thermostat(hass: HomeAssistant) -> None:
@@ -71,7 +73,8 @@ async def test_prefers_a_versatile_thermostat(hass: HomeAssistant) -> None:
         return entry.entity_id
 
     def suggested() -> str | None:
-        return async_suggest_room(hass, area.id).get("climate")
+        [heating] = async_suggest_room(hass, area.id).get("heating") or [{}]
+        return heating.get("climate")
 
     assert suggested() is None
     valve = add("test", "a_valve")

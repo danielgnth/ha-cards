@@ -19,11 +19,13 @@ from .const import (
     CONF_COVERS,
     CONF_COVERS_COLLAPSED,
     CONF_ENTITY,
+    CONF_HEATING,
     CONF_HOUSE_ACTIONS,
     CONF_HUMIDITY,
     CONF_ICON,
     CONF_LANGUAGE,
     CONF_LAYOUT,
+    CONF_LIGHTING,
     CONF_LIGHTS,
     CONF_LIGHTS_BUTTONS,
     CONF_LIGHTS_COLLAPSED,
@@ -69,6 +71,61 @@ class RoomItem:
         )
 
 
+def _items(config: Mapping[str, Any], key: str) -> tuple[RoomItem, ...]:
+    return tuple(RoomItem.from_config(row) for row in config.get(key) or ())
+
+
+@dataclass(frozen=True, slots=True)
+class RoomLighting:
+    """One section for lights. A room can have several, such as one for a corner."""
+
+    name: str | None = None
+    """Its heading. Without it, it is just called lights."""
+    lights: tuple[RoomItem, ...] = ()
+    lights_buttons: bool = True
+    """Whether there are buttons that switch all of them."""
+    lights_collapsed: bool = False
+
+    @classmethod
+    def from_config(cls, config: Mapping[str, Any]) -> Self:
+        """Create a section from its form."""
+        return cls(
+            name=config.get(CONF_NAME) or None,
+            lights=_items(config, CONF_LIGHTS),
+            lights_buttons=config.get(CONF_LIGHTS_BUTTONS, True),
+            lights_collapsed=config.get(CONF_LIGHTS_COLLAPSED, False),
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class RoomHeating:
+    """One section for heating. A room can have several, such as for each radiator."""
+
+    name: str | None = None
+    """Its heading. Without it, it is just called heating."""
+    climate: str | None = None
+    climate_target: bool = True
+    """Whether the target is shown next to the temperature."""
+    temperature: str | None = None
+    humidity: str | None = None
+
+    @classmethod
+    def from_config(cls, config: Mapping[str, Any]) -> Self:
+        """Create a section from its form."""
+        return cls(
+            name=config.get(CONF_NAME) or None,
+            climate=config.get(CONF_CLIMATE),
+            climate_target=config.get(CONF_CLIMATE_TARGET, True),
+            temperature=config.get(CONF_TEMPERATURE),
+            humidity=config.get(CONF_HUMIDITY),
+        )
+
+    @property
+    def is_empty(self) -> bool:
+        """Return whether there is nothing to show."""
+        return not (self.climate or self.temperature or self.humidity)
+
+
 @dataclass(frozen=True, slots=True)
 class RoomConfig:
     """Everything the user configured for one room."""
@@ -87,21 +144,14 @@ class RoomConfig:
     top_spacing: int = DEFAULT_TOP_SPACING
     popup_spacing: int = DEFAULT_POPUP_SPACING
     scenes: tuple[RoomItem, ...] = ()
-    lights: tuple[RoomItem, ...] = ()
-    lights_buttons: bool = True
-    """Whether there are buttons that switch all lights."""
-    lights_collapsed: bool = False
+    lighting: tuple[RoomLighting, ...] = ()
     covers: tuple[RoomItem, ...] = ()
     cover_targets: tuple[str, ...] = ()
     cover_actions: tuple[RoomItem, ...] = ()
     """Move all covers in some other way than opening and closing them."""
     covers_collapsed: bool = False
-    climate: str | None = None
+    heating: tuple[RoomHeating, ...] = ()
     climate_presets: tuple[str, ...] = ()
-    climate_target: bool = True
-    """Whether the target is shown next to the temperature."""
-    temperature: str | None = None
-    humidity: str | None = None
     actions: tuple[RoomItem, ...] = ()
     house_actions: tuple[str, ...] = ()
     status: tuple[str, ...] = ()
@@ -121,7 +171,7 @@ class RoomConfig:
         """Create a room from the stored form data."""
 
         def items(key: str) -> tuple[RoomItem, ...]:
-            return tuple(RoomItem.from_config(row) for row in config.get(key) or ())
+            return _items(config, key)
 
         covers = items(CONF_COVERS)
         language = config.get(CONF_LANGUAGE, LANGUAGE_SYSTEM)
@@ -138,20 +188,21 @@ class RoomConfig:
             top_spacing=config.get(CONF_TOP_SPACING, DEFAULT_TOP_SPACING),
             popup_spacing=config.get(CONF_POPUP_SPACING, DEFAULT_POPUP_SPACING),
             scenes=items(CONF_SCENES),
-            lights=items(CONF_LIGHTS),
-            lights_buttons=config.get(CONF_LIGHTS_BUTTONS, True),
-            lights_collapsed=config.get(CONF_LIGHTS_COLLAPSED, False),
+            lighting=tuple(
+                RoomLighting.from_config(section)
+                for section in config.get(CONF_LIGHTING) or ()
+            ),
             covers=covers,
             cover_targets=tuple(
                 config.get(CONF_COVER_TARGETS) or (cover.entity for cover in covers)
             ),
             cover_actions=items(CONF_COVER_ACTIONS),
             covers_collapsed=config.get(CONF_COVERS_COLLAPSED, False),
-            climate=config.get(CONF_CLIMATE),
+            heating=tuple(
+                RoomHeating.from_config(section)
+                for section in config.get(CONF_HEATING) or ()
+            ),
             climate_presets=tuple(config.get(CONF_CLIMATE_PRESETS) or ()),
-            climate_target=config.get(CONF_CLIMATE_TARGET, True),
-            temperature=config.get(CONF_TEMPERATURE),
-            humidity=config.get(CONF_HUMIDITY),
             actions=items(CONF_ACTIONS),
             house_actions=tuple(config.get(CONF_HOUSE_ACTIONS) or ()),
             status=tuple(config.get(CONF_STATUS) or ()),
@@ -162,6 +213,11 @@ class RoomConfig:
             tab_names=config.get(CONF_TAB_NAMES, True),
             tab_name=config.get(CONF_TAB_NAME),
         )
+
+    @property
+    def lights(self) -> tuple[RoomItem, ...]:
+        """Return the lights of all sections."""
+        return tuple(light for section in self.lighting for light in section.lights)
 
     @property
     def items(self) -> tuple[RoomItem, ...]:
@@ -187,13 +243,22 @@ class RoomConfig:
         return replace(
             self,
             scenes=items(self.scenes),
-            lights=items(self.lights),
+            lighting=tuple(
+                replace(section, lights=items(section.lights))
+                for section in self.lighting
+            ),
             covers=items(self.covers),
             cover_actions=items(self.cover_actions),
             actions=items(self.actions),
             cameras=items(self.cameras),
             cover_targets=tuple(filter(can_read, self.cover_targets)),
-            climate=entity(self.climate),
-            temperature=entity(self.temperature),
-            humidity=entity(self.humidity),
+            heating=tuple(
+                replace(
+                    section,
+                    climate=entity(section.climate),
+                    temperature=entity(section.temperature),
+                    humidity=entity(section.humidity),
+                )
+                for section in self.heating
+            ),
         )

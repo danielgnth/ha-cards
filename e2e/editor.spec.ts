@@ -77,24 +77,25 @@ test("colors a scene", async ({ page }, testInfo) => {
 
 test("changes the language and hides the shutters", async ({ page }, testInfo) => {
   await expect(preview(page).locator("rp-cover-tile")).toHaveCount(2);
-  // In the order of the page: sidebar, two for the lights, shutters, heating.
+  // In the order of the page: sidebar, shutters.
   const switches = editor(page).locator(
     "rp-editor-form ha-card > ha-form ha-switch, .extra ha-switch",
   );
-  await switches.nth(1).click();
+  const lights = editor(page).locator("rp-editor-lighting ha-switch");
+  await lights.nth(0).click();
   await expect(preview(page).getByRole("button", { name: "All off" })).toHaveCount(0);
-  await switches.nth(2).click();
+  await lights.nth(1).click();
   await expect(preview(page).locator("rp-light-tile")).toHaveCount(0);
   await preview(page).getByRole("button", { name: "Lights" }).click();
   await expect(preview(page).locator("rp-popup rp-light-tile")).not.toHaveCount(0);
   await page.waitForTimeout(400);
   await page.screenshot({ path: testInfo.outputPath("editor-lights.png") });
   await preview(page).getByRole("button", { name: "Close", exact: true }).first().click();
-  await switches.nth(3).click();
+  await switches.nth(1).click();
   await expect(preview(page).locator("rp-cover-tile")).toHaveCount(0);
   const target = preview(page).locator('[data-reading="target"]');
   await expect(target).toHaveCount(1);
-  await switches.nth(4).click();
+  await editor(page).locator("rp-editor-heating ha-switch").click();
   await expect(target).toHaveCount(0);
 
   await group(page, "language").getByRole("radio", { name: "This room" }).click();
@@ -105,6 +106,65 @@ test("changes the language and hides the shutters", async ({ page }, testInfo) =
   await page.screenshot({ path: testInfo.outputPath("editor-language.png"), fullPage: true });
   await editor(page).locator(".discard").click();
   await expect(preview(page).getByRole("heading", { name: "Light scenes" })).toBeVisible();
+});
+
+test("splits the lights into two sections", async ({ page }, testInfo) => {
+  const lighting = editor(page).locator("rp-editor-lighting");
+  const sections = preview(page).locator("rp-lights");
+  await expect(sections).toHaveCount(1);
+  const tiles = await sections.locator("rp-light-tile").count();
+  await lighting.getByRole("button", { name: "Add light section" }).click();
+  const second = lighting.locator("section").nth(1);
+  await second.getByRole("textbox", { name: /^Heading/ }).fill("Corner");
+  await second.getByText("Select an entity").click();
+  await page
+    .getByPlaceholder(/search/i)
+    .last()
+    .fill("Wall");
+  await page.getByText("Wall lamp", { exact: true }).last().click();
+  await expect(sections.locator("rp-section h2")).toHaveText(["Lights", "Corner"]);
+  await expect(sections.nth(0).locator("rp-light-tile")).toHaveCount(tiles);
+  await expect(sections.nth(1).locator("rp-light-tile .name")).toHaveText(["Wall lamp"]);
+  await lighting.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("editor-lighting.png"), fullPage: true });
+
+  await second.locator("header").getByRole("button", { name: "Move up" }).click();
+  await expect(sections.locator("rp-section h2")).toHaveText(["Corner", "Lights"]);
+  await editor(page).locator(".discard").click();
+  await expect(sections).toHaveCount(1);
+});
+
+test("adds a heating section and names both", async ({ page }, testInfo) => {
+  const heating = editor(page).locator("rp-editor-heating");
+  const headings = preview(page).locator("rp-climate rp-section header button[aria-haspopup]");
+  await expect(headings).toHaveText(["Heating"]);
+  await heating.getByRole("textbox", { name: /^Heading/ }).fill("Radiator");
+  await expect(headings).toHaveText(["Radiator"]);
+
+  await heating.getByRole("button", { name: "Add heating section" }).click();
+  await expect(heating.locator("section")).toHaveCount(2);
+  const second = heating.locator("section").nth(1);
+  await second.getByRole("textbox", { name: /^Heading/ }).fill("Floor");
+  // Nothing to show yet.
+  await expect(headings).toHaveText(["Radiator"]);
+  await second.getByText("Select an entity").first().click();
+  await page
+    .getByPlaceholder(/search/i)
+    .last()
+    .fill("Floor");
+  await page.getByText("Floor heating", { exact: true }).last().click();
+  await expect(headings).toHaveText(["Radiator", "Floor"]);
+  await heating.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("editor-heating.png"), fullPage: true });
+
+  await second.getByRole("button", { name: "Move up" }).click();
+  await expect(headings).toHaveText(["Floor", "Radiator"]);
+  await heating.locator("section").first().getByRole("button", { name: "Remove" }).click();
+  await expect(headings).toHaveText(["Radiator"]);
+  await editor(page).locator(".discard").click();
+  await expect(headings).toHaveText(["Heating"]);
 });
 
 test("adds an entity with Home Assistant's picker", async ({ page }) => {

@@ -17,7 +17,7 @@ ROOM = {
     "show_in_sidebar": True,
     "scenes": [{"entity": "scene.on", "name": "On", "color": [255, 235, 59]}],
     "covers": [{"entity": "cover.window"}],
-    "climate": "climate.heating",
+    "heating": [{"climate": "climate.heating"}],
 }
 
 MANIFEST = {
@@ -54,6 +54,7 @@ def entry() -> MockConfigEntry:
         domain=DOMAIN,
         title="Room Panels",
         version=2,
+        minor_version=2,
         data={"rooms": {"living_room": ROOM}},
     )
 

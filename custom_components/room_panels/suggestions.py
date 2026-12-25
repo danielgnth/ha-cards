@@ -17,7 +17,9 @@ from .const import (
     CONF_CLIMATE,
     CONF_COVERS,
     CONF_ENTITY,
+    CONF_HEATING,
     CONF_HUMIDITY,
+    CONF_LIGHTING,
     CONF_LIGHTS,
     CONF_SCENES,
     CONF_TEMPERATURE,
@@ -39,16 +41,15 @@ def async_suggest_room(hass: HomeAssistant, area_id: str) -> dict[str, Any]:
 
     suggestions: dict[str, Any] = {
         CONF_SCENES: rows(of_domain("scene")),
-        CONF_LIGHTS: rows(
-            [
-                *_without_segments(of_domain("light")),
-                *_without_heaters(hass, of_domain("switch")),
-            ]
-        ),
         CONF_COVERS: rows(of_domain("cover")),
     }
+    lights = _without_segments(of_domain("light"))
+    lamps = _without_heaters(hass, of_domain("switch"))
+    if found := rows([*lights, *lamps]):
+        suggestions[CONF_LIGHTING] = [{CONF_LIGHTS: found}]
+    heating: dict[str, str] = {}
     if climate := _thermostat(hass, entries):
-        suggestions[CONF_CLIMATE] = climate
+        heating[CONF_CLIMATE] = climate
 
     # The sensors chosen for the area are used anyway. Only guess without them.
     area = ar.async_get(hass).async_get_area(area_id)
@@ -64,8 +65,10 @@ def async_suggest_room(hass: HomeAssistant, area_id: str) -> dict[str, Any]:
             continue
         for entry in of_domain("sensor"):
             if _device_class(hass, entry) == device_class:
-                suggestions[key] = entry.entity_id
+                heating[key] = entry.entity_id
                 break
+    if heating:
+        suggestions[CONF_HEATING] = [heating]
     return suggestions
 
 

@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { type Connection, createGateway } from "#gateway";
 import "#room";
-import { FakeConnection, room } from "./helpers";
+import { FakeConnection, heating, lighting, room } from "./helpers";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -36,11 +36,14 @@ async function open() {
   return { connection, content, element, sendRoom, sendStates, tabs };
 }
 
-const lights = [{ entity: "light.a", name: "A", icon: null }];
+const withLight = (name: string) => ({
+  lighting: [lighting({ lights: [{ entity: `light.${name.toLowerCase()}`, name, icon: null }] })],
+});
+const lights = withLight("A");
 
 test("a removed room stops receiving states and can come back", async () => {
   const { connection, content, sendRoom, sendStates } = await open();
-  await sendRoom(room({ lights }));
+  await sendRoom(room({ ...lights }));
   await sendStates();
   expect(active(connection, "subscribe_entities")).toHaveLength(1);
 
@@ -48,7 +51,7 @@ test("a removed room stops receiving states and can come back", async () => {
   expect(active(connection, "subscribe_entities")).toHaveLength(0);
   expect(content()?.querySelector("rp-lights")).toBeNull();
 
-  await sendRoom(room({ lights }));
+  await sendRoom(room({ ...lights }));
   await sendStates();
   expect(active(connection, "subscribe_entities")).toHaveLength(1);
   expect(content()?.querySelector("rp-lights")).not.toBeNull();
@@ -56,7 +59,7 @@ test("a removed room stops receiving states and can come back", async () => {
 
 test("everything stops when the page is left", async () => {
   const { connection, element, sendRoom } = await open();
-  await sendRoom(room({ lights }));
+  await sendRoom(room({ ...lights }));
   element.remove();
   await new Promise((resolve) => setTimeout(resolve));
   expect(connection.subscriptions.filter((subscription) => subscription.active)).toEqual([]);
@@ -73,14 +76,14 @@ test("tabs open other rooms, and only the open one receives states", async () =>
   const watched = () =>
     active(connection, "subscribe_entities").map(({ message }) => message["entity_ids"]);
   const current = () => tabs()?.querySelector('[aria-current="page"]');
-  await sendRoom(room({ lights, links }));
+  await sendRoom(room({ ...lights, links }));
   await sendStates();
   expect(tabs()?.querySelectorAll("button")).toHaveLength(2);
   expect(current()?.getAttribute("aria-label")).toBe("Living room");
   expect(watched()).toEqual([["light.a"]]);
 
   await click('[data-slug="garden"]');
-  await sendRoom(room({ slug: "garden", lights: [{ entity: "light.b", name: "B", icon: null }] }));
+  await sendRoom(room({ slug: "garden", ...withLight("B") }));
   expect(watched()).toEqual([["light.b"]]);
   // The room before stays until the states are there, so that nothing jumps.
   const shown = () =>
@@ -93,7 +96,7 @@ test("tabs open other rooms, and only the open one receives states", async () =>
   expect(current()?.getAttribute("data-slug")).toBe("garden");
 
   await click(".home");
-  await sendRoom(room({ lights, links }));
+  await sendRoom(room({ ...lights, links }));
   await sendStates();
   expect(watched()).toEqual([["light.a"]]);
   expect(current()?.getAttribute("aria-label")).toBe("Living room");
@@ -111,10 +114,10 @@ test("a room slides in from the side of its tab", async () => {
   const show = async (selector: string, slug: string) => {
     tabs()?.querySelector<HTMLElement>(selector)?.click();
     await element.updateComplete;
-    await sendRoom(room({ slug, lights }));
+    await sendRoom(room({ slug, ...lights }));
     await sendStates();
   };
-  await sendRoom(room({ links, lights }));
+  await sendRoom(room({ links, ...lights }));
   await sendStates();
   expect(start()).toBe("translateX(0px)");
   await show('[data-slug="bath"]', "bath");
@@ -123,14 +126,14 @@ test("a room slides in from the side of its tab", async () => {
   expect(start()).toBe("translateX(-32px)");
   // Changes to the open room do not move it.
   const { length } = animate.mock.calls;
-  await sendRoom(room({ slug: "garden", lights: [] }));
+  await sendRoom(room({ slug: "garden", lighting: [] }));
   expect(animate).toHaveBeenCalledTimes(length);
   animate.mockRestore();
 });
 
 test("a slow room does not keep the page waiting forever", async () => {
   const { content, element, sendRoom, sendStates, tabs } = await open();
-  await sendRoom(room({ lights, links: [{ slug: "garden", name: "Garden", icon: null }] }));
+  await sendRoom(room({ ...lights, links: [{ slug: "garden", name: "Garden", icon: null }] }));
   await sendStates();
   vi.useFakeTimers();
   try {
@@ -145,7 +148,7 @@ test("a slow room does not keep the page waiting forever", async () => {
     vi.useRealTimers();
   }
   // Without states, it is shown after a while as well.
-  await sendRoom(room({ slug: "garden", lights }));
+  await sendRoom(room({ slug: "garden", ...lights }));
   await vi.waitFor(() => expect(content()?.querySelector("rp-lights")).not.toBeNull(), 2_000);
 });
 
@@ -171,12 +174,35 @@ test("rooms behind tabs use the language of the display", async () => {
     await lightsElement?.updateComplete;
     return lightsElement?.shadowRoot?.querySelector("rp-section")?.heading;
   };
-  await sendRoom(room({ links, lights, language: "de" }));
+  await sendRoom(room({ links, ...lights, language: "de" }));
   await sendStates();
   expect(await heading()).toBe("Lichter");
   tabs()?.querySelector<HTMLElement>('[data-slug="garden"]')?.click();
   await element.updateComplete;
-  await sendRoom(room({ slug: "garden", lights, language: "en" }));
+  await sendRoom(room({ slug: "garden", ...lights, language: "en" }));
   await sendStates();
   expect(await heading()).toBe("Lichter");
+});
+
+test("shows every light section, in order", async () => {
+  const { content, sendRoom, sendStates } = await open();
+  const [first] = withLight("A").lighting;
+  if (!first) throw new Error("Missing section");
+  await sendRoom(room({ lighting: ["Ceiling", "Corner"].map((name) => ({ ...first, name })) }));
+  await sendStates();
+  const shown = [...(content()?.querySelectorAll("rp-lights") ?? [])];
+  await Promise.all(shown.map((element) => element.updateComplete));
+  const headings = shown.map((element) => element.shadowRoot?.querySelector("rp-section")?.heading);
+  expect(headings).toEqual(["Ceiling", "Corner"]);
+});
+
+test("shows every heating section, in order and below each other", async () => {
+  const { content, sendRoom, sendStates } = await open();
+  const sections = ["Radiator", "Floor"].map((name) => heating({ name, temperature: "sensor.a" }));
+  await sendRoom(room({ heating: sections }));
+  await sendStates();
+  const shown = [...(content()?.querySelectorAll(".column rp-climate") ?? [])];
+  expect(shown.map((element) => (element as HTMLElementTagNameMap["rp-climate"]).heating)).toEqual(
+    sections,
+  );
 });

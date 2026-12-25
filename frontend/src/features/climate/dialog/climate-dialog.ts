@@ -1,7 +1,13 @@
 import { mdiMinus, mdiPlus, mdiThermometer } from "@mdi/js";
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
-import { customElement, state } from "lit/decorators.js";
-import { type ClimateView, climateView, displayName, steppedTarget } from "#domain";
+import { customElement, property, state } from "lit/decorators.js";
+import {
+  type ClimateView,
+  climateView,
+  displayName,
+  type RoomClimate,
+  steppedTarget,
+} from "#domain";
 import type { Choice } from "#popup";
 import { OptimisticValue, RoomElement } from "#session";
 import { buttonReset } from "#ui";
@@ -145,6 +151,10 @@ export class ClimateDialog extends RoomElement {
     `,
   ];
 
+  @property({ attribute: false }) climate!: RoomClimate;
+  /** The heading. `null` falls back to the name of the thermostat. */
+  @property({ attribute: false }) name: string | null = null;
+
   /** Follows the finger on the dial. */
   @state() private dragged?: number;
 
@@ -161,21 +171,19 @@ export class ClimateDialog extends RoomElement {
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
-    // The room may use another thermostat now.
-    if (changed.has("session")) this.flushTarget();
+    // It may be about another thermostat now.
+    if (changed.has("session") || changed.has("climate")) this.flushTarget();
   }
 
   protected override entityIds(): readonly string[] {
-    const { climate } = this.session.room;
-    return climate ? [climate.entity] : [];
+    return [this.climate.entity];
   }
 
-  protected override render(): TemplateResult | typeof nothing {
+  protected override render(): TemplateResult {
     const { room, localize } = this.session;
-    if (!room.climate) return nothing;
-    const { entity: id } = room.climate;
+    const { entity: id } = this.climate;
     const entity = this.entity(id);
-    const view = climateView(room.climate, entity);
+    const view = climateView(this.climate, entity);
     const isOn = this.power.resolve(!view.isOff, id);
     const measured =
       view.current === undefined
@@ -186,7 +194,7 @@ export class ClimateDialog extends RoomElement {
     }`;
     return html`
       <rp-popup
-        .heading=${displayName({ entity: id, name: null }, entity)}
+        .heading=${displayName({ entity: id, name: this.name }, entity)}
         .closeLabel=${localize.text("popup.close")}
         @closed=${this.forwardClosed}
       >
@@ -329,8 +337,7 @@ export class ClimateDialog extends RoomElement {
 
   private stepTarget(event: Event): void {
     const direction = (event.currentTarget as HTMLElement).dataset["direction"] === "1" ? 1 : -1;
-    const { climate } = this.session.room;
-    if (!climate) return;
+    const { climate } = this;
     const view = climateView(climate, this.entity(climate.entity));
     const target = this.target.resolve(view.target, climate.entity);
     const next = steppedTarget({ ...view, target }, direction);
@@ -338,9 +345,8 @@ export class ClimateDialog extends RoomElement {
   }
 
   private propose(value: number): void {
-    const { actions, room } = this.session;
-    if (!room.climate) return;
-    const { entity } = room.climate;
+    const { actions } = this.session;
+    const { entity } = this.climate;
     this.target.propose(value);
     window.clearTimeout(this.pendingTarget?.timer);
     this.pendingTarget = {
@@ -366,22 +372,17 @@ export class ClimateDialog extends RoomElement {
   }
 
   private selectPreset({ detail }: CustomEvent<string>): void {
-    const { actions, room } = this.session;
-    if (!room.climate) return;
     this.discardTarget();
-    void this.preset.run(detail, actions.setClimatePreset(room.climate.entity, detail));
+    const action = this.session.actions.setClimatePreset(this.climate.entity, detail);
+    void this.preset.run(detail, action);
   }
 
   private togglePower(): void {
-    const { actions, room } = this.session;
-    if (!room.climate) return;
-    const { entity } = room.climate;
-    const turnOn = !this.power.resolve(
-      !climateView(room.climate, this.entity(entity)).isOff,
-      entity,
-    );
+    const { entity } = this.climate;
+    const view = climateView(this.climate, this.entity(entity));
+    const turnOn = !this.power.resolve(!view.isOff, entity);
     this.discardTarget();
-    void this.power.run(turnOn, actions.setClimatePower(entity, turnOn));
+    void this.power.run(turnOn, this.session.actions.setClimatePower(entity, turnOn));
   }
 }
 

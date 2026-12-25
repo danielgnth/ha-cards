@@ -2,6 +2,7 @@ import { type Connection, callService } from "home-assistant-js-websocket";
 import type { EntityChanges, EntityState, EntityStates, HouseStatus, Room } from "#domain";
 import type { House, StreamMessage } from "#session";
 import { decodeEntitiesEvent, type EntitiesEvent } from "./entity-events";
+import { completeRoom, type SentRoom } from "./older-room";
 import { subscribePersistently, type Unsubscribe } from "./subscription";
 
 export interface EntityWatcher {
@@ -30,30 +31,16 @@ export interface HomeAssistantGateway extends House {
   ): Promise<void>;
 }
 
-/** What an integration that was not restarted since an update does not send yet. */
-const NEW_FIELDS = {
-  actions: [],
-  cameras: [],
-  climate_target: true,
-  cover_actions: [],
-  covers_collapsed: false,
-  house_actions: [],
-  lights_buttons: true,
-  lights_collapsed: false,
-  status: { checks: [], battery_below: 0, ignored: [] },
-  tab_names: true,
-} satisfies Partial<Room>;
-
 export function createGateway(connection: Connection): HomeAssistantGateway {
   return {
     listRooms: () =>
       connection.sendMessagePromise<RoomSummary[]>({ type: "room_panels/list_rooms" }),
 
     watchRoom: (slug, onRoom) =>
-      subscribePersistently<{ room: Room | null }>(
+      subscribePersistently<{ room: SentRoom | null }>(
         connection,
         { type: "room_panels/subscribe_room", slug },
-        ({ room }) => onRoom(room && { ...NEW_FIELDS, ...room }),
+        ({ room }) => onRoom(room && completeRoom(room)),
       ),
 
     watchEntities: (entityIds, watcher) => {

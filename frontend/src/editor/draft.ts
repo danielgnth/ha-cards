@@ -10,31 +10,43 @@ export interface DraftItem {
   readonly color?: readonly [red: number, green: number, blue: number];
 }
 
+/** One section for lights. */
+export interface DraftLighting {
+  readonly name?: string;
+  readonly lights?: readonly DraftItem[];
+  readonly lights_buttons?: boolean;
+  readonly lights_collapsed?: boolean;
+}
+
+/** One section for heating. */
+export interface DraftHeating {
+  readonly name?: string;
+  readonly climate?: string;
+  readonly climate_target?: boolean;
+  readonly temperature?: string;
+  readonly humidity?: string;
+}
+
 /**
  * A room as it is edited and stored, before the integration resolves it into a
  * `Room`. Keep in sync with `custom_components/room_panels/store.py`.
  */
 export interface RoomConfig extends SharedConfig {
-  /** A page belongs to the house, so it has no area and no heating. */
+  /** A page belongs to the house, so it has no area. */
   readonly is_page?: boolean;
   readonly area?: string;
   readonly icon?: string;
   readonly tab_name?: string;
   readonly show_in_sidebar?: boolean;
   readonly scenes?: readonly DraftItem[];
-  readonly lights?: readonly DraftItem[];
-  readonly lights_buttons?: boolean;
-  readonly lights_collapsed?: boolean;
+  readonly lighting?: readonly DraftLighting[];
   readonly covers?: readonly DraftItem[];
   /** Removed by someone, so filling in the area does not bring them back. */
   readonly ignored?: readonly string[];
   readonly cover_targets?: readonly string[];
   readonly cover_actions?: readonly DraftItem[];
   readonly covers_collapsed?: boolean;
-  readonly climate?: string;
-  readonly climate_target?: boolean;
-  readonly temperature?: string;
-  readonly humidity?: string;
+  readonly heating?: readonly DraftHeating[];
   readonly actions?: readonly DraftItem[];
   readonly house_actions?: readonly HouseAction["key"][];
   readonly status?: readonly StatusCheck[];
@@ -67,7 +79,7 @@ export interface RoomSuggestion {
   readonly config: RoomConfig;
 }
 
-const LISTS = ["scenes", "lights", "covers"] as const;
+const LISTS = ["scenes", "covers"] as const;
 export type AreaList = (typeof LISTS)[number];
 
 /** Changes a list, and remembers what was removed from it until it is added again. */
@@ -76,10 +88,26 @@ export function withItems(
   key: AreaList,
   items: readonly DraftItem[],
 ): RoomConfig {
-  const present = new Set(items.map((item) => item.entity));
-  const before = [...(config.ignored ?? []), ...(config[key] ?? []).map((item) => item.entity)];
-  const ignored = [...new Set(before)].filter((entity) => !present.has(entity));
-  return { ...config, [key]: items, ignored };
+  return { ...config, [key]: items, ignored: ignoredAfter(config, config[key], items) };
+}
+
+/** The same for the lights, which count as removed once no section has them. */
+export function withLighting(config: RoomConfig, lighting: readonly DraftLighting[]): RoomConfig {
+  const ignored = ignoredAfter(config, lightsOf(config), lightsOf({ lighting }));
+  return { ...config, lighting, ignored };
+}
+
+export const lightsOf = ({ lighting = [] }: RoomConfig): readonly DraftItem[] =>
+  lighting.flatMap(({ lights = [] }) => lights);
+
+function ignoredAfter(
+  { ignored = [] }: RoomConfig,
+  before: readonly DraftItem[] = [],
+  after: readonly DraftItem[],
+): readonly string[] {
+  const present = new Set(after.map((item) => item.entity));
+  const known = new Set([...ignored, ...before.map((item) => item.entity)]);
+  return [...known].filter((entity) => !present.has(entity));
 }
 
 /** Adds what an area contains, and never changes or removes what is there already. */
@@ -87,26 +115,54 @@ export function withSuggestion(draft: RoomDraft, suggestion: RoomSuggestion): Ro
   const config: RoomConfig = { ...suggestion.config, ...withoutEmpty(draft.config) };
   const lists = LISTS.map((key) => {
     const present = draft.config[key] ?? [];
-    const known = new Set([
-      ...(draft.config.ignored ?? []),
-      ...present.map((item) => item.entity),
-      // Slower variants for "open all" are not meant to be shown.
-      ...(key === "covers" ? (draft.config.cover_targets ?? []) : []),
-    ]);
-    const missing = (suggestion.config[key] ?? []).filter((item) => !known.has(item.entity));
+    // Slower variants for "open all" are not meant to be shown.
+    const others = key === "covers" ? draft.config.cover_targets : [];
+    const missing = missingItems(draft.config, present, suggestion.config[key], others);
     return [key, [...present, ...missing]];
   });
   return {
     ...draft,
     name: draft.name.trim() || suggestion.name,
-    config: { ...config, ...Object.fromEntries(lists) },
+    config: {
+      ...config,
+      ...Object.fromEntries(lists),
+      ...withSuggestedLights(draft, suggestion),
+      ...withSuggestedHeating(draft, suggestion),
+    },
   };
 }
 
-function withoutEmpty(config: RoomConfig): RoomConfig {
+function missingItems(
+  { ignored = [] }: RoomConfig,
+  present: readonly DraftItem[],
+  suggested: readonly DraftItem[] = [],
+  others: readonly string[] = [],
+): readonly DraftItem[] {
+  const known = new Set([...ignored, ...others, ...present.map((item) => item.entity)]);
+  return suggested.filter((item) => !known.has(item.entity));
+}
+
+/** What no section has yet belongs to the first one, until someone moves it. */
+function withSuggestedLights(draft: RoomDraft, suggestion: RoomSuggestion): RoomConfig {
+  const present = lightsOf(draft.config);
+  const missing = missingItems(draft.config, present, lightsOf(suggestion.config));
+  if (missing.length === 0) return { lighting: draft.config.lighting ?? [] };
+  const [first = {}, ...others] = draft.config.lighting ?? [];
+  return { lighting: [{ ...first, lights: [...(first.lights ?? []), ...missing] }, ...others] };
+}
+
+/** An area says something about the first section only. */
+function withSuggestedHeating(draft: RoomDraft, suggestion: RoomSuggestion): RoomConfig {
+  const [first, ...others] = draft.config.heating ?? [];
+  const suggested = suggestion.config.heating?.[0];
+  if (!suggested) return {};
+  return { heating: [{ ...suggested, ...withoutEmpty(first ?? {}) }, ...others] };
+}
+
+function withoutEmpty<T extends object>(config: T): T {
   return Object.fromEntries(
     Object.entries(config).filter(([, value]) => value !== undefined && value !== ""),
-  );
+  ) as T;
 }
 
 /** Moves a section to a position, counted without the section itself. */

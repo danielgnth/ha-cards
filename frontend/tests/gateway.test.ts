@@ -104,12 +104,38 @@ describe("watchRoom", () => {
         expect.objectContaining({
           slug: "living_room",
           cover_actions: [],
-          lights_buttons: true,
           status: expect.objectContaining({ checks: [] }),
         }),
       ],
       [null],
     ]);
+  });
+
+  test("takes the lights from before there could be several sections", () => {
+    const onRoom = vi.fn();
+    gateway().watchRoom("living_room", onRoom);
+    const lights = [{ entity: "light.a", name: null, icon: null }];
+    connection.subscriptions[0]?.emit({ room: { lights, lights_collapsed: true } });
+    expect(onRoom.mock.lastCall?.[0].lighting).toEqual([
+      { name: null, lights, lights_buttons: true, lights_collapsed: true },
+    ]);
+    connection.subscriptions[0]?.emit({ room: { lights: [] } });
+    expect(onRoom.mock.lastCall?.[0].lighting).toEqual([]);
+  });
+
+  test("takes the heating from before there could be several sections", () => {
+    const onRoom = vi.fn();
+    gateway().watchRoom("living_room", onRoom);
+    const send = (room: object) => {
+      connection.subscriptions[0]?.emit({ room });
+      return onRoom.mock.lastCall?.[0].heating;
+    };
+    const climate = { entity: "climate.a", presets: [] };
+    const sensors = { temperature: "sensor.a", humidity: null };
+    const section = { climate, climate_target: false, ...sensors };
+    expect(send(section)).toEqual([{ name: null, ...section }]);
+    expect(send({ climate: null, temperature: null, humidity: null })).toEqual([]);
+    expect(send({ heating: [{ name: "Floor" }] })).toEqual([{ name: "Floor" }]);
   });
 
   test("keeps trying while Home Assistant has not loaded the integration", async () => {

@@ -4,7 +4,7 @@ import { keyed } from "lit/directives/keyed.js";
 import type { Room } from "#domain";
 import { type Connection, createGateway, type HomeAssistantGateway } from "#gateway";
 import { buttonReset, tokens } from "#ui";
-import { NEW_PAGE, type RoomDraft, withSuggestion } from "./draft";
+import { lightsOf, NEW_PAGE, type RoomDraft, withSuggestion } from "./draft";
 import { createEditorGateway, type EditorGateway, errorCode } from "./editor-gateway";
 import type { Hass } from "./hass";
 import type { Defaults } from "./shared-config";
@@ -503,7 +503,10 @@ export class RoomPanelsEditor extends LitElement {
 
 const contentSize = ({ slug, config }: RoomDraft): number =>
   (slug ? 1 : 0) +
-  [config.scenes, config.lights, config.covers].reduce((sum, list) => sum + (list?.length ?? 0), 0);
+  [config.scenes, lightsOf(config), config.covers].reduce(
+    (sum, list) => sum + (list?.length ?? 0),
+    0,
+  );
 
 declare global {
   interface HTMLElementTagNameMap {

@@ -38,19 +38,27 @@ ROOM = {
         {"entity": "scene.night_light", "color": [0, 188, 212]},
         {"entity": "scene.off", "color": [33, 150, 243]},
     ],
-    "lights": [
-        {"entity": "light.ceiling"},
-        {"entity": "light.desk"},
-        {"entity": "light.strip"},
+    "lighting": [
+        {
+            "lights": [
+                {"entity": "light.ceiling"},
+                {"entity": "light.desk"},
+                {"entity": "light.strip"},
+            ]
+        }
     ],
     "covers": [
         {"entity": "cover.window", "name": "Window"},
         {"entity": "cover.door", "name": "Door"},
     ],
-    "climate": "climate.heating",
+    "heating": [
+        {
+            "climate": "climate.heating",
+            "temperature": "sensor.room_temperature",
+            "humidity": "sensor.room_humidity",
+        }
+    ],
     "climate_presets": ["none", "eco", "comfort", "away"],
-    "temperature": "sensor.room_temperature",
-    "humidity": "sensor.room_humidity",
     "links": ["garden"],
 }
 
@@ -63,17 +71,28 @@ LINKED_ROOM = {
     ],
 }
 
-# Shutters behind their heading, a lamp that is a switch, in German.
+# Shutters behind their heading, a lamp that is a switch, in German. Lights and
+# heating in two sections each.
 FOLDED_ROOM = {
     "icon": "mdi:bed",
     "show_in_sidebar": False,
     "language": "de",
-    "lights": [{"entity": "switch.wall_lamp"}],
+    "lighting": [
+        {"name": "Wand", "lights": [{"entity": "switch.wall_lamp"}]},
+        {
+            "name": "Ambiente",
+            "lights": [{"entity": "light.strip"}, {"entity": "light.desk"}],
+        },
+    ],
     "covers": ROOM["covers"],
     "covers_collapsed": True,
     "cover_actions": [
         {"entity": "scene.half_closed", "name": "Halb"},
         {"entity": "script.sun_protection", "icon": "mdi:weather-sunny"},
+    ],
+    "heating": [
+        {"name": "Heizkörper", "climate": "climate.heating"},
+        {"name": "Fußboden", "climate": "climate.floor_heating"},
     ],
     "links": ["garden"],
 }

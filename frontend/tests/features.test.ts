@@ -1,18 +1,18 @@
 import { mdiPalette } from "@mdi/js";
 import type { LitElement } from "lit";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { EntityState, HouseStatus, Room, StatusRequest } from "#domain";
+import type { EntityState, HouseStatus, Room, RoomHeating, StatusRequest } from "#domain";
 import { createRoomActions } from "#gateway";
 import type { RoomSession } from "#session";
 import { evenRows } from "#ui";
 import "#features";
-import { entity, session } from "./helpers";
+import { entity, heating, lighting, session } from "./helpers";
 
 type Feature = LitElement & { session: RoomSession };
 
-async function mount(tag: string, value: RoomSession): Promise<Feature> {
+async function mount(tag: string, value: RoomSession, properties = {}): Promise<Feature> {
   const element = document.createElement(tag) as Feature;
-  element.session = value;
+  Object.assign(element, properties, { session: value });
   document.body.append(element);
   await element.updateComplete;
   return element;
@@ -45,6 +45,10 @@ const pressHeading = async (element: LitElement) => {
   query(section, '[aria-haspopup="dialog"]').click();
 };
 
+const oneLight = {
+  lighting: lighting({ lights: [{ entity: "light.a", name: "A", icon: null }] }),
+};
+
 describe("rendering", () => {
   test("only the tile of a changed entity renders again", async () => {
     const covers = ["cover.a", "cover.b"].map((id) => ({
@@ -65,11 +69,8 @@ describe("rendering", () => {
   });
 
   test("elements stop listening when they are removed", async () => {
-    const value = session(
-      { lights: [{ entity: "light.a", name: "A", icon: null }] },
-      { "light.a": entity("on") },
-    );
-    const element = await mount("rp-lights", value);
+    const value = session({}, { "light.a": entity("on") });
+    const element = await mount("rp-lights", value, oneLight);
     const tile = query(element, "rp-light-tile") as LitElement & HTMLElement;
     await tile.updateComplete;
     element.remove();
@@ -127,12 +128,14 @@ describe("all lights", () => {
       "light.a": entity("on", { supported_color_modes: ["brightness"] }),
       "switch.b": entity("on"),
     };
-    const room = {
+    const section = lighting({
+      name: "Corner",
       lights,
       lights_buttons: settings.buttons ?? true,
       lights_collapsed: settings.collapsed ?? false,
-    };
-    const element = await mount("rp-lights", session(room, states, { setPower }));
+    });
+    const value = session({}, states, { setPower });
+    const element = await mount("rp-lights", value, { lighting: section });
     const tiles = () => [...(element.shadowRoot?.querySelectorAll("rp-light-tile") ?? [])];
     return { element, setPower, tiles, ...(await bar(element)) };
   };
@@ -143,7 +146,8 @@ describe("all lights", () => {
     press("off");
     expect(setPower).toHaveBeenCalledExactlyOnceWith(["light.a", "switch.b"], false);
     await Promise.all(tiles().map((tile) => tile.updateComplete));
-    expect(tiles().map((tile) => query(tile, ".status").textContent)).toEqual(["Off", "Off"]);
+    const pressed = tiles().map((tile) => query(tile, "button").getAttribute("aria-pressed"));
+    expect(pressed).toEqual(["false", "false"]);
   });
 
   test("has no buttons if nobody wants them, or for a single light", async () => {
@@ -157,6 +161,7 @@ describe("all lights", () => {
     expect(tiles()).toHaveLength(0);
     await pressHeading(element);
     const popup = await vi.waitFor(() => query(element, "rp-popup"));
+    expect((popup as HTMLElementTagNameMap["rp-popup"]).heading).toBe("Corner");
     const [first] = tiles();
     expect(tiles()).toHaveLength(2);
     await first?.updateComplete;
@@ -171,12 +176,8 @@ describe("all lights", () => {
 describe("lights", () => {
   test("two quick taps are not undone by the answer to the first", async () => {
     const setPower = vi.fn(async () => true);
-    const value = session(
-      { lights: [{ entity: "light.a", name: "A", icon: null }] },
-      { "light.a": entity("off") },
-      { setPower },
-    );
-    const element = await mount("rp-lights", value);
+    const value = session({}, { "light.a": entity("off") }, { setPower });
+    const element = await mount("rp-lights", value, oneLight);
     const tile = query(element, "rp-light-tile") as LitElement & HTMLElement;
     await tile.updateComplete;
     const report = async (state: string) => {
@@ -207,20 +208,37 @@ describe("tapping and holding a light", () => {
   const setup = async (modes: string[]) => {
     const setPower = vi.fn(async () => true);
     const value = session(
-      { lights: [{ entity: "light.a", name: "A", icon: null }] },
+      {},
       { "light.a": entity("on", { supported_color_modes: modes, brightness: 100 }) },
       { setPower },
     );
-    const element = await mount("rp-lights", value);
+    const element = await mount("rp-lights", value, oneLight);
     const tile = query(element, "rp-light-tile") as LitElement & HTMLElement;
     await tile.updateComplete;
-    return { element, setPower, tile };
+    return { element, setPower, tile, value };
   };
 
   const point = (tile: HTMLElement, type: string, clientX = 0) =>
     query(tile, "button").dispatchEvent(
       new PointerEvent(type, { isPrimary: true, clientX, clientY: 0 }),
     );
+
+  test("says how bright it is, but not that it is on or off", async () => {
+    const status = (tile: HTMLElement) =>
+      tile.shadowRoot?.querySelector(".status")?.textContent ?? null;
+    const label = (tile: HTMLElement) => query(tile, "button").getAttribute("aria-label");
+    const { tile, value } = await setup(["brightness"]);
+    expect([status(tile), label(tile)]).toEqual(["39%", "A, 39%"]);
+    value.entities.apply(new Map([["light.a", entity("on")]]));
+    await tile.updateComplete;
+    expect([status(tile), label(tile)]).toEqual([null, "A, On"]);
+    value.entities.apply(new Map([["light.a", entity("off")]]));
+    await tile.updateComplete;
+    expect([status(tile), label(tile)]).toEqual([null, "A, Off"]);
+    value.entities.apply(new Map([["light.a", entity("unavailable")]]));
+    await tile.updateComplete;
+    expect(status(tile)).toBe("Unavailable");
+  });
 
   test("a tap switches it, also if it can be dimmed", async () => {
     const { element, setPower, tile } = await setup(["brightness"]);
@@ -543,6 +561,9 @@ describe("climate", () => {
       preset_modes: ["eco"],
       preset_mode: "none",
     });
+  const climate = { entity: "climate.a", presets: [] };
+  const section = (overrides: Partial<RoomHeating>, states: Record<string, EntityState>) =>
+    mount("rp-climate", session({}, states), { heating: heating(overrides) });
   const setup = async () => {
     vi.useFakeTimers();
     const actions = {
@@ -550,23 +571,19 @@ describe("climate", () => {
       setClimatePreset: vi.fn(async () => true),
     };
     const states = { "climate.a": thermostat(20), "climate.b": thermostat(10) };
-    const value = session({ climate: { entity: "climate.a", presets: [] } }, states, actions);
+    const value = session({}, states, actions);
     await import("../src/features/climate/dialog/climate-dialog");
-    const element = await mount("rp-climate-dialog", value);
+    const element = await mount("rp-climate-dialog", value, { climate });
     return { ...actions, element, value };
   };
   const target = (element: Element) => query(element, ".target").getAttribute("aria-label");
 
   test("shows the target next to the temperature, unless switched off", async () => {
     const show = async (state: string, isWanted = true) => {
-      const room = {
-        climate: { entity: "climate.a", presets: [] },
-        climate_target: isWanted,
-      };
       const states = {
         "climate.a": entity(state, { current_temperature: 20.3, temperature: 21 }),
       };
-      const element = await mount("rp-climate", session(room, states));
+      const element = await section({ climate, climate_target: isWanted }, states);
       return element.shadowRoot?.querySelector('[data-reading="target"]')?.textContent?.trim();
     };
     expect(await show("heat")).toBe("→ 21.0 °C");
@@ -591,12 +608,9 @@ describe("climate", () => {
   });
 
   test("never sends a pending target to another thermostat", async () => {
-    const { element, value, setClimateTarget } = await setup();
+    const { element, setClimateTarget } = await setup();
     query(element, '[data-direction="1"]').click();
-    element.session = {
-      ...value,
-      room: { ...value.room, climate: { entity: "climate.b", presets: [] } },
-    };
+    Object.assign(element, { climate: { entity: "climate.b", presets: [] } });
     await vi.advanceTimersByTimeAsync(1_000);
     expect(setClimateTarget).toHaveBeenCalledExactlyOnceWith("climate.a", 20.5);
     expect(target(element)).toBe("10.0 °C");
@@ -636,21 +650,29 @@ describe("climate", () => {
 
   test("a thermostat without presets shows its target", async () => {
     const thermostat = entity("heat", { temperature: 20, supported_features: ALL_FEATURES });
-    const value = session(
-      { climate: { entity: "climate.a", presets: [] } },
-      { "climate.a": thermostat },
-    );
-    const element = await mount("rp-climate", value);
+    const element = await section({ climate }, { "climate.a": thermostat });
     expect(query(element, ".open").textContent).toContain("20.0 °C");
   });
 
+  test("the name is the heading, also of the popup", async () => {
+    const states = { "climate.a": thermostat(20) };
+    const heading = (element: Element) =>
+      (query(element, "rp-section") as HTMLElement & { heading: string }).heading;
+    expect(heading(await section({ climate }, states))).toBe("Heating");
+
+    const element = await section({ climate, name: "Floor" }, states);
+    expect(heading(element)).toBe("Floor");
+    query(element, "rp-section").dispatchEvent(new CustomEvent("heading-pressed"));
+    await vi.waitFor(() => query(element, "rp-climate-dialog"));
+    const dialog = query(element, "rp-climate-dialog") as Feature;
+    await dialog.updateComplete;
+    expect((query(dialog, "rp-popup") as HTMLElement & { heading: string }).heading).toBe("Floor");
+  });
+
   test("shows a sensor in its own unit", async () => {
-    const element = await mount(
-      "rp-climate",
-      session(
-        { temperature: "sensor.a" },
-        { "sensor.a": entity("68", { unit_of_measurement: "°F" }) },
-      ),
+    const element = await section(
+      { temperature: "sensor.a" },
+      { "sensor.a": entity("68", { unit_of_measurement: "°F" }) },
     );
     expect(query(element, '[data-reading="temperature"]').textContent?.trim()).toBe("68.0 °F");
   });
@@ -813,4 +835,21 @@ test("buttons share their lines evenly", () => {
   const columns = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((count) => /\/ (\d+)/.exec(evenRows(count))?.[1]);
   expect(columns.join("")).toBe("123433443");
   expect(evenRows(4, 3)).toContain("/ 2");
+});
+
+test("a click beside a popup closes it, but not the one that ends the press before", async () => {
+  vi.useFakeTimers();
+  const popup = document.createElement("rp-popup");
+  document.body.append(popup);
+  await popup.updateComplete;
+  const closed = vi.fn();
+  popup.addEventListener("closed", closed);
+  const dialog = query(popup, "dialog");
+  dialog.click();
+  vi.advanceTimersByTime(1_000);
+  expect(closed).not.toHaveBeenCalled();
+  dialog.dispatchEvent(new PointerEvent("pointerdown", { isPrimary: true }));
+  dialog.click();
+  vi.advanceTimersByTime(1_000);
+  expect(closed).toHaveBeenCalledOnce();
 });

@@ -115,6 +115,26 @@ test("sets the temperature in the popup of the heating", async ({ page }) => {
   await expect(popup).toHaveCount(0);
 });
 
+test("shows several heating sections, each with its own popup", async ({ page }, testInfo) => {
+  await page.goto("/wall/bedroom");
+  await page.setViewportSize({ width: 960, height: 480 });
+  const sections = page.locator("rp-climate");
+  await expect(sections.locator("rp-section header button[aria-haspopup]")).toHaveText([
+    "Heizkörper",
+    "Fußboden",
+  ]);
+  await sections.nth(1).scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("heating-sections.png") });
+  await sections.getByRole("button", { name: "Fußboden" }).tap();
+  const popup = page.getByRole("dialog", { name: "Fußboden" });
+  await expect(popup).toBeVisible();
+  await expect(sections.nth(1).locator("rp-climate-dialog .target")).toHaveAttribute(
+    "aria-label",
+    "19,0 °C",
+  );
+});
+
 for (const [width, height] of [
   [480, 480],
   [960, 480],
@@ -180,7 +200,8 @@ test("a tap switches a light, and holding it opens its popup", async ({ page }) 
   const button = ceiling.getByRole("button");
   await expect(button).toHaveAttribute("aria-pressed", "true");
   await button.tap();
-  await expect(ceiling.locator(".status")).toHaveText("Off");
+  await expect(button).toHaveAttribute("aria-pressed", "false");
+  await expect(ceiling).toHaveText("Ceiling");
   await button.tap();
   await expect(ceiling.locator(".status")).toHaveText("71%");
   await expect(page.locator("rp-light-dialog")).toHaveCount(0);
@@ -202,26 +223,49 @@ test("a tap switches a light, and holding it opens its popup", async ({ page }) 
 test("shows a switch as a light", async ({ page }) => {
   await page.goto("/wall/bedroom");
   const lamp = light(page, "Wall lamp");
-  await expect(lamp.locator(".status")).toHaveText("Aus");
+  await expect(lamp.getByRole("button", { name: "Wall lamp, Aus" })).toBeVisible();
   await lamp.getByRole("button").tap();
-  await expect(lamp.locator(".status")).toHaveText("An");
+  await expect(lamp.getByRole("button", { name: "Wall lamp, An" })).toBeVisible();
+  // The color says it as well, so there is no text for it.
+  await expect(lamp).toHaveText("Wall lamp");
   await expect(lamp.locator(".icon")).toHaveCSS("color", "rgb(255, 193, 7)");
   // There is nothing to open, so this is a tap too.
   await lamp.getByRole("button").click({ delay: 600 });
-  await expect(lamp.locator(".status")).toHaveText("Aus");
+  await expect(lamp.getByRole("button", { name: "Wall lamp, Aus" })).toBeVisible();
   await expect(page.locator("rp-light-dialog")).toHaveCount(0);
+});
+
+test("switches only the lights of a section", async ({ page }, testInfo) => {
+  await page.goto("/wall/bedroom");
+  const sections = page.locator("rp-lights");
+  await expect(sections.locator("rp-section h2")).toHaveText(["Wand", "Ambiente"]);
+  const on = (index: number): Locator =>
+    sections.nth(index).locator('rp-light-tile button[aria-pressed="true"]');
+  await sections.nth(0).locator("rp-light-tile button").tap();
+  await expect(on(0)).toHaveCount(1);
+  await sections.nth(1).getByRole("button", { name: "Alle an" }).tap();
+  await expect(on(1)).toHaveCount(2);
+  await page.setViewportSize({ width: 960, height: 480 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("light-sections.png") });
+  await sections.nth(1).getByRole("button", { name: "Alle aus" }).tap();
+  await expect(on(1)).toHaveCount(0);
+  await expect(on(0)).toHaveCount(1);
+  await sections.nth(0).locator("rp-light-tile button").tap();
+  await expect(on(0)).toHaveCount(0);
 });
 
 test("switches all lights, in buttons as large as those of the scenes", async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 480 });
   const lights = page.locator("rp-lights");
-  const status = lights.locator(".status");
+  const tiles = lights.locator("rp-light-tile button");
+  const pressed = lights.locator('rp-light-tile button[aria-pressed="true"]');
   await lights.getByRole("button", { name: "All off" }).tap();
   // How many there are depends on the tests of the editor.
-  const count = await status.count();
-  await expect(status).toHaveText(Array(count).fill("Off"));
+  const count = await tiles.count();
+  await expect(pressed).toHaveCount(0);
   await lights.getByRole("button", { name: "All on" }).tap();
-  await expect(status).toHaveText(Array(count).fill(/^(On|\d+%)$/));
+  await expect(pressed).toHaveCount(count);
   const height = (await lights.locator("rp-light-tile").first().boundingBox())?.height;
   expect(height).toBe((await page.locator("rp-scenes button").first().boundingBox())?.height);
 });

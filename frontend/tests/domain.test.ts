@@ -13,7 +13,7 @@ import {
   watchedEntityIds,
   withMove,
 } from "#domain";
-import { entity, room } from "./helpers";
+import { entity, heating, lighting, room } from "./helpers";
 
 const scene = (name: string, entityId: string) => ({
   entity: entityId,
@@ -28,12 +28,28 @@ describe("watchedEntityIds", () => {
       room({
         covers: [{ entity: "cover.window", name: null, icon: null, positions: null }],
         cover_targets: ["cover.window_slow"],
-        climate: { entity: "climate.room", presets: [] },
-        temperature: "sensor.temperature",
-        humidity: "sensor.temperature",
+        lighting: ["light.a", "light.b"].map((id) =>
+          lighting({ lights: [{ entity: id, name: null, icon: null }] }),
+        ),
+        heating: [
+          heating({
+            climate: { entity: "climate.room", presets: [] },
+            temperature: "sensor.temperature",
+          }),
+          heating({ climate: { entity: "climate.floor", presets: [] } }),
+          heating({ temperature: "sensor.temperature", humidity: "sensor.humidity" }),
+        ],
       }),
     );
-    expect(ids).toEqual(["climate.room", "cover.window", "sensor.temperature"]);
+    expect(ids).toEqual([
+      "climate.floor",
+      "climate.room",
+      "cover.window",
+      "light.a",
+      "light.b",
+      "sensor.humidity",
+      "sensor.temperature",
+    ]);
   });
 });
 

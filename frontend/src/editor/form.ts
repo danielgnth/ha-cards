@@ -1,6 +1,15 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import { type AreaList, type DraftItem, type RoomConfig, type RoomDraft, withItems } from "./draft";
+import {
+  type AreaList,
+  type DraftHeating,
+  type DraftItem,
+  type DraftLighting,
+  type RoomConfig,
+  type RoomDraft,
+  withItems,
+  withLighting,
+} from "./draft";
 import type { Hass } from "./hass";
 import {
   type Defaults,
@@ -12,7 +21,9 @@ import {
 } from "./shared-config";
 import type { EditorShared } from "./shared-fields";
 import type { EditorTexts } from "./texts";
+import "./heating";
 import "./items";
+import "./lighting";
 import "./shared-fields";
 
 type ListKey = AreaList | "cover_actions" | "actions" | "cameras";
@@ -31,9 +42,6 @@ const ACTION_DOMAINS = [
 ];
 const HOUSE_ACTIONS = ["lights_off", "covers_close", "covers_open"] as const;
 const STATUS_CHECKS = ["batteries", "openings", "locks", "alarms", "lights", "updates"] as const;
-
-/** Lamps on a smart plug or relay are switches in Home Assistant. */
-const LIGHT_DOMAINS = ["light", "switch"];
 
 /** Must match `COVER_ACTION_DOMAINS` of the integration. */
 const COVER_ACTION_DOMAINS = ["automation", "button", "input_button", "scene", "script"];
@@ -66,6 +74,7 @@ export class EditorForm extends LitElement {
     .extra,
     p + rp-editor-shared,
     ha-button + rp-editor-shared,
+    rp-editor-heating + rp-editor-shared,
     ha-form + rp-editor-shared,
     rp-editor-shared + rp-editor-shared {
       margin-top: 16px;
@@ -115,7 +124,7 @@ export class EditorForm extends LitElement {
         ${this.renderShared("layout")} ${this.renderShared("spacing")}
         ${this.renderShared("clock")}
       </ha-card>
-      ${isPage ? nothing : html`${this.renderRoom()} ${this.renderHeating()}`}
+      ${isPage ? nothing : this.renderRoom()}
       <ha-card>${this.renderShared("tabs")}</ha-card>
       <details>
         <summary>${isPage ? texts.more_page : texts.more_room}</summary>
@@ -212,13 +221,12 @@ export class EditorForm extends LitElement {
       </ha-card>
       <ha-card>
         <h2>${texts.lights}</h2>
-        ${this.renderList("lights", texts.add_light, LIGHT_DOMAINS)}
-        <div class="extra">
-          ${this.renderFields({ lights_buttons: true, ...config }, [
-            { name: "lights_buttons", selector: { boolean: {} } },
-            { name: "lights_collapsed", selector: { boolean: {} } },
-          ])}
-        </div>
+        <rp-editor-lighting
+          .hass=${this.hass}
+          .texts=${texts}
+          .sections=${config.lighting ?? []}
+          @sections-changed=${this.changeLighting}
+        ></rp-editor-lighting>
       </ha-card>
       <ha-card>
         <h2>${texts.covers}</h2>
@@ -240,29 +248,15 @@ export class EditorForm extends LitElement {
           ])}
         </div>
       </ha-card>
-    `;
-  }
-
-  private renderHeating(): TemplateResult {
-    const { texts } = this;
-    const { config } = this.draft;
-    return html`
       <ha-card>
         <h2>${texts.heating}</h2>
-        ${this.renderFields(config, [
-          { name: "climate", selector: { entity: { filter: { domain: "climate" } } } },
-          ...["temperature", "humidity"].map((name) => ({
-            name,
-            selector: { entity: { filter: { domain: "sensor", device_class: name } } },
-          })),
-        ])}
-        ${
-          config.climate
-            ? this.renderFields({ climate_target: true, ...config }, [
-                { name: "climate_target", selector: { boolean: {} } },
-              ])
-            : nothing
-        }
+        <rp-editor-heating
+          .hass=${this.hass}
+          .texts=${texts}
+          .sections=${config.heating ?? []}
+          .hasArea=${config.is_page !== true}
+          @sections-changed=${this.changeHeating}
+        ></rp-editor-heating>
         ${this.renderShared("climate_presets")}
       </ha-card>
     `;
@@ -335,10 +329,18 @@ export class EditorForm extends LitElement {
     this.announce({
       ...this.draft,
       config:
-        key === "scenes" || key === "lights" || key === "covers"
+        key === "scenes" || key === "covers"
           ? withItems(config, key, event.detail)
           : { ...config, [key]: event.detail },
     });
+  }
+
+  private changeLighting(event: CustomEvent<readonly DraftLighting[]>): void {
+    this.announce({ ...this.draft, config: withLighting(this.draft.config, event.detail) });
+  }
+
+  private changeHeating(event: CustomEvent<readonly DraftHeating[]>): void {
+    this.announce({ ...this.draft, config: { ...this.draft.config, heating: event.detail } });
   }
 
   private changeShared(event: CustomEvent<SharedConfig>): void {

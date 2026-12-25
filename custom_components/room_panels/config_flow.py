@@ -22,6 +22,7 @@ class RoomPanelsConfigFlow(ConfigFlow, domain=DOMAIN):
     """Adds the integration. There is nothing to ask."""
 
     VERSION = 2
+    MINOR_VERSION = 2
 
     @override
     async def async_step_user(

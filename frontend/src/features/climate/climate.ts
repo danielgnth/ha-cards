@@ -1,17 +1,20 @@
 import { mdiHomeThermometer, mdiThermometer, mdiThermostat, mdiWaterPercent } from "@mdi/js";
 import { css, html, nothing, type TemplateResult } from "lit";
-import { customElement } from "lit/decorators.js";
+import { customElement, property } from "lit/decorators.js";
 import {
   type ClimateView,
   climateView,
+  heatingEntityIds,
   numericState,
   type RoomClimate,
+  type RoomHeating,
   stringAttribute,
 } from "#domain";
 import { LazyPopup, OptimisticValue, RoomElement } from "#session";
 import { buttonReset, cardSurface } from "#ui";
 import { presetStyle } from "./presets";
 
+/** One section for heating: the readings, the presets, and a popup for the rest. */
 @customElement("rp-climate")
 export class Climate extends RoomElement {
   static override styles = [
@@ -88,23 +91,24 @@ export class Climate extends RoomElement {
     `,
   ];
 
+  @property({ attribute: false }) heating!: RoomHeating;
+
   private readonly preset = new OptimisticValue<string | undefined>(this);
   private readonly popup = new LazyPopup(this, () => import("./dialog/climate-dialog"));
 
   protected override entityIds(): readonly string[] {
-    const { climate, temperature, humidity } = this.session.room;
-    return [climate?.entity, temperature, humidity].filter((id): id is string => Boolean(id));
+    return heatingEntityIds(this.heating);
   }
 
   protected override render(): TemplateResult {
-    const { climate } = this.session.room;
+    const { climate, name } = this.heating;
     const { localize } = this.session;
     const view = climate ? climateView(climate, this.entity(climate.entity)) : undefined;
     const hasPopup = view !== undefined && (view.canSetTarget || view.canSwitch);
     return html`
       <rp-section
         .icon=${mdiHomeThermometer}
-        .heading=${localize.text("climate.title")}
+        .heading=${name ?? localize.text("climate.title")}
         .opensPopup=${hasPopup}
         @heading-pressed=${this.openPopup}
       >
@@ -112,9 +116,11 @@ export class Climate extends RoomElement {
         ${climate && view ? this.renderControls(climate, view, hasPopup) : nothing}
       </rp-section>
       ${
-        this.popup.isOpen && hasPopup
+        this.popup.isOpen && climate && hasPopup
           ? html`<rp-climate-dialog
               .session=${this.session}
+              .climate=${climate}
+              .name=${name}
               @closed=${this.closePopup}
             ></rp-climate-dialog>`
           : nothing
@@ -124,16 +130,17 @@ export class Climate extends RoomElement {
 
   private renderReadings(view: ClimateView | undefined): TemplateResult {
     const { room, localize } = this.session;
-    const sensor = this.entity(room.temperature);
+    const { heating } = this;
+    const sensor = this.entity(heating.temperature);
     const measured = numericState(sensor);
     const temperature = measured ?? view?.current;
     // A sensor can have another unit than the rest of the home.
     const unit =
       (measured !== undefined && stringAttribute(sensor, "unit_of_measurement")) ||
       room.temperature_unit;
-    const hasTarget = room.climate_target && view?.available && !view.isOff;
+    const hasTarget = heating.climate_target && view?.available && !view.isOff;
     const target = hasTarget ? view.target : undefined;
-    const humidity = numericState(this.entity(room.humidity));
+    const humidity = numericState(this.entity(heating.humidity));
     return html`
       ${
         temperature === undefined
@@ -228,7 +235,7 @@ export class Climate extends RoomElement {
 
   private selectPreset(event: Event): void {
     const preset = (event.currentTarget as HTMLElement).dataset["preset"];
-    const { climate } = this.session.room;
+    const { climate } = this.heating;
     if (!preset || !climate) return;
     void this.preset.run(preset, this.session.actions.setClimatePreset(climate.entity, preset));
   }

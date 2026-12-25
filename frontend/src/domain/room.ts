@@ -28,6 +28,29 @@ export interface RoomClimate {
   readonly presets: readonly string[];
 }
 
+/** One section for lights. A room can have several, such as one for a corner. */
+export interface RoomLighting {
+  /** The heading. `null` just calls it lights. */
+  readonly name: string | null;
+  readonly lights: readonly RoomEntity[];
+  /** Whether there are buttons that switch all of them. */
+  readonly lights_buttons: boolean;
+  /** Shows them only after a tap on the heading. */
+  readonly lights_collapsed: boolean;
+}
+
+/** One section for heating. A room can have several, such as one for each radiator. */
+export interface RoomHeating {
+  /** The heading. `null` just calls it heating. */
+  readonly name: string | null;
+  readonly climate: RoomClimate | null;
+  /** Whether the target is shown next to the temperature. */
+  readonly climate_target: boolean;
+  /** Sensors, which may measure somewhere else than the thermostat. */
+  readonly temperature: string | null;
+  readonly humidity: string | null;
+}
+
 /** Does something with the lights or covers of all rooms. */
 export interface HouseAction {
   readonly key: "lights_off" | "covers_close" | "covers_open";
@@ -79,11 +102,7 @@ export interface Room {
   /** Above a popup that fills the display. */
   readonly popup_spacing: number;
   readonly scenes: readonly RoomScene[];
-  readonly lights: readonly RoomEntity[];
-  /** Whether there are buttons that switch all lights. */
-  readonly lights_buttons: boolean;
-  /** Shows the lights only after a tap on the heading. */
-  readonly lights_collapsed: boolean;
+  readonly lighting: readonly RoomLighting[];
   readonly covers: readonly RoomCover[];
   /** Covers driven by "open all" / "close all". */
   readonly cover_targets: readonly string[];
@@ -91,11 +110,7 @@ export interface Room {
   readonly cover_actions: readonly RoomEntity[];
   /** Shows the covers only after a tap on the heading. */
   readonly covers_collapsed: boolean;
-  readonly climate: RoomClimate | null;
-  /** Whether the target is shown next to the temperature. */
-  readonly climate_target: boolean;
-  readonly temperature: string | null;
-  readonly humidity: string | null;
+  readonly heating: readonly RoomHeating[];
   /** Things to run, or to switch on and off. */
   readonly actions: readonly RoomScene[];
   readonly house_actions: readonly HouseAction[];
@@ -107,6 +122,11 @@ export interface Room {
   readonly tab_names: boolean;
 }
 
+export function heatingEntityIds(heating: RoomHeating): string[] {
+  const ids = [heating.climate?.entity, heating.temperature, heating.humidity];
+  return ids.filter((id): id is string => Boolean(id));
+}
+
 /**
  * Every entity whose state the room renders, and nothing else.
  * This list *is* the server-side filter, so `cover_targets` are left out: they
@@ -115,16 +135,14 @@ export interface Room {
 export function watchedEntityIds(room: Room): string[] {
   const ids = [
     ...room.scenes.map((scene) => scene.entity),
-    ...room.lights.map((light) => light.entity),
+    ...room.lighting.flatMap(({ lights }) => lights.map((light) => light.entity)),
     ...room.covers.map((cover) => cover.entity),
     ...room.cover_actions.map((action) => action.entity),
     ...room.actions.map((action) => action.entity),
     ...room.cameras.map((camera) => camera.entity),
-    room.climate?.entity,
-    room.temperature,
-    room.humidity,
+    ...room.heating.flatMap(heatingEntityIds),
   ];
-  return [...new Set(ids.filter((id): id is string => Boolean(id)))].sort();
+  return [...new Set(ids)].sort();
 }
 
 const DEFAULT_LAYOUT: RoomLayout = {

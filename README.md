@@ -47,11 +47,13 @@ room follows them, or has its own when you choose **This room** there.
 | Clock                                     | In the top right, in the time zone of Home Assistant                                                                                            |
 | Scenes                                    | Order, name, icon and color can be set for each scene. The one activated last is highlighted, no matter how it was activated                    |
 | Lights                                    | Lights, and switches such as smart plugs with a lamp. A switch looks and works like a light without a dimmer                                    |
+| Light sections                            | Such as one for the ceiling and one for a corner, below each other, with a name and buttons of their own                                        |
 | Shutters                                  | The popup offers the favorite positions chosen in Home Assistant's own popup, or 75%, 50% and 25%                                               |
 | Buttons for all lights                    | “All off” and “All on” next to the heading. Can be left out                                                                                     |
 | Only the heading and buttons              | Hides the lights or the shutters. A tap on the heading shows them in a popup                                                                    |
 | More buttons for all shutters             | Scenes, scripts, automations or buttons that move the shutters to other positions                                                               |
 | Other shutters for open all and close all | Only if these differ from the ones shown, for example slower variants                                                                           |
+| Heating sections                          | For each radiator or floor heating, below each other. Their order and names can be set. The first one uses the sensors of the area              |
 | Thermostat                                | Filling in from an area prefers a Versatile Thermostat to the thermostat that it controls                                                       |
 | Target next to the temperature            | What the thermostat heats to, in the heading of the heating. On unless switched off                                                             |
 | Presets                                   | Which presets to show, and in which order                                                                                                       |

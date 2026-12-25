@@ -126,7 +126,10 @@ async def test_acts_on_the_lights_and_covers_of_all_rooms(
         **loaded.data["rooms"],
         "office": {
             "name": "Office",
-            "lights": [{"entity": "light.desk"}, {"entity": "switch.lamp"}],
+            "lighting": [
+                {"name": "Desk", "lights": [{"entity": "light.desk"}]},
+                {"lights": [{"entity": "switch.lamp"}]},
+            ],
             "covers": [{"entity": "cover.office"}],
         },
         "house": {

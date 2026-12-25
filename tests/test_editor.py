@@ -23,7 +23,8 @@ async def call(hass: HomeAssistant, loaded, hass_ws_client):
 
 
 async def test_adds_changes_and_removes_rooms(call, loaded) -> None:
-    config = {"lights": [{"entity": "light.desk", "name": "", "icon": None}]}
+    lights = [{"entity": "light.desk", "name": "", "icon": None}]
+    config = {"lighting": [{"name": "", "lights": lights}]}
     result = await call("save", name=" Büro ", config=config)
     assert result["result"] == {"slug": "buro"}
     rooms = {room["slug"]: room for room in (await call("list"))["result"]}
@@ -31,7 +32,10 @@ async def test_adds_changes_and_removes_rooms(call, loaded) -> None:
         "slug": "buro",
         "name": "Büro",
         # Cleared fields are not stored.
-        "config": {"lights": [{"entity": "light.desk"}], "show_in_sidebar": True},
+        "config": {
+            "lighting": [{"lights": [{"entity": "light.desk"}]}],
+            "show_in_sidebar": True,
+        },
     }
 
     await call("save", slug="living_room", name="Lounge", config={"links": ["buro"]})
@@ -108,7 +112,7 @@ async def test_rooms_follow_the_defaults_unless_they_set_their_own(
     [
         {"section_spacing": -1},
         {"top_spacing": 999},
-        {"climate": "a.b"},
+        {"heating": [{"climate": "a.b"}]},
         {"language": "xx"},
     ],
 )
@@ -125,7 +129,7 @@ async def test_refuses_unusable_defaults(call, loaded, defaults) -> None:
         ({"name": " ", "config": {}}, "name_missing"),
         ({"name": "living ROOM", "config": {}}, "name_taken"),
         ({"slug": "gone", "name": "A", "config": {}}, "room_missing"),
-        ({"name": "A", "config": {"climate": "nonsense"}}, "invalid"),
+        ({"name": "A", "config": {"heating": [{"climate": "nonsense"}]}}, "invalid"),
         ({"name": "A", "config": {"unknown": 1}}, "invalid"),
         ({"name": "A", "config": {"cover_actions": [{"entity": "lock.a"}]}}, "invalid"),
         ({"name": "A", "config": {"layout": {"left": ["nonsense"]}}}, "invalid"),
@@ -175,7 +179,7 @@ async def test_suggests_the_content_of_an_area(hass: HomeAssistant, call) -> Non
     result = (await call("suggest", area=area.id))["result"]
     assert result["name"] == "Office"
     assert result["config"]["icon"] == "mdi:desk"
-    assert result["config"]["lights"] == [{"entity": "light.a"}]
+    assert result["config"]["lighting"] == [{"lights": [{"entity": "light.a"}]}]
 
 
 async def test_is_only_for_administrators(

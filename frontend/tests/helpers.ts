@@ -1,4 +1,4 @@
-import type { EntityState, Room } from "#domain";
+import type { EntityState, Room, RoomHeating, RoomLighting } from "#domain";
 import { createLocalizer } from "#i18n";
 import { EntityStore, type House, type RoomActions, type RoomSession } from "#session";
 
@@ -21,23 +21,35 @@ export const room = (overrides: Partial<Room> = {}): Room => ({
   top_spacing: 4,
   popup_spacing: 24,
   scenes: [],
-  lights: [],
-  lights_buttons: true,
-  lights_collapsed: false,
+  lighting: [],
   covers: [],
   cover_targets: [],
   cover_actions: [],
   covers_collapsed: false,
-  climate: null,
-  climate_target: true,
+  heating: [],
   actions: [],
   house_actions: [],
   status: { checks: [], battery_below: 20, ignored: [] },
   cameras: [],
-  temperature: null,
-  humidity: null,
   links: [],
   tab_names: true,
+  ...overrides,
+});
+
+export const lighting = (overrides: Partial<RoomLighting> = {}): RoomLighting => ({
+  name: null,
+  lights: [],
+  lights_buttons: true,
+  lights_collapsed: false,
+  ...overrides,
+});
+
+export const heating = (overrides: Partial<RoomHeating> = {}): RoomHeating => ({
+  name: null,
+  climate: null,
+  climate_target: true,
+  temperature: null,
+  humidity: null,
   ...overrides,
 });
 

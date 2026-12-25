@@ -14,7 +14,12 @@ from .editor import async_register_editor
 from .pairing import DATA_PAIRING, DisplayPairing
 from .registry import DATA_REGISTRY, RoomRegistry
 from .sidebar import async_add_dashboard, async_add_editor
-from .store import async_migrate_subentries, default_language, load_rooms
+from .store import (
+    async_migrate_sections,
+    async_migrate_subentries,
+    default_language,
+    load_rooms,
+)
 from .views import PairingClaimView, PairingView, PreviewView, WallView
 from .websocket import async_register_commands
 
@@ -73,6 +78,8 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Bring entries of older versions up to date."""
     if entry.version == 1:
         async_migrate_subentries(hass, entry)
+    if entry.minor_version == 1:
+        async_migrate_sections(hass, entry)
     return True
 
 

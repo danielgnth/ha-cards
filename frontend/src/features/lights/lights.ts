@@ -1,12 +1,13 @@
 import { mdiLightbulb, mdiLightbulbGroup, mdiLightbulbOutline } from "@mdi/js";
 import { css, html, nothing, type TemplateResult } from "lit";
-import { customElement } from "lit/decorators.js";
-import type { RoomEntity } from "#domain";
+import { customElement, property } from "lit/decorators.js";
+import type { RoomEntity, RoomLighting } from "#domain";
 import { LazyPopup, RoomElement } from "#session";
 import { type BarButton, evenRows } from "#ui";
 import type { LightTile } from "./light-tile";
 import "./light-tile";
 
+/** One section for lights, with buttons for all of them. */
 @customElement("rp-lights")
 export class Lights extends RoomElement {
   static override styles = css`
@@ -24,6 +25,8 @@ export class Lights extends RoomElement {
     }
   `;
 
+  @property({ attribute: false }) lighting!: RoomLighting;
+
   private selected?: RoomEntity;
   private readonly popup = new LazyPopup(this, () => import("./dialog/light-dialog"));
   /** All lights, for a room that shows only the heading. */
@@ -35,9 +38,9 @@ export class Lights extends RoomElement {
   }
 
   protected override render(): TemplateResult {
-    const { room, localize } = this.session;
-    const title = localize.text("light.title");
-    const isCollapsed = room.lights_collapsed;
+    const { localize } = this.session;
+    const { name, lights_collapsed: isCollapsed } = this.lighting;
+    const title = name ?? localize.text("light.title");
     return html`
       <rp-section
         .icon=${mdiLightbulbGroup}
@@ -77,9 +80,10 @@ export class Lights extends RoomElement {
   }
 
   private renderLights(): TemplateResult {
+    const { lights } = this.lighting;
     return html`
-      <div class="lights" style=${evenRows(this.session.room.lights.length)}>
-        ${this.session.room.lights.map(
+      <div class="lights" style=${evenRows(lights.length)}>
+        ${lights.map(
           (light) =>
             html`<rp-light-tile
               .session=${this.session}
@@ -93,9 +97,10 @@ export class Lights extends RoomElement {
 
   /** A single light needs them only if it is not shown itself. */
   private get buttons(): readonly BarButton[] {
-    const { room, localize } = this.session;
-    const isSingle = room.lights.length === 1;
-    if (!room.lights_buttons || (isSingle && !room.lights_collapsed)) return [];
+    const { localize } = this.session;
+    const { lights, lights_buttons, lights_collapsed } = this.lighting;
+    const isSingle = lights.length === 1;
+    if (!lights_buttons || (isSingle && !lights_collapsed)) return [];
     const off = localize.text("light.off");
     const on = localize.text("light.on");
     return [
@@ -115,12 +120,9 @@ export class Lights extends RoomElement {
   }
 
   private switchAll({ detail }: CustomEvent<string>): void {
-    const { room, actions } = this.session;
     const isOn = detail === "on";
-    const action = actions.setPower(
-      room.lights.map((light) => light.entity),
-      isOn,
-    );
+    const ids = this.lighting.lights.map((light) => light.entity);
+    const action = this.session.actions.setPower(ids, isOn);
     for (const tile of this.renderRoot.querySelectorAll("rp-light-tile")) tile.expect(isOn, action);
   }
 

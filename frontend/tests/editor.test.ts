@@ -1,7 +1,13 @@
 import { describe, expect, test, vi } from "vitest";
 import type { Room } from "#domain";
 import type { HomeAssistantGateway } from "#gateway";
-import { moveSection, type RoomDraft, withItems, withSuggestion } from "../src/editor/draft";
+import {
+  moveSection,
+  type RoomDraft,
+  withItems,
+  withLighting,
+  withSuggestion,
+} from "../src/editor/draft";
 import { createPreviewGateway, PREVIEW_SLUG } from "../src/editor/preview-gateway";
 import {
   type Defaults,
@@ -18,8 +24,8 @@ describe("withSuggestion", () => {
     name: "Office",
     config: {
       icon: "mdi:desk",
-      climate: "climate.area",
-      lights: [{ entity: "light.a" }, { entity: "light.b" }],
+      heating: [{ climate: "climate.area", temperature: "sensor.area" }],
+      lighting: [{ lights: [{ entity: "light.a" }, { entity: "light.b" }, { entity: "light.c" }] }],
       covers: [{ entity: "cover.a" }, { entity: "cover.a_slow" }],
     },
   };
@@ -38,16 +44,25 @@ describe("withSuggestion", () => {
       slug: "office",
       name: "Study",
       config: {
-        climate: "climate.own",
-        lights: [{ entity: "light.b", name: "Lamp" }],
+        heating: [{ name: "Radiator", climate: "climate.own" }, { climate: "climate.b" }],
+        lighting: [
+          { name: "Ceiling", lights: [{ entity: "light.b", name: "Lamp" }] },
+          { name: "Corner", lights: [{ entity: "light.c" }] },
+        ],
         covers: [{ entity: "cover.a" }],
         cover_targets: ["cover.a_slow"],
       },
     };
     const { name, config } = withSuggestion(draft, suggestion);
     expect(name).toBe("Study");
-    expect(config.climate).toBe("climate.own");
-    expect(config.lights).toEqual([{ entity: "light.b", name: "Lamp" }, { entity: "light.a" }]);
+    expect(config.heating).toEqual([
+      { name: "Radiator", climate: "climate.own", temperature: "sensor.area" },
+      { climate: "climate.b" },
+    ]);
+    expect(config.lighting).toEqual([
+      { name: "Ceiling", lights: [{ entity: "light.b", name: "Lamp" }, { entity: "light.a" }] },
+      { name: "Corner", lights: [{ entity: "light.c" }] },
+    ]);
     expect(config.covers).toEqual([{ entity: "cover.a" }]);
   });
 });
@@ -55,20 +70,25 @@ describe("withSuggestion", () => {
 test("what was removed is not filled in again, until someone adds it", () => {
   const suggestion = {
     name: "Office",
-    config: { lights: [{ entity: "light.a" }, { entity: "switch.coffee" }] },
+    config: { lighting: [{ lights: [{ entity: "light.a" }, { entity: "switch.coffee" }] }] },
   };
   const fill = (config: RoomDraft["config"]) =>
     withSuggestion({ slug: "office", name: "Office", config }, suggestion).config;
   const filled = fill({ area: "office" });
-  expect(filled.lights).toEqual(suggestion.config.lights);
+  expect(filled.lighting).toEqual(suggestion.config.lighting);
 
-  const removed = withItems(filled, "lights", [{ entity: "light.a" }]);
+  const removed = withLighting(filled, [{ lights: [{ entity: "light.a" }] }]);
   expect(removed.ignored).toEqual(["switch.coffee"]);
   // Other lists do not matter.
   const other = withItems(removed, "scenes", [{ entity: "scene.a" }]);
-  expect(fill(other).lights).toEqual([{ entity: "light.a" }]);
+  expect(fill(other).lighting).toEqual([{ lights: [{ entity: "light.a" }] }]);
+  // In another section, it is not gone. Without its section, it is.
+  const lamp = { lights: [{ entity: "light.a" }] };
+  const moved = withLighting(other, [{ name: "Empty" }, lamp]);
+  expect(moved.ignored).toEqual(["switch.coffee"]);
+  expect(withLighting(moved, [{ name: "Empty" }]).ignored).toEqual(["switch.coffee", "light.a"]);
 
-  const added = withItems(other, "lights", suggestion.config.lights);
+  const added = withLighting(other, suggestion.config.lighting);
   expect(added.ignored).toEqual([]);
 });
 

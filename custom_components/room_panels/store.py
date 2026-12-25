@@ -28,6 +28,7 @@ from .const import (
     CONF_COVERS_COLLAPSED,
     CONF_DEFAULTS,
     CONF_ENTITY,
+    CONF_HEATING,
     CONF_HOUSE_ACTIONS,
     CONF_HUMIDITY,
     CONF_ICON,
@@ -35,6 +36,7 @@ from .const import (
     CONF_IS_PAGE,
     CONF_LANGUAGE,
     CONF_LAYOUT,
+    CONF_LIGHTING,
     CONF_LIGHTS,
     CONF_LIGHTS_BUTTONS,
     CONF_LIGHTS_COLLAPSED,
@@ -83,6 +85,21 @@ def _items(*domains: str) -> list[Any]:
 
 _ITEMS = _items()
 
+_LIGHTING = {
+    probatio.Optional(CONF_NAME): cv.string,
+    probatio.Optional(CONF_LIGHTS): _ITEMS,
+    probatio.Optional(CONF_LIGHTS_BUTTONS): cv.boolean,
+    probatio.Optional(CONF_LIGHTS_COLLAPSED): cv.boolean,
+}
+
+_HEATING = {
+    probatio.Optional(CONF_NAME): cv.string,
+    probatio.Optional(CONF_CLIMATE): cv.entity_id,
+    probatio.Optional(CONF_CLIMATE_TARGET): cv.boolean,
+    probatio.Optional(CONF_TEMPERATURE): cv.entity_id,
+    probatio.Optional(CONF_HUMIDITY): cv.entity_id,
+}
+
 _LAYOUT = {
     probatio.Optional("left", default=list): [probatio.In(SECTIONS)],
     probatio.Optional("right", default=list): [probatio.In(SECTIONS)],
@@ -108,26 +125,21 @@ _DEFAULTS_SCHEMA = probatio.Schema(_SHARED)
 _CONFIG_SCHEMA = probatio.Schema(
     {
         **_SHARED,
-        # Only for the editor: a page has no area and no heating.
+        # Only for the editor: a page has no area.
         probatio.Optional(CONF_IS_PAGE): cv.boolean,
         probatio.Optional(CONF_AREA): cv.string,
         probatio.Optional(CONF_TAB_NAME): cv.string,
         probatio.Optional(CONF_ICON): cv.icon,
         probatio.Optional(CONF_SHOW_IN_SIDEBAR, default=True): cv.boolean,
         probatio.Optional(CONF_SCENES): _ITEMS,
-        probatio.Optional(CONF_LIGHTS): _ITEMS,
-        probatio.Optional(CONF_LIGHTS_BUTTONS): cv.boolean,
-        probatio.Optional(CONF_LIGHTS_COLLAPSED): cv.boolean,
+        probatio.Optional(CONF_LIGHTING): [_LIGHTING],
         probatio.Optional(CONF_COVERS): _ITEMS,
         # Removed by someone, so filling in the area does not bring them back.
         probatio.Optional(CONF_IGNORED): [cv.entity_id],
         probatio.Optional(CONF_COVER_TARGETS): [cv.entity_id],
         probatio.Optional(CONF_COVER_ACTIONS): _items(*COVER_ACTION_DOMAINS),
         probatio.Optional(CONF_COVERS_COLLAPSED): cv.boolean,
-        probatio.Optional(CONF_CLIMATE): cv.entity_id,
-        probatio.Optional(CONF_CLIMATE_TARGET): cv.boolean,
-        probatio.Optional(CONF_TEMPERATURE): cv.entity_id,
-        probatio.Optional(CONF_HUMIDITY): cv.entity_id,
+        probatio.Optional(CONF_HEATING): [_HEATING],
         probatio.Optional(CONF_ACTIONS): _items(*ACTION_DOMAINS),
         probatio.Optional(CONF_HOUSE_ACTIONS): [probatio.In(HOUSE_ACTIONS)],
         probatio.Optional(CONF_STATUS): [probatio.In(STATUS_CHECKS)],
@@ -287,11 +299,43 @@ def _async_store(
     hass.config_entries.async_update_entry(entry, data={**entry.data, **changes})
 
 
+# Fields of a room from when it could have one section only for lights and heating.
+_ONLY_SECTION = {
+    CONF_LIGHTING: (CONF_LIGHTS, CONF_LIGHTS_BUTTONS, CONF_LIGHTS_COLLAPSED),
+    CONF_HEATING: (
+        CONF_CLIMATE,
+        CONF_CLIMATE_TARGET,
+        CONF_TEMPERATURE,
+        CONF_HUMIDITY,
+    ),
+}
+
+
+@callback
+def async_migrate_sections(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Turn the lights and the heating of each room into their first section."""
+
+    def migrated(room: Mapping[str, Any]) -> dict[str, Any]:
+        result = dict(room)
+        for sections, fields in _ONLY_SECTION.items():
+            section = {key: result.pop(key) for key in fields if key in result}
+            if section:
+                result[sections] = [section]
+        return result
+
+    rooms = {slug: migrated(room) for slug, room in stored_rooms(entry).items()}
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, CONF_ROOMS: rooms}, minor_version=2
+    )
+
+
 @callback
 def async_migrate_subentries(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Take over rooms from before the editor, when each was a subentry."""
     # Fields that no longer exist would make the editor refuse the room.
-    known = {str(field) for field in _CONFIG_SCHEMA.schema}
+    known = {str(field) for field in _CONFIG_SCHEMA.schema}.union(
+        *_ONLY_SECTION.values()
+    )
     rooms = {
         subentry.unique_id: {
             CONF_NAME: subentry.title,

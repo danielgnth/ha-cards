@@ -162,22 +162,30 @@ export class RoomContent extends LitElement {
 
 function hasContent(room: Room, section: Section): boolean {
   if (section === "covers") return room.covers.length + room.cover_actions.length > 0;
-  if (section === "climate") return Boolean(room.climate || room.temperature || room.humidity);
+  if (section === "lights") return room.lighting.length > 0;
+  if (section === "climate") return room.heating.length > 0;
   if (section === "actions") return room.actions.length + room.house_actions.length > 0;
   if (section === "status") return room.status.checks.length > 0;
   return room[section].length > 0;
 }
 
-function renderSection(section: Section, session: RoomSession): TemplateResult {
+function renderSection(
+  section: Section,
+  session: RoomSession,
+): TemplateResult | readonly TemplateResult[] {
   switch (section) {
     case "scenes":
       return html`<rp-scenes .session=${session}></rp-scenes>`;
     case "lights":
-      return html`<rp-lights .session=${session}></rp-lights>`;
+      return session.room.lighting.map(
+        (lighting) => html`<rp-lights .session=${session} .lighting=${lighting}></rp-lights>`,
+      );
     case "covers":
       return html`<rp-covers .session=${session}></rp-covers>`;
     case "climate":
-      return html`<rp-climate .session=${session}></rp-climate>`;
+      return session.room.heating.map(
+        (heating) => html`<rp-climate .session=${session} .heating=${heating}></rp-climate>`,
+      );
     case "actions":
       return html`<rp-actions .session=${session}></rp-actions>`;
     case "status":
