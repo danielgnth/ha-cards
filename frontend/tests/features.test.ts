@@ -911,3 +911,23 @@ test("a camera is not loaded again because something else changed", async () => 
   await tile.updateComplete;
   expect(tile.shadowRoot?.querySelector("img")).toBeNull();
 });
+
+test("a camera can be opened again after its card was taken out of the page", async () => {
+  const camera = { entity: "camera.a", name: "Door", icon: null };
+  const states = { "camera.a": entity("idle", { access_token: "1" }) };
+  const house = { streamConfig: async () => Promise.reject() };
+  const element = await mount("rp-cameras", session({ cameras: [camera] }, states, {}, house));
+  const popup = () => query(element, "rp-camera-popup") as HTMLElementTagNameMap["rp-camera-popup"];
+  const tile = () => query(element, "rp-camera-tile") as HTMLElementTagNameMap["rp-camera-tile"];
+  const open = async () => {
+    tile().dispatchEvent(new CustomEvent("camera-selected"));
+    await element.updateComplete;
+    await vi.waitFor(() => query(popup(), "rp-camera-dialog"));
+  };
+  await open();
+  element.remove();
+  document.body.append(element);
+  await element.updateComplete;
+  expect(tile().isPaused).toBe(false);
+  await open();
+});

@@ -27,6 +27,12 @@ export class Cameras extends RoomElement {
   /** Entity of the camera whose video is open. */
   @state() private selected?: string | undefined;
 
+  /** Home Assistant takes cards out of a dashboard and puts them back. The popup is gone then. */
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.selected = undefined;
+  }
+
   /** The tiles watch their own camera. */
   protected override entityIds(): readonly string[] {
     return [];
