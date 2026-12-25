@@ -41,7 +41,7 @@ const createAuth = (): Promise<Auth> =>
 /** Logs in a display. Home Assistant's login page follows if there are no tokens afterwards. */
 export type SignIn = () => Promise<void>;
 
-async function login(signIn: SignIn): Promise<Auth> {
+async function login(signIn: SignIn, monitor: ConnectionMonitor): Promise<Auth> {
   const query = new URLSearchParams(location.search);
   if (query.get("code") && query.get("state") && isReturningFromLogin()) {
     try {
@@ -52,7 +52,11 @@ async function login(signIn: SignIn): Promise<Auth> {
     }
   }
   if (isReturningFromLogin()) clearLoginCallback();
-  if (!loadTokens()) await signIn();
+  if (!loadTokens()) {
+    // Whoever has to log in has to see it, and not the outage before.
+    monitor.connected();
+    await signIn();
+  }
   return createAuth();
 }
 
@@ -121,7 +125,7 @@ export async function connectStandalone(
   signIn: SignIn,
   monitor: ConnectionMonitor,
 ): Promise<Connection> {
-  const auth = await login(signIn);
+  const auth = await login(signIn, monitor);
   clearLoginCallback();
   try {
     return await connect(auth, monitor);
@@ -129,6 +133,6 @@ export async function connectStandalone(
     if (error !== ERR_INVALID_AUTH) throw error;
     // The session was ended. Uses a newer one if there is, or asks for a login.
     forgetTokens(auth);
-    return connect(await login(signIn), monitor);
+    return connect(await login(signIn, monitor), monitor);
   }
 }

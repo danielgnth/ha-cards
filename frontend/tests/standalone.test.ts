@@ -58,6 +58,25 @@ test("an ended session is forgotten", async () => {
   expect(stored()).toBeUndefined();
 });
 
+test("a login that is needed after an outage can be seen", async () => {
+  store("ended");
+  vi.mocked(getAuth).mockResolvedValueOnce(auth("ended")).mockResolvedValueOnce(auth("new"));
+  const monitor = new ConnectionMonitor();
+  let outage: Outage | undefined;
+  monitor.watch((current) => {
+    outage = current;
+  });
+  monitor.attemptFailed();
+  vi.mocked(createConnection)
+    .mockRejectedValueOnce(ERR_INVALID_AUTH)
+    .mockResolvedValueOnce(connection());
+  await connectStandalone(async () => {
+    expect(outage).toBeUndefined();
+    await signIn();
+  }, monitor);
+  expect(signIn).toHaveBeenCalledOnce();
+});
+
 test("an ended session does not remove the newer login of another tab", async () => {
   store("newer");
   vi.mocked(getAuth).mockResolvedValueOnce(auth("ended")).mockResolvedValueOnce(auth("newer"));
