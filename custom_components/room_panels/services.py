@@ -91,7 +91,7 @@ def async_register_services(hass: HomeAssistant) -> None:
 def _chosen_rooms(hass: HomeAssistant, call: ServiceCall) -> list[RoomConfig]:
     rooms = hass.data[DATA_REGISTRY].rooms
     chosen = call.data.get(ATTR_ROOMS)
-    if chosen is None:
+    if not chosen:
         return list(rooms.values())
     if unknown := [slug for slug in chosen if slug not in rooms]:
         raise ServiceValidationError(

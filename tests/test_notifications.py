@@ -93,7 +93,8 @@ async def test_shows_replaces_and_dismisses(
 
     await notify(message="Later")
     assert [item["message"] for item in await received(client)] == ["Later", "Emptied"]
-    await notify("dismiss_notification", id="laundry")
+    # As the automation editor sends it when nothing is chosen.
+    await notify("dismiss_notification", id="laundry", rooms=[])
     assert [item["message"] for item in await received(client)] == ["Later"]
 
     with pytest.raises(ServiceValidationError):
