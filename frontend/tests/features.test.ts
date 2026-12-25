@@ -833,6 +833,18 @@ describe("climate", () => {
     expect(setClimateTarget).toHaveBeenCalledExactlyOnceWith("climate.a", 20.5);
   });
 
+  test("the popup does not open again by itself", async () => {
+    const value = session({}, { "climate.a": thermostat(20) });
+    const element = await mount("rp-climate", value, { heating: heating({ climate }) });
+    query(element, "rp-section").dispatchEvent(new CustomEvent("heading-pressed"));
+    await vi.waitFor(() => query(element, "rp-climate-dialog"));
+    for (const state of [entity("unavailable"), thermostat(20)]) {
+      value.entities.apply(new Map([["climate.a", state]]));
+      await element.updateComplete;
+    }
+    expect(element.shadowRoot?.querySelector("rp-climate-dialog")).toBeNull();
+  });
+
   test("shows a sensor in its own unit", async () => {
     const element = await section(
       { temperature: "sensor.a" },
@@ -965,7 +977,13 @@ test("the status of the house is counted, listed in a popup and followed", async
   query(element, '[data-check="openings"]').click();
   await vi.waitFor(() => query(element, "rp-popup"));
   expect(query(element, "rp-popup").textContent?.trim()).toBe("…");
-  const remote = { entity: "sensor.a", name: "Remote", area: "Kitchen", value: 7.6 };
+  const remote = {
+    entity: "sensor.a",
+    name: "Remote",
+    area: "Kitchen",
+    value: 7.6,
+    unclear: false,
+  };
   send({ batteries: [remote], openings: [] });
   await element.updateComplete;
   expect(texts()).toEqual(["1 low", "All closed"]);
@@ -977,6 +995,11 @@ test("the status of the house is counted, listed in a popup and followed", async
   send({ batteries: [], openings: [] });
   await element.updateComplete;
   expect(query(element, "rp-popup").textContent?.trim()).toBe("OK");
+  // Nobody knows about one that is offline, but it is not low either.
+  send({ batteries: [{ ...remote, value: null, unclear: true }], openings: [] });
+  await element.updateComplete;
+  expect(texts()).toEqual(["1 unavailable", "All closed"]);
+  expect(query(element, "li").textContent).toContain("Unavailable");
   expect(watchStatus).toHaveBeenCalledOnce();
   element.remove();
   expect(stop).toHaveBeenCalledOnce();

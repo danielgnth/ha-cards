@@ -260,6 +260,20 @@ test("a room slides in from the side of its tab", async () => {
   animate.mockRestore();
 });
 
+test("nothing can be switched in a room that is about to go", async () => {
+  const { content, element, sendRoom, sendStates, tabs } = await open();
+  const isInert = () => content()?.querySelector(".stage")?.hasAttribute("inert");
+  await sendRoom(room({ ...lights, links: [{ slug: "garden", name: "Garden", icon: null }] }));
+  await sendStates();
+  expect(isInert()).toBe(false);
+  tabs()?.querySelector<HTMLElement>('[data-slug="garden"]')?.click();
+  await element.updateComplete;
+  await sendRoom(room({ slug: "garden", ...withLight("B") }));
+  expect(isInert()).toBe(true);
+  await sendStates();
+  expect(isInert()).toBe(false);
+});
+
 test("a slow room does not keep the page waiting forever", async () => {
   const { content, element, sendRoom, sendStates, tabs } = await open();
   await sendRoom(room({ ...lights, links: [{ slug: "garden", name: "Garden", icon: null }] }));

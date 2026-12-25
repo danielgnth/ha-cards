@@ -43,6 +43,11 @@ export class RoomController implements ReactiveController {
     host.addController(this);
   }
 
+  /** Whether another room is about to replace the one on display. */
+  get isLeaving(): boolean {
+    return this.status.kind === "ready" && this.status.session.entities !== this.#store;
+  }
+
   /** Without a `language`, the one of the room is used. */
   open(gateway: HomeAssistantGateway, slug: string, language?: string): void {
     const isTranslated = language !== this.#language;

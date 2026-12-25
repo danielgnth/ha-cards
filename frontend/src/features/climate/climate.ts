@@ -98,7 +98,7 @@ export class Climate extends RoomElement {
     this,
     () => import("./dialog/climate-dialog"),
     // The next section can get this place, with another thermostat.
-    (id) => id === this.heating.climate?.entity,
+    (id) => id === this.heating.climate?.entity && this.hasPopup,
   );
 
   protected override entityIds(): readonly string[] {
@@ -108,8 +108,7 @@ export class Climate extends RoomElement {
   protected override render(): TemplateResult {
     const { climate, name } = this.heating;
     const { localize } = this.session;
-    const view = climate ? climateView(climate, this.entity(climate.entity)) : undefined;
-    const hasPopup = view !== undefined && (view.canSetTarget || view.canSwitch);
+    const { hasPopup, view } = this;
     return html`
       <rp-section
         .icon=${mdiHomeThermometer}
@@ -121,7 +120,7 @@ export class Climate extends RoomElement {
         ${climate && view ? this.renderControls(climate, view, hasPopup) : nothing}
       </rp-section>
       ${
-        this.popup.subject && climate && hasPopup
+        this.popup.subject && climate
           ? html`<rp-climate-dialog
               .session=${this.session}
               .climate=${climate}
@@ -228,6 +227,16 @@ export class Climate extends RoomElement {
         <rp-icon .path=${icon}></rp-icon>
       </button>
     `;
+  }
+
+  private get view(): ClimateView | undefined {
+    const { climate } = this.heating;
+    return climate ? climateView(climate, this.entity(climate.entity)) : undefined;
+  }
+
+  private get hasPopup(): boolean {
+    const { view } = this;
+    return view !== undefined && (view.canSetTarget || view.canSwitch);
   }
 
   private openPopup(): void {

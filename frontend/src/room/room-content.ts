@@ -24,6 +24,10 @@ export class RoomContent extends LiveElement {
       padding: 4px;
       overflow: hidden;
     }
+    /* Browsers before 2022 only know the attribute by name. */
+    .stage[inert] {
+      pointer-events: none;
+    }
     .columns {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
@@ -114,7 +118,9 @@ export class RoomContent extends LiveElement {
     return html`
       ${
         status.kind === "ready"
-          ? html`<div class="stage">${this.renderRoom(status.session)}</div>`
+          ? html`<div class="stage" ?inert=${this.controller.isLeaving}>
+              ${this.renderRoom(status.session)}
+            </div>`
           : html`<p class="message">
               ${localize.text(status.kind === "missing" ? "room.missing" : "room.loading")}
             </p>`
