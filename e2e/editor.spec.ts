@@ -420,6 +420,25 @@ test("tabs and presets are lists like all others", async ({ page }) => {
   await expect(presets).toHaveCount(4);
 });
 
+test("the preview starts over with another room", async ({ page }) => {
+  await preview(page).getByRole("button", { name: "Garden" }).click();
+  await expect(preview(page).locator("rp-cover-tile .name").first()).toHaveText("Awning");
+  // It has the same tab, which must not stay open.
+  await roomCard(page, "Bedroom").click();
+  await expect(preview(page).locator("rp-lights rp-section h2").first()).toHaveText("Wand");
+  // While the same room is edited, it does.
+  await preview(page).getByRole("button", { name: "Garden" }).click();
+  await expect(preview(page).locator("rp-cover-tile .name").first()).toHaveText("Awning");
+  await editor(page)
+    .locator("rp-editor-form")
+    .getByRole("textbox", { name: /^Name/ })
+    .fill("Attic");
+  await expect(roomCard(page, "Attic")).toContainText("Not saved");
+  await page.waitForTimeout(500);
+  await expect(preview(page).locator("rp-cover-tile .name").first()).toHaveText("Awning");
+  await editor(page).locator(".discard").click();
+});
+
 test("the preview ends its subscriptions when the editor is left", async ({ page }) => {
   const open = new Set<number>();
   page.on("websocket", (socket) =>

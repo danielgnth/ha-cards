@@ -125,7 +125,8 @@ export class RoomPanelsEditor extends LitElement {
 
   @property({ type: Boolean }) narrow = false;
 
-  @state() private room?: Room;
+  /** The page in the preview, and the key of what it belongs to. */
+  @state() private shown?: { readonly key: string; readonly room: Room };
   @state() private notice?: Notice | undefined;
   @state() private isDeleting = false;
   @state() private isShowingDisplays = false;
@@ -135,7 +136,11 @@ export class RoomPanelsEditor extends LitElement {
   private editorGateway!: EditorGateway;
   private workspace!: Workspace;
   private previewTimer = 0;
-  private previewed?: { readonly draft: RoomDraft; readonly defaults: Defaults };
+  private previewed?: {
+    readonly key: string;
+    readonly draft: RoomDraft;
+    readonly defaults: Defaults;
+  };
 
   /** New whenever anything in the home changes, which is no reason to draw all forms again. */
   set hass(hass: Hass) {
@@ -286,7 +291,8 @@ export class RoomPanelsEditor extends LitElement {
         <rp-editor-preview
           .texts=${texts}
           .gateway=${this.gateway}
-          .room=${this.room}
+          .room=${this.shown?.room}
+          .subject=${this.shown?.key ?? ""}
         ></rp-editor-preview>
         <p>${texts.preview_live}</p>
         <div class="actions">
@@ -404,9 +410,11 @@ export class RoomPanelsEditor extends LitElement {
     const { previewed, workspace } = this;
     const { defaults } = workspace;
     if (!defaults) return;
-    const draft = workspace.selected === GLOBAL_KEY ? workspace.example : workspace.draft;
-    if (draft === previewed?.draft && defaults === previewed.defaults) return;
-    this.previewed = { draft, defaults };
+    const key = workspace.selected;
+    const draft = key === GLOBAL_KEY ? workspace.example : workspace.draft;
+    const isSame = key === previewed?.key && draft === previewed.draft;
+    if (isSame && defaults === previewed.defaults) return;
+    this.previewed = { key, draft, defaults };
     window.clearTimeout(this.previewTimer);
     this.previewTimer = window.setTimeout(() => void this.loadPreview(), PREVIEW_DELAY_MS);
   }
@@ -416,7 +424,7 @@ export class RoomPanelsEditor extends LitElement {
     if (!previewed) return;
     try {
       const room = await this.editorGateway.preview(previewed.draft, previewed.defaults);
-      if (previewed === this.previewed) this.room = room;
+      if (previewed === this.previewed) this.shown = { key: previewed.key, room };
     } catch {
       // Something is half typed. Keep showing the last valid state.
     }

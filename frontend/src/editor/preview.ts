@@ -63,7 +63,10 @@ export class EditorPreview extends LitElement {
 
   @property({ attribute: false }) texts!: EditorTexts;
   @property({ attribute: false }) gateway!: HomeAssistantGateway;
+  /** Changes together with `subject`. */
   @property({ attribute: false }) room?: Room;
+  /** What is being edited. Another one starts over, without the tab that was open. */
+  @property({ attribute: false }) subject = "";
 
   @state() private display = DISPLAYS[0] as Display;
   @state() private available = 0;
@@ -79,8 +82,14 @@ export class EditorPreview extends LitElement {
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
-    if (changed.has("gateway")) this.previewGateway = createPreviewGateway(this.gateway);
+    if (changed.has("gateway") || changed.has("subject")) {
+      this.previewGateway = createPreviewGateway(this.gateway);
+    }
     if (this.room) this.previewGateway?.show(this.room);
+  }
+
+  protected override updated(): void {
+    this.connect();
   }
 
   protected override firstUpdated(): void {
@@ -119,9 +128,9 @@ export class EditorPreview extends LitElement {
     `;
   }
 
-  /** The page in the frame has no connection of its own. */
+  /** The page in the frame has no connection of its own, and may not be loaded yet. */
   private connect(): void {
-    const view = this.frame.contentDocument?.querySelector("rp-room");
+    const view = this.frame?.contentDocument?.querySelector("rp-room");
     if (!view || !this.previewGateway) return;
     view.gateway = this.previewGateway;
     view.slug = PREVIEW_SLUG;
