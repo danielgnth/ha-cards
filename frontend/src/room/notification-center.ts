@@ -103,7 +103,8 @@ export class NotificationCenter extends LitElement {
       <dialog tabindex="-1" @click=${this.pressBackdrop} @cancel=${this.cancel}>
         ${repeat(
           this.notifications,
-          ({ id }) => id,
+          // A new card for a second ring, so that it arrives visibly and with a new picture.
+          ({ occurrence }) => occurrence,
           (notification) => this.renderNotification(notification),
         )}
       </dialog>
@@ -220,7 +221,10 @@ export class NotificationCenter extends LitElement {
   }
 
   private showCamera(event: Event): void {
-    this.openCamera = this.find(event)?.camera ?? undefined;
+    const camera = this.find(event)?.camera ?? undefined;
+    // Its video is open already, below what arrived since then.
+    if (camera && camera.entity === this.openCamera?.entity) this.placeAbovePage();
+    else this.openCamera = camera;
   }
 
   private closeCamera(): void {

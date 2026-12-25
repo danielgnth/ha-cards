@@ -57,6 +57,17 @@ describe("notification center", () => {
     expect(gateway.dismissNotification).toHaveBeenCalledExactlyOnceWith("living_room", "b");
   });
 
+  test("a second ring gets a new card, and anything else keeps the one it has", async () => {
+    const { cards, receive } = await open();
+    await receive(notification());
+    const [first] = cards();
+    await receive(notification({ id: "b" }), notification());
+    expect(cards()[1]).toBe(first);
+    await receive(notification({ occurrence: "again" }));
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]).not.toBe(first);
+  });
+
   test("announces each speech once, also after a reconnect", async () => {
     const { announced, receive } = await open();
     const spoken = notification({ audio: "/one.mp3" });
