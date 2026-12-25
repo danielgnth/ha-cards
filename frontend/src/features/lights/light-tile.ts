@@ -70,13 +70,12 @@ export class LightTile extends RoomElement {
     const { localize } = this.session;
     const entity = this.entity(this.light.entity);
     const view = lightView(entity);
-    const isOn = this.power.resolve(view.isOn, this.light.entity);
+    // "All on" is also meant for those that cannot be reached.
+    const isOn = view.available && this.power.resolve(view.isOn, this.light.entity);
     const name = displayName(this.light, entity);
     // Whether it is on is visible anyway, so only a screen reader says it.
     const brightness =
-      view.available && isOn && view.brightness !== undefined
-        ? localize.percent(view.brightness)
-        : undefined;
+      isOn && view.brightness !== undefined ? localize.percent(view.brightness) : undefined;
     const status = !view.available
       ? localize.text("state.unavailable")
       : (brightness ?? localize.text(isOn ? "light.on" : "light.off"));

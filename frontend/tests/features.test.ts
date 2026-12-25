@@ -157,6 +157,18 @@ describe("all lights", () => {
     expect(pressed).toEqual(["false", "false"]);
   });
 
+  test("one that cannot be reached is not lit by that", async () => {
+    const lights = ["light.a", "light.b"].map((id) => ({ entity: id, name: id, icon: null }));
+    const states = { "light.a": entity("off"), "light.b": entity("unavailable") };
+    const value = session({}, states, { setPower: vi.fn(async () => true) });
+    const element = await mount("rp-lights", value, { lighting: lighting({ lights }) });
+    (await bar(element)).press("on");
+    const tiles = [...(element.shadowRoot?.querySelectorAll("rp-light-tile") ?? [])];
+    await Promise.all(tiles.map((tile) => tile.updateComplete));
+    const pressed = tiles.map((tile) => query(tile, "button").getAttribute("aria-pressed"));
+    expect(pressed).toEqual(["true", "false"]);
+  });
+
   test("has no buttons if nobody wants them, or for a single light", async () => {
     expect((await show(2, { buttons: false })).labels).toEqual([]);
     expect((await show(1, {})).labels).toEqual([]);
@@ -312,6 +324,7 @@ describe("the popup of a light", () => {
       setLightKelvin: vi.fn(() => answer),
       setLightColor: vi.fn(() => answer),
       setLightBrightness: vi.fn(() => answer),
+      setPower: vi.fn(() => answer),
     };
     await import("../src/features/lights/dialog/light-dialog");
     const value = session({}, { "light.a": state }, actions);
@@ -321,7 +334,7 @@ describe("the popup of a light", () => {
       new CustomEvent("choice-pressed", { detail: control }),
     );
     await element.updateComplete;
-    return { actions, element };
+    return { actions, element, entities: value.entities };
   };
 
   test.each([
@@ -346,6 +359,48 @@ describe("the popup of a light", () => {
     await new Promise((resolve) => setTimeout(resolve));
     await element.updateComplete;
     expect(shown()).toEqual(had);
+  });
+
+  test("shows the first color of a light that was off", async () => {
+    const state = entity("off", { supported_color_modes: ["hs"] });
+    const { element } = await setup("color", state, new Promise(() => undefined));
+    const wheel = query(element, "rp-color-wheel") as HTMLElementTagNameMap["rp-color-wheel"];
+    expect(wheel.value).toBeUndefined();
+    wheel.dispatchEvent(new CustomEvent("color-changed", { detail: [30, 40] }));
+    await element.updateComplete;
+    expect(wheel.value).toEqual([30, 40]);
+  });
+
+  test("follows a color once the light has reported about the chosen one", async () => {
+    const inColor = (...hs_color: number[]) => colorful({ color_mode: "hs", hs_color });
+    const answer = new Promise<boolean>(() => undefined);
+    const { element, entities } = await setup("color", inColor(10, 20), answer);
+    const wheel = query(element, "rp-color-wheel") as HTMLElementTagNameMap["rp-color-wheel"];
+    const report = async (state: EntityState) => {
+      entities.apply(new Map([["light.a", state]]));
+      await element.updateComplete;
+      return wheel.value;
+    };
+    wheel.dispatchEvent(new CustomEvent("color-changed", { detail: [30, 40] }));
+    expect(await report(inColor(10, 20))).toEqual([30, 40]);
+    // It rounds in its own way.
+    await report(inColor(30.2, 39.8));
+    expect(await report(inColor(50, 60))).toEqual([50, 60]);
+  });
+
+  test("shows no white while it is switched off", async () => {
+    const { element } = await setup("color_temp", colorful(), new Promise(() => undefined));
+    const slider = query(element, "rp-slider") as HTMLElementTagNameMap["rp-slider"];
+    const toggle = async () => {
+      query(element, "rp-button-group").dispatchEvent(new CustomEvent("power-pressed"));
+      await element.updateComplete;
+      return slider.value;
+    };
+    slider.dispatchEvent(new CustomEvent("slider-changed", { detail: 4000 }));
+    await element.updateComplete;
+    expect(slider.value).toBe(4000);
+    expect(await toggle()).toBeUndefined();
+    expect(await toggle()).toBe(3000);
   });
 
   test("a control does not keep a value of its own", async () => {
@@ -907,6 +962,9 @@ test("the status of the house is counted, listed in a popup and followed", async
   const texts = () =>
     [...(element.shadowRoot?.querySelectorAll(".status") ?? [])].map((node) => node.textContent);
   expect(texts()).toEqual(["…", "…"]);
+  query(element, '[data-check="openings"]').click();
+  await vi.waitFor(() => query(element, "rp-popup"));
+  expect(query(element, "rp-popup").textContent?.trim()).toBe("…");
   const remote = { entity: "sensor.a", name: "Remote", area: "Kitchen", value: 7.6 };
   send({ batteries: [remote], openings: [] });
   await element.updateComplete;
@@ -922,6 +980,28 @@ test("the status of the house is counted, listed in a popup and followed", async
   expect(watchStatus).toHaveBeenCalledOnce();
   element.remove();
   expect(stop).toHaveBeenCalledOnce();
+});
+
+test("a video that ends later goes on with pictures, and with the current token", async () => {
+  await import("../src/features/cameras/dialog/camera-dialog");
+  let fail: () => void = () => undefined;
+  const streamConfig = () =>
+    new Promise<never>((_resolve, reject) => {
+      fail = () => reject(new Error());
+    });
+  const camera = (access_token: string) => entity("idle", { access_token });
+  const value = session({}, { "camera.a": camera("one") }, {}, { streamConfig });
+  const element = await mount("rp-camera-dialog", value, {
+    camera: { entity: "camera.a", name: "Door", icon: null },
+  });
+  const url = () => (query(element, "img") as HTMLImageElement).src;
+  value.entities.apply(new Map([["camera.a", camera("two")]]));
+  fail();
+  await vi.waitFor(() => expect(url()).toContain("camera_proxy_stream/camera.a?token=two"));
+  // The stream goes on.
+  value.entities.apply(new Map([["camera.a", camera("three")]]));
+  await element.updateComplete;
+  expect(url()).toContain("token=two");
 });
 
 test("a camera shows a new picture now and then, and with the current token", async () => {

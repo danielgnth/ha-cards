@@ -48,7 +48,7 @@ export class CameraDialog extends RoomElement {
   @query("video") private readonly video?: HTMLVideoElement;
   private stop?: (() => void) | undefined;
   private forget?: (() => void) | undefined;
-  /** With the token from the beginning, as a new one would start over. */
+  /** With the token it began with, as a new one would start over. */
   private pictures?: string;
 
   override disconnectedCallback(): void {
@@ -77,10 +77,11 @@ export class CameraDialog extends RoomElement {
   protected override render(): TemplateResult {
     const { localize } = this.session;
     const entity = this.entity(this.camera.entity);
-    this.pictures ??= cameraUrl("camera_proxy_stream", this.camera.entity, entity);
+    if (this.mode === "pictures") {
+      this.pictures ??= cameraUrl("camera_proxy_stream", this.camera.entity, entity);
+    }
     // Something to look at until the video starts.
-    const url =
-      this.mode === "video" ? cameraUrl("camera_proxy", this.camera.entity, entity) : this.pictures;
+    const url = this.pictures ?? cameraUrl("camera_proxy", this.camera.entity, entity);
     return html`
       <rp-popup
         .compact=${true}

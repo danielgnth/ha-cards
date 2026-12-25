@@ -21,13 +21,19 @@ interface Guess<T> {
  */
 export class OptimisticValue<T> implements ReactiveController {
   readonly #host: ReactiveControllerHost;
+  readonly #isSame: (a: T | undefined, b: T | undefined) => boolean;
   #guess: Guess<T> | undefined;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #subject: string | undefined;
   #reported: T | undefined;
 
-  constructor(host: ReactiveControllerHost) {
+  /** Values that are new objects each time need `isSame`. */
+  constructor(
+    host: ReactiveControllerHost,
+    isSame: (a: T | undefined, b: T | undefined) => boolean = Object.is,
+  ) {
     this.#host = host;
+    this.#isSame = isSame;
     host.addController(this);
   }
 
@@ -42,8 +48,8 @@ export class OptimisticValue<T> implements ReactiveController {
     this.#reported = reported;
     const guess = this.#guess;
     if (!guess) return reported;
-    if (!Object.is(reported, guess.before)) guess.moved = true;
-    if (guess.moved && Object.is(reported, guess.value)) this.clear();
+    if (!this.#isSame(reported, guess.before)) guess.moved = true;
+    if (guess.moved && this.#isSame(reported, guess.value)) this.clear();
     return guess.value;
   }
 

@@ -108,7 +108,7 @@ export class LightDialog extends RoomElement {
   private readonly power = new OptimisticValue<boolean>(this);
   private readonly brightness = new OptimisticValue<number | undefined>(this);
   private readonly kelvin = new OptimisticValue<number | undefined>(this);
-  private readonly color = new OptimisticValue<HueSaturation | undefined>(this);
+  private readonly color = new OptimisticValue<HueSaturation | undefined>(this, isSameColor);
   private followedAt = 0;
 
   protected override entityIds(): readonly string[] {
@@ -155,8 +155,9 @@ export class LightDialog extends RoomElement {
     const { localize } = this.session;
     const label = localize.text(CONTROLS[this.control].label);
     if (this.control === "color" && view.hueSaturation) {
+      const color = this.color.resolve(view.hueSaturation.value, this.light.entity);
       return html`<rp-color-wheel
-        .value=${isOn ? this.color.resolve(view.hueSaturation.value, this.light.entity) : undefined}
+        .value=${isOn ? color : undefined}
         .disabled=${!view.available}
         .label=${label}
         @color-moved=${this.followColor}
@@ -165,11 +166,12 @@ export class LightDialog extends RoomElement {
     }
     if (this.control === "color_temp" && view.kelvin) {
       const { value, min, max } = view.kelvin;
+      const kelvin = this.kelvin.resolve(value, this.light.entity);
       return html`<rp-slider
         style="--slider-color:var(--rp-accent);--slider-background:${gradient(min, max)};--slider-background-opacity:1"
         .kind=${"cursor"}
         .inverted=${true}
-        .value=${this.kelvin.resolve(value, this.light.entity)}
+        .value=${isOn ? kelvin : undefined}
         .min=${min}
         .max=${max}
         .disabled=${!view.available}
@@ -227,7 +229,7 @@ export class LightDialog extends RoomElement {
   private toggle(): void {
     const { entity } = this.light;
     const turnOn = !this.power.resolve(lightView(this.entity(entity)).isOn, entity);
-    this.brightness.clear();
+    for (const value of [this.brightness, this.kelvin, this.color]) value.clear();
     void this.power.run(turnOn, this.session.actions.setPower([entity], turnOn));
   }
 
@@ -266,6 +268,10 @@ export class LightDialog extends RoomElement {
     return true;
   }
 }
+
+/** Lights report what they made of a color, which is not exactly the same. */
+const isSameColor = (a?: HueSaturation, b?: HueSaturation): boolean =>
+  String(a?.map(Math.round)) === String(b?.map(Math.round));
 
 const formatKelvin = (value: number): string => `${value} K`;
 

@@ -158,9 +158,7 @@ export class Status extends RoomElement {
     const count = this.status?.[check]?.length;
     const text = count
       ? `${count} ${localize.text(`status.${check}_some`)}`
-      : count === undefined
-        ? "…"
-        : localize.text(`status.${check}_none`);
+      : this.nothingIn(check);
     return html`
       <button
         class="card ${count ? "active" : ""}"
@@ -177,9 +175,14 @@ export class Status extends RoomElement {
     `;
   }
 
+  /** Without an answer, nobody knows whether that is good. */
+  private nothingIn(check: StatusCheck): string {
+    return this.status?.[check] ? this.session.localize.text(`status.${check}_none`) : "…";
+  }
+
   private renderItems(check: StatusCheck): TemplateResult | string {
     const items = this.status?.[check] ?? [];
-    if (items.length === 0) return this.session.localize.text(`status.${check}_none`);
+    if (items.length === 0) return this.nothingIn(check);
     return html`
       <ul style="--color:${COLORS[check]}">
         ${items.map((item) => this.renderItem(item))}
