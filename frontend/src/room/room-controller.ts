@@ -50,11 +50,16 @@ export class RoomController implements ReactiveController {
     if (this.#source?.gateway === gateway && this.#source.slug === slug) {
       // It was taken out of the page and put back.
       if (this.#subscriptions.length === 0) this.#start();
-      if (isTranslated && this.status.kind === "ready") {
-        const { session } = this.status;
-        const localize = localizerFor(language ?? session.room.language);
-        // Still with its own states, as those of another room may be on their way.
-        this.status = { kind: "ready", session: { ...session, localize } };
+      if (isTranslated) {
+        const translate = (session: RoomSession): RoomSession => ({
+          ...session,
+          localize: localizerFor(language ?? session.room.language),
+        });
+        // Each with its own states, as those of another room may be on their way.
+        if (this.#pending) this.#pending = translate(this.#pending);
+        if (this.status.kind === "ready") {
+          this.status = { kind: "ready", session: translate(this.status.session) };
+        }
       }
       return;
     }

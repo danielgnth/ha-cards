@@ -108,15 +108,16 @@ export function createGateway(connection: Connection): HomeAssistantGateway {
 
     offerStream: (entity_id, offer, onMessage) => {
       let isOver = false;
+      const receive = (message: StreamMessage): void => {
+        if (!isOver) onMessage(message);
+      };
       const end = connection.subscribeMessage<StreamMessage>(
-        (message) => {
-          if (!isOver) onMessage(message);
-        },
+        receive,
         { type: "camera/webrtc/offer", entity_id, offer },
         // The other side forgets about it, so it has to be asked for again.
         { resubscribe: false },
       );
-      end.catch(() => onMessage({ type: "error", message: "refused" }));
+      end.catch(() => receive({ type: "error", message: "refused" }));
       return () => {
         isOver = true;
         end.then((unsubscribe) => unsubscribe()).catch(() => undefined);

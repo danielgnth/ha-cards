@@ -313,6 +313,21 @@ test("rooms behind tabs use the language of the display", async () => {
   expect(await heading()).toBe("Lichter");
 });
 
+test("a room that waits for its states is translated as well", async () => {
+  const { content, element, sendRoom, sendStates, tabs } = await open();
+  const links = [{ slug: "garden", name: "Garden", icon: null }];
+  await sendRoom(room({ links, ...lights, language: "de" }));
+  await sendStates();
+  tabs()?.querySelector<HTMLElement>('[data-slug="garden"]')?.click();
+  await element.updateComplete;
+  await sendRoom(room({ slug: "garden", ...lights, language: "en" }));
+  // It is the room of the display from now on, in its own language.
+  element.slug = "garden";
+  await element.updateComplete;
+  await sendStates();
+  expect(content()?.querySelector("rp-lights")?.session.localize.language).toBe("en");
+});
+
 test("shows every light section, in order", async () => {
   const { content, sendRoom, sendStates } = await open();
   const [first] = withLight("A").lighting;

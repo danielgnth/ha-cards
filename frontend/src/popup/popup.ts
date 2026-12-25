@@ -267,6 +267,7 @@ export class Popup extends LitElement {
         @pointermove=${this.movePull}
         @pointerup=${this.endPull}
         @pointercancel=${this.endPull}
+        @lostpointercapture=${this.losePull}
         @touchmove=${this.keepPulling}
       >
         <header>
@@ -340,6 +341,11 @@ export class Popup extends LitElement {
   /** Otherwise the browser takes over to scroll, and the pull is canceled. */
   private keepPulling(event: Event): void {
     if (this.pull?.isActive && event.cancelable) event.preventDefault();
+  }
+
+  /** What was touched had the pointer first, and also loses it when the pull begins. */
+  private losePull(event: PointerEvent): void {
+    if (event.target === this.dialog) this.endPull(event);
   }
 
   private endPull(event: PointerEvent): void {
