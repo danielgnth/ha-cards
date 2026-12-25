@@ -74,6 +74,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     registry.async_load(rooms, assets, stored_defaults(entry)["language"])
     entry.async_on_unload(registry.async_unload)
 
+    hass.data[DATA_NOTIFICATIONS].async_retain_rooms([room.slug for room in rooms])
     reminders = Reminders(hass, rooms)
     reminders.async_start()
     entry.async_on_unload(reminders.async_stop)

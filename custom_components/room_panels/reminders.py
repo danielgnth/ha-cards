@@ -190,10 +190,6 @@ class Reminders:
                 )
             )
         await self._center.async_show(notices, occasion=state.last_changed)
-        # It may have been closed while icons were read.
-        current = self._hass.states.get(entity_id)
-        if current is None or not is_open(current):
-            self._center.async_end(f"{_OPENING}{entity_id}")
 
     def _language(self, room: RoomConfig) -> str:
         return language_or(room.language, self._hass.config.language)

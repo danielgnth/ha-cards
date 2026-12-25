@@ -58,6 +58,8 @@ class NotificationCenter:
         self._hass = hass
         self._shown: dict[str, dict[str, _Shown]] = {}
         self._occasions: dict[tuple[str, str], datetime] = {}
+        # What waits for its icon. Whatever happens to it meanwhile takes it out.
+        self._pending: dict[tuple[str, str], Notification] = {}
 
     async def async_show(
         self,
@@ -78,13 +80,18 @@ class NotificationCenter:
             if occasion is None
             or self._occasions.get((room.slug, notification.id)) != occasion
         ]
+        for room, notification in notices:
+            self._pending[room.slug, notification.id] = notification
         icons = await self._hass.data[DATA_REGISTRY].icons.async_resolve(
             notification.icon for _, notification in notices
         )
         spoken_on: set[str] = set()
         for room, notification in notices:
+            key = (room.slug, notification.id)
+            if self._pending.get(key) is not notification:
+                continue
             if occasion is not None:
-                self._occasions[room.slug, notification.id] = occasion
+                self._occasions[key] = occasion
             audio = None
             # Rooms can share a player.
             if (room.announce if speak is None else speak) and (
@@ -119,7 +126,8 @@ class NotificationCenter:
         self, notification_id: str, slugs: Collection[str] | None = None
     ) -> None:
         """Hide a notification in some rooms, or in all of them."""
-        for slug in list(self._shown) if slugs is None else slugs:
+        everywhere = {*self._shown, *(slug for slug, _ in self._pending)}
+        for slug in everywhere if slugs is None else slugs:
             if self._remove(slug, notification_id):
                 async_dispatcher_send(self._hass, SIGNAL_NOTIFICATIONS_CHANGED, slug)
 
@@ -138,7 +146,16 @@ class NotificationCenter:
             if key[1] == notification_id and slug in (None, key[0]):
                 del self._occasions[key]
 
+    @callback
+    def async_retain_rooms(self, slugs: Collection[str]) -> None:
+        """Forget rooms that were deleted. Another one can get the same slug later."""
+        for slug, notification_id in [*self.async_shown(), *self._pending]:
+            if slug not in slugs:
+                self.async_dismiss(notification_id, [slug])
+        self._occasions = {k: v for k, v in self._occasions.items() if k[0] in slugs}
+
     def _remove(self, slug: str, notification_id: str) -> bool:
+        self._pending.pop((slug, notification_id), None)
         shown = self._shown.get(slug, {}).pop(notification_id, None)
         if shown and shown.cancel:
             shown.cancel()

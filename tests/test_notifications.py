@@ -1,5 +1,6 @@
 """Tests for what displays show on top of their room."""
 
+import asyncio
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -10,6 +11,7 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.room_panels.notifications import DATA_NOTIFICATIONS
+from custom_components.room_panels.registry import DATA_REGISTRY
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import (
@@ -301,6 +303,55 @@ async def test_speaks_on_the_display_or_on_a_player(
         assert call.data["media_player_entity_id"] == "media_player.kitchen"
         await notify(message="Quiet", id="oven", speak=False)
         assert (await received(client))[0]["audio"] is None
+
+
+async def test_what_happens_while_an_icon_is_read_counts(
+    hass: HomeAssistant, loaded, notify
+) -> None:
+    center = hass.data[DATA_NOTIFICATIONS]
+    icons = hass.data[DATA_REGISTRY].icons
+    waiting: list[asyncio.Future[dict[str, str]]] = []
+    asked = asyncio.Event()
+
+    def resolve(_icons) -> asyncio.Future[dict[str, str]]:
+        waiting.append(hass.loop.create_future())
+        asked.set()
+        return waiting[-1]
+
+    async def start(**data) -> asyncio.Task[None]:
+        asked.clear()
+        task = hass.async_create_task(notify(id="a", **data))
+        await asked.wait()
+        return task
+
+    def messages() -> list[str]:
+        shown = center.async_payload("living_room", lambda _: True)
+        return [item["message"] for item in shown]
+
+    with patch.object(icons, "async_resolve", resolve):
+        slow, fast = await start(message="Old"), await start(message="New")
+        waiting[1].set_result({})
+        await fast
+        waiting[0].set_result({})
+        await slow
+        assert messages() == ["New"]
+
+        late = await start(message="Dismissed before it was there")
+        await notify("dismiss_notification", id="a")
+        waiting[2].set_result({})
+        await late
+        assert messages() == []
+
+
+async def test_forgets_what_a_deleted_room_was_told(
+    hass: HomeAssistant, client, notify, configure
+) -> None:
+    await configure(living_room={}, garden={})
+    await notify(message="For long")
+    await configure(garden={})
+    await configure(living_room={}, garden={})
+    assert await subscribe(client) == []
+    assert len(await subscribe(client, "garden")) == 1
 
 
 async def test_describes_the_action_with_the_rooms(
