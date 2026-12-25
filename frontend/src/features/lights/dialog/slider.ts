@@ -215,8 +215,6 @@ export class Slider extends LitElement {
   }
 
   private commit(value: number): void {
-    // Shown at once. The owner replaces it with what the light reports.
-    this.value = value;
     this.dispatchEvent(new CustomEvent("slider-changed", { detail: value }));
   }
 }

@@ -299,6 +299,72 @@ describe("tapping and holding a light", () => {
   });
 });
 
+describe("the popup of a light", () => {
+  const colorful = (attributes = {}) =>
+    entity("on", {
+      supported_color_modes: ["color_temp", "hs"],
+      color_mode: "color_temp",
+      color_temp_kelvin: 3000,
+      ...attributes,
+    });
+  const setup = async (control: string, state: EntityState, answer: Promise<boolean>) => {
+    const actions = {
+      setLightKelvin: vi.fn(() => answer),
+      setLightColor: vi.fn(() => answer),
+      setLightBrightness: vi.fn(() => answer),
+    };
+    await import("../src/features/lights/dialog/light-dialog");
+    const value = session({}, { "light.a": state }, actions);
+    const light = { entity: "light.a", name: "A", icon: null };
+    const element = await mount("rp-light-dialog", value, { light });
+    query(element, "rp-button-group").dispatchEvent(
+      new CustomEvent("choice-pressed", { detail: control }),
+    );
+    await element.updateComplete;
+    return { actions, element };
+  };
+
+  test.each([
+    ["color_temp", "rp-slider", "slider-changed", 3000, 4000],
+    ["color", "rp-color-wheel", "color-changed", [10, 20], [30, 40]],
+    ["brightness", "rp-slider", "slider-changed", 50, 80],
+  ])("a refused %s goes back to what the light has", async (control, tag, type, had, wanted) => {
+    let refuse: (isDone: boolean) => void = () => undefined;
+    const answer = new Promise<boolean>((resolve) => {
+      refuse = resolve;
+    });
+    const inColor = { color_mode: "hs", hs_color: [10, 20] };
+    const state = colorful({ brightness: 128, ...(control === "color" && inColor) });
+    const { element } = await setup(control, state, answer);
+    const shown = () => (query(element, tag) as HTMLElement & { value: unknown }).value;
+    expect(shown()).toEqual(had);
+    query(element, tag).dispatchEvent(new CustomEvent(type, { detail: wanted }));
+    await element.updateComplete;
+    expect(shown()).toEqual(wanted);
+    refuse(false);
+    await answer;
+    await new Promise((resolve) => setTimeout(resolve));
+    await element.updateComplete;
+    expect(shown()).toEqual(had);
+  });
+
+  test("a control does not keep a value of its own", async () => {
+    await import("../src/features/lights/dialog/slider");
+    const slider = document.createElement("rp-slider");
+    slider.value = 40;
+    document.body.append(slider);
+    await slider.updateComplete;
+    const changes: number[] = [];
+    slider.addEventListener("slider-changed", (event) =>
+      changes.push((event as CustomEvent<number>).detail),
+    );
+    query(slider, '[role="slider"]').dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowUp" }),
+    );
+    expect([changes, slider.value]).toEqual([[41], 40]);
+  });
+});
+
 describe("covers", () => {
   const shutter = (state: string, position?: number) =>
     entity(state, { supported_features: 15, current_position: position, device_class: "shutter" });

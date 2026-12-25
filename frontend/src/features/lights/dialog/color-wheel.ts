@@ -114,9 +114,9 @@ export class ColorWheel extends LitElement {
 
   private end(event: PointerEvent): void {
     if (event.pointerId !== this.drag?.id) return;
-    this.value = this.colorAt(event, this.drag);
+    const detail = this.colorAt(event, this.drag);
     this.cancel(event);
-    this.dispatchEvent(new CustomEvent("color-changed", { detail: this.value }));
+    this.dispatchEvent(new CustomEvent("color-changed", { detail }));
   }
 
   private cancel(event: PointerEvent): void {

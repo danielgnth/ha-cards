@@ -223,7 +223,6 @@ export class Dial extends LitElement {
   }
 
   private commit(value: number): void {
-    this.value = value;
     this.dispatchEvent(new CustomEvent("slider-changed", { detail: value }));
   }
 }

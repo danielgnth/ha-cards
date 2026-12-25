@@ -107,6 +107,8 @@ export class LightDialog extends RoomElement {
 
   private readonly power = new OptimisticValue<boolean>(this);
   private readonly brightness = new OptimisticValue<number | undefined>(this);
+  private readonly kelvin = new OptimisticValue<number | undefined>(this);
+  private readonly color = new OptimisticValue<HueSaturation | undefined>(this);
   private followedAt = 0;
 
   protected override entityIds(): readonly string[] {
@@ -154,7 +156,7 @@ export class LightDialog extends RoomElement {
     const label = localize.text(CONTROLS[this.control].label);
     if (this.control === "color" && view.hueSaturation) {
       return html`<rp-color-wheel
-        .value=${isOn ? view.hueSaturation.value : undefined}
+        .value=${isOn ? this.color.resolve(view.hueSaturation.value, this.light.entity) : undefined}
         .disabled=${!view.available}
         .label=${label}
         @color-moved=${this.followColor}
@@ -167,7 +169,7 @@ export class LightDialog extends RoomElement {
         style="--slider-color:var(--rp-accent);--slider-background:${gradient(min, max)};--slider-background-opacity:1"
         .kind=${"cursor"}
         .inverted=${true}
-        .value=${value}
+        .value=${this.kelvin.resolve(value, this.light.entity)}
         .min=${min}
         .max=${max}
         .disabled=${!view.available}
@@ -236,11 +238,17 @@ export class LightDialog extends RoomElement {
   }
 
   private setKelvin({ detail }: CustomEvent<number>): void {
-    void this.session.actions.setLightKelvin(this.light.entity, detail);
+    const action = this.session.actions.setLightKelvin(this.light.entity, detail);
+    this.color.clear();
+    void this.power.run(true, action);
+    void this.kelvin.run(detail, action);
   }
 
   private setColor({ detail }: CustomEvent<HueSaturation>): void {
-    void this.session.actions.setLightColor(this.light.entity, detail);
+    const action = this.session.actions.setLightColor(this.light.entity, detail);
+    this.kelvin.clear();
+    void this.power.run(true, action);
+    void this.color.run(detail, action);
   }
 
   private followKelvin(event: CustomEvent<number>): void {
