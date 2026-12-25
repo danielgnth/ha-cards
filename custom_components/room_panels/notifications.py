@@ -123,8 +123,9 @@ class NotificationCenter:
 
             @callback
             def expire(_now: datetime) -> None:
-                shown.cancel = None
-                self.async_dismiss(notification_id, [slug])
+                # Not what waits to take its place.
+                del self._shown[slug][notification_id]
+                async_dispatcher_send(self._hass, SIGNAL_NOTIFICATIONS_CHANGED, slug)
 
             shown.cancel = async_call_later(self._hass, duration, expire)
         self._shown.setdefault(slug, {})[notification_id] = shown

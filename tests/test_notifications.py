@@ -309,6 +309,30 @@ async def test_speaks_on_the_display_or_on_a_player(
         assert (await received(client))[0]["audio"] is None
 
 
+async def test_the_end_of_one_does_not_take_the_next_with_it(
+    hass: HomeAssistant, loaded, notify, freezer
+) -> None:
+    icon = hass.loop.create_future()
+    asked = asyncio.Event()
+
+    def resolve(_icons) -> asyncio.Future[dict[str, str]]:
+        asked.set()
+        return icon
+
+    await notify(id="a", message="First", duration=30)
+    with patch.object(hass.data[DATA_REGISTRY].icons, "async_resolve", resolve):
+        # Not a task that `async_block_till_done()` waits for.
+        task = asyncio.create_task(notify(id="a", message="Second"))
+        await asked.wait()
+        freezer.tick(timedelta(seconds=31))
+        async_fire_time_changed(hass)
+        center = hass.data[DATA_NOTIFICATIONS]
+        assert center.async_shown() == []
+        icon.set_result({})
+        await task
+    assert center.async_shown() == [("living_room", "a")]
+
+
 async def test_what_happens_while_an_icon_is_read_counts(
     hass: HomeAssistant, loaded, notify
 ) -> None:
