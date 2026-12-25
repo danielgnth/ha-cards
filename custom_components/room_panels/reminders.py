@@ -31,6 +31,7 @@ from .status import OPENING_DOMAINS, is_open
 from .texts import text
 
 DOORBELL_SECONDS: Final = 60
+_OPENING: Final = "opening:"
 
 
 class Reminders:
@@ -55,6 +56,7 @@ class Reminders:
     @callback
     def async_start(self) -> None:
         """Start watching, also what is open already."""
+        self._end_outdated()
         if not self._by_minutes and not self._by_doorbell:
             return
         self._stop_listening = self._hass.bus.async_listen(
@@ -63,6 +65,16 @@ class Reminders:
         for state in self._hass.states.async_all(OPENING_DOMAINS):
             if is_open(state):
                 self._wait(state)
+
+    @callback
+    def _end_outdated(self) -> None:
+        """Hide what was closed, or is no longer wanted, while nobody watched."""
+        for shown_id in self._center.async_shown_ids():
+            if not shown_id.startswith(_OPENING):
+                continue
+            state = self._hass.states.get(shown_id.removeprefix(_OPENING))
+            if not self._by_minutes or state is None or not is_open(state):
+                self._center.async_end(shown_id)
 
     @callback
     def async_stop(self) -> None:
@@ -93,7 +105,7 @@ class Reminders:
             self._wait(new)
         elif was_open and not now_open:
             self._stop_waiting(entity_id)
-            self._center.async_end(f"opening:{entity_id}")
+            self._center.async_end(f"{_OPENING}{entity_id}")
 
     async def _ring(self, state: State) -> None:
         camera = async_camera_beside(self._hass, state.entity_id)
@@ -156,7 +168,7 @@ class Reminders:
                 (
                     room,
                     Notification(
-                        id=f"opening:{entity_id}",
+                        id=f"{_OPENING}{entity_id}",
                         title=state.name,
                         message=f"{area.name} · {message}" if area else message,
                         speech=text(
@@ -170,7 +182,7 @@ class Reminders:
         # It may have been closed while icons were read.
         current = self._hass.states.get(entity_id)
         if current is None or not is_open(current):
-            self._center.async_end(f"opening:{entity_id}")
+            self._center.async_end(f"{_OPENING}{entity_id}")
 
     def _language(self, room: RoomConfig) -> str:
         return room.language or self._hass.config.language

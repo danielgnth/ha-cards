@@ -121,6 +121,11 @@ class NotificationCenter:
                 async_dispatcher_send(self._hass, SIGNAL_NOTIFICATIONS_CHANGED, slug)
 
     @callback
+    def async_shown_ids(self) -> set[str]:
+        """Return the ids of everything that is shown somewhere."""
+        return {shown_id for shown in self._shown.values() for shown_id in shown}
+
+    @callback
     def async_end(self, notification_id: str) -> None:
         """Hide a notification everywhere, because its reason is gone."""
         self.async_dismiss(notification_id)

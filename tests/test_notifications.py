@@ -176,6 +176,18 @@ async def test_tells_about_windows_left_open_elsewhere(
     assert len(await received(client)) == 1
 
 
+async def test_hides_an_open_window_once_nobody_wants_to_know(
+    hass: HomeAssistant, client, configure, freezer
+) -> None:
+    await configure(living_room={"openings_after": 10})
+    await subscribe(client)
+    hass.states.async_set("binary_sensor.window", "on", WINDOW)
+    await wait(hass, freezer, minutes=11)
+    assert len(await received(client)) == 1
+    await configure(living_room={})
+    assert await received(client) == []
+
+
 async def test_a_window_that_is_closed_in_time_is_not_worth_it(
     hass: HomeAssistant, configure, freezer
 ) -> None:
