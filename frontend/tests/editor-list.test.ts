@@ -2,8 +2,11 @@ import type { LitElement } from "lit";
 import { afterEach, describe, expect, test } from "vitest";
 import type { RoomLayout } from "#domain";
 import type { Hass } from "../src/editor/hass";
+import type { SharedConfig } from "../src/editor/protocol.generated";
+import { type Defaults, GROUPS } from "../src/editor/shared-config";
 import { textsFor } from "../src/editor/texts";
 import "../src/editor/fields";
+import "../src/editor/global-form";
 import "../src/editor/layout";
 import "../src/editor/list";
 
@@ -111,4 +114,14 @@ test("a form only tells what changed, not what it was shown", async () => {
   send({ shown: true, name: "A", other: 2 });
   send({ shown: true, other: 1 });
   expect(changes).toEqual([{ name: "B" }, { name: undefined }]);
+});
+
+test("the global settings show every group, and no setting is without one", async () => {
+  const element = await mount("rp-editor-global", { defaults: {} as Defaults, rooms: [] });
+  const groups = [...(element.shadowRoot?.querySelectorAll("rp-editor-shared") ?? [])];
+  expect(groups.map(({ group }) => group).sort()).toEqual(Object.keys(GROUPS).sort());
+  // Fails to compile if one is missing in `GROUPS`.
+  type Grouped = (typeof GROUPS)[keyof typeof GROUPS][number];
+  const isComplete: [Exclude<keyof SharedConfig, Grouped>] extends [never] ? true : false = true;
+  expect(isComplete).toBe(true);
 });

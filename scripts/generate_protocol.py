@@ -16,6 +16,13 @@ TARGETS: Final = {
     PYTHON / "drafts.py": FRONTEND / "editor" / "protocol.generated.ts",
 }
 
+# The drafts with defaults, and what they are called in `models.py`.
+MODELS: Final = {
+    "RoomConfig": "RoomConfig",
+    "DraftLighting": "RoomLighting",
+    "DraftHeating": "RoomHeating",
+}
+
 NAMES: Final = {
     "str": "string",
     "int": "number",
@@ -126,6 +133,41 @@ def values(node: ast.AnnAssign) -> list[str]:
 LITERALS: dict[str, list[str]] = {}
 
 
+def defaults() -> list[str]:
+    """Return what the models take for a missing setting, as far as a form can show it.
+
+    Without the shared settings: the editor asks for those, as they can be changed.
+    """
+    drafts = classes(PYTHON / "drafts.py")
+    models = classes(PYTHON / "models.py")
+    shared = {name for name, _ in assigned(drafts["SharedConfig"])}
+    lines = ["/** What a missing setting means. Only to show it, never to store it. */"]
+    lines += ["export const DEFAULTS = {"]
+    for draft, model in MODELS.items():
+        settings = {name for name, _ in assigned(drafts[draft])} - shared
+        lines.append(f"  {draft}: {{")
+        for name, value in assigned(models[model]):
+            match value:
+                case ast.Constant(value=bool() | int() as shown) if name in settings:
+                    lines.append(f"    {name}: {str(shown).lower()},")
+        lines.append("  },")
+    kinds = "; ".join(f"{draft}: {draft}" for draft in MODELS)
+    return [*lines, f"}} as const satisfies {{ {kinds} }};", ""]
+
+
+def classes(source: Path) -> dict[str, ast.ClassDef]:
+    body = ast.parse(source.read_text()).body
+    return {node.name: node for node in body if isinstance(node, ast.ClassDef)}
+
+
+def assigned(node: ast.ClassDef) -> list[tuple[str, ast.expr | None]]:
+    return [
+        (field.target.id, field.value)
+        for field in node.body
+        if isinstance(field, ast.AnnAssign) and isinstance(field.target, ast.Name)
+    ]
+
+
 def convert(source: Path) -> str:
     lines = [
         f"/** Generated from `{source.relative_to(ROOT)}`. Run `pnpm generate`. */",
@@ -152,6 +194,8 @@ def convert(source: Path) -> str:
                 lines += interface(node)
             case _:
                 raise UnsupportedError(node)
+    if source.name == "drafts.py":
+        lines += defaults()
     return "\n".join(lines)
 
 

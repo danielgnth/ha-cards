@@ -1,16 +1,20 @@
 import { html, type TemplateResult } from "lit";
 import { customElement } from "lit/decorators.js";
 import { withLights } from "./draft";
-import { switchField, textField } from "./fields";
+import { type Field, switchField, textField } from "./fields";
 import type { DraftItem, DraftLighting } from "./protocol.generated";
+import { DEFAULTS } from "./protocol.generated";
 import { EditorSections, indexOf } from "./sections";
 import "./items";
 
 /** Lamps on a smart plug or relay are switches in Home Assistant. */
 const DOMAINS = ["light", "switch"];
 
-const NAME_FIELDS = [textField("name", "lights_name")];
-const SWITCH_FIELDS = [switchField("lights_buttons"), switchField("lights_collapsed")];
+const NAME_FIELDS: readonly Field<keyof DraftLighting>[] = [textField("name", "lights_name")];
+const SWITCH_FIELDS: readonly Field<keyof DraftLighting>[] = [
+  switchField("lights_buttons"),
+  switchField("lights_collapsed"),
+];
 
 /** The sections for lights of a room. Lights can be dragged from one to another. */
 @customElement("rp-editor-lighting")
@@ -45,7 +49,7 @@ export class EditorLighting extends EditorSections<DraftLighting> {
         data-index=${index}
         .hass=${hass}
         .texts=${texts}
-        .data=${{ lights_buttons: true, ...section }}
+        .data=${{ ...DEFAULTS.DraftLighting, ...section }}
         .fields=${SWITCH_FIELDS}
         @fields-changed=${this.changeFields}
       ></rp-editor-fields>

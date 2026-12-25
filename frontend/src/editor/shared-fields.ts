@@ -2,7 +2,7 @@ import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { completeLayout, type RoomLayout } from "#domain";
 import { buttonReset } from "#ui";
-import { entityField, type Field, sliderField, switchField } from "./fields";
+import { entitiesField, entityField, type Field, field, sliderField, switchField } from "./fields";
 import type { Hass } from "./hass";
 import type { DraftDoorbell, RoomDraft, SharedConfig } from "./protocol.generated";
 import { DOORBELL_DOMAINS, LANGUAGES, OPENING_DOMAINS } from "./protocol.generated";
@@ -28,7 +28,7 @@ const FORMS = {
     sliderField("button_size", "px", [24, 72, 2]),
     sliderField("tab_size", "px", [24, 72, 2]),
   ],
-} satisfies Partial<Record<Group, readonly Field[]>>;
+} satisfies Partial<Record<Group, readonly Field<keyof SharedConfig>[]>>;
 
 /**
  * One group of settings that exist globally and for each room. Fires
@@ -208,14 +208,7 @@ export class EditorShared extends LitElement {
     return html`
       ${this.renderFields([
         sliderField("openings_after", "min", [0, 60, 5]),
-        ...(config.openings_after
-          ? [
-              {
-                name: "openings_ignored",
-                selector: { entity: { multiple: true, filter: { domain: OPENING_DOMAINS } } },
-              },
-            ]
-          : []),
+        ...(config.openings_after ? [entitiesField("openings_ignored", OPENING_DOMAINS)] : []),
       ])}
       <rp-editor-items
         data-list="doorbells"
@@ -235,17 +228,13 @@ export class EditorShared extends LitElement {
     `;
   }
 
-  private get languageField(): Field {
+  private get languageField(): Field<keyof SharedConfig> {
     const names = { system: this.texts.language_system, de: "Deutsch", en: "English" };
     const options = LANGUAGES.map((value) => ({ value, label: names[value] }));
-    return {
-      name: "language",
-      required: true,
-      selector: { select: { mode: "dropdown", options } },
-    };
+    return { ...field("language", { select: { mode: "dropdown", options } }), required: true };
   }
 
-  private renderFields(fields: readonly Field[]): TemplateResult {
+  private renderFields(fields: readonly Field<keyof SharedConfig>[]): TemplateResult {
     return html`
       <rp-editor-fields
         .hass=${this.hass}

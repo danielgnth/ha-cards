@@ -1,7 +1,8 @@
 import { html, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import { entityField, switchField, textField } from "./fields";
+import { entityField, type Field, switchField, textField } from "./fields";
 import type { DraftHeating } from "./protocol.generated";
+import { DEFAULTS } from "./protocol.generated";
 import { EditorSections } from "./sections";
 
 const sensorField = (
@@ -21,19 +22,20 @@ export class EditorHeating extends EditorSections<DraftHeating> {
 
   protected override renderContent(section: DraftHeating, index: number): TemplateResult {
     const usesArea = this.hasArea && index === 0;
+    const fields: readonly Field<keyof DraftHeating>[] = [
+      textField("name", "heating_name"),
+      entityField("climate", { domain: "climate" }),
+      ...(section.climate ? [switchField("climate_target")] : []),
+      sensorField("temperature", usesArea ? "temperature" : "heating_temperature"),
+      sensorField("humidity", usesArea ? "humidity" : "heating_humidity"),
+    ];
     return html`
       <rp-editor-fields
         data-index=${index}
         .hass=${this.hass}
         .texts=${this.texts}
-        .data=${{ climate_target: true, ...section }}
-        .fields=${[
-          textField("name", "heating_name"),
-          entityField("climate", { domain: "climate" }),
-          ...(section.climate ? [switchField("climate_target")] : []),
-          sensorField("temperature", usesArea ? "temperature" : "heating_temperature"),
-          sensorField("humidity", usesArea ? "humidity" : "heating_humidity"),
-        ]}
+        .data=${{ ...DEFAULTS.DraftHeating, ...section }}
+        .fields=${fields}
         @fields-changed=${this.changeFields}
       ></rp-editor-fields>
     `;

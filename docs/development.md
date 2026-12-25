@@ -187,6 +187,9 @@ follows the global one, which is why an empty list of tabs or presets has to be 
 field goes into `SHARED_FIELDS` in `store.py` and into `GROUPS` in `editor/shared-config.ts`. Its default is
 that of `RoomConfig` in `models.py`.
 
+`Workspace` holds what is stored, what is changed and which room is open. Whatever waits for Home
+Assistant looks again afterwards, as somebody may have gone on typing or left the room.
+
 The forms are built from three elements. `rp-editor-list` is every list there is: entities, tabs,
 presets, the layout, and the sections for lights and heating. It answers anything that happens with the
 keys as they should be now, so its owner has nothing else to handle. `rp-editor-fields` wraps Home

@@ -1,7 +1,7 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { Color } from "./color-select";
-import { entityField, type Field, textField } from "./fields";
+import { entityField, type Field, field, textField } from "./fields";
 import type { Hass } from "./hass";
 import type { ListRow } from "./list";
 import type { DraftDoorbell, DraftItem } from "./protocol.generated";
@@ -10,11 +10,15 @@ import "./color-select";
 import "./fields";
 import "./list";
 
-const FIELDS: readonly Field[] = [
+const FIELDS: readonly Field<keyof DraftItem>[] = [
   textField("name", "item_name"),
-  { name: "icon", selector: { icon: {} }, context: { icon_entity: "entity" } },
+  { ...field("icon", { icon: {} }), context: { icon_entity: "entity" } },
 ];
-const CAMERA_FIELD = entityField("camera", { domain: "camera" }, "doorbell_camera");
+const CAMERA_FIELD: Field<keyof DraftDoorbell> = entityField(
+  "camera",
+  { domain: "camera" },
+  "doorbell_camera",
+);
 
 /**
  * A list of entities, and how each of them looks if that differs from Home Assistant.

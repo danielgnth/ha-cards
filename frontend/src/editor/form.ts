@@ -2,7 +2,15 @@ import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { HOUSE_ACTIONS, STATUS_CHECKS } from "#domain";
 import { isAreaList, withItems, withLighting } from "./draft";
-import { entityField, type Field, sliderField, switchField, textField } from "./fields";
+import {
+  entitiesField,
+  entityField,
+  type Field,
+  field,
+  sliderField,
+  switchField,
+  textField,
+} from "./fields";
 import type { Hass } from "./hass";
 import type {
   DraftHeating,
@@ -12,7 +20,7 @@ import type {
   RoomDraft,
   SharedConfig,
 } from "./protocol.generated";
-import { ACTION_DOMAINS, COVER_ACTION_DOMAINS } from "./protocol.generated";
+import { ACTION_DOMAINS, COVER_ACTION_DOMAINS, DEFAULTS } from "./protocol.generated";
 import { type Defaults, detach, follow, type Group, isFollowing } from "./shared-config";
 import type { EditorShared } from "./shared-fields";
 import { cardStyles } from "./styles";
@@ -32,8 +40,7 @@ const LISTS = {
   cameras: { domain: ["camera"], add: "add_camera", withColor: false },
 } as const;
 
-/** Shown for what a room does not set. The integration has the same defaults. */
-const SHOWN = { show_in_sidebar: true, battery_below: 20 };
+type FieldName = keyof RoomConfig | "name";
 
 /** Everything that can be set for a room. Fires `draft-changed` with the new draft. */
 @customElement("rp-editor-form")
@@ -98,9 +105,9 @@ export class EditorForm extends LitElement {
         <h2>${texts.general}</h2>
         ${this.renderFields([
           { ...textField("name"), required: true },
-          ...(isPage ? [] : [{ name: "area", selector: { area: {} } }]),
+          ...(isPage ? [] : [field("area", { area: {} })]),
           textField("tab_name"),
-          { name: "icon", selector: { icon: {} } },
+          field("icon", { icon: {} }),
           switchField("show_in_sidebar"),
         ])}
         ${
@@ -130,7 +137,7 @@ export class EditorForm extends LitElement {
         ${this.renderFields([
           { ...this.choiceField("status", STATUS_CHECKS), label: "status_checks" },
           ...(hasBatteries ? [sliderField("battery_below", "%", [5, 50, 5])] : []),
-          { name: "status_ignored", selector: { entity: { multiple: true } } },
+          entitiesField("status_ignored"),
         ])}
       </ha-card>
       <ha-card>
@@ -164,12 +171,7 @@ export class EditorForm extends LitElement {
         <h3>${texts.cover_actions}</h3>
         <p>${texts.cover_actions_help}</p>
         ${this.renderList("cover_actions")}
-        ${this.renderFields([
-          {
-            name: "cover_targets",
-            selector: { entity: { multiple: true, filter: { domain: "cover" } } },
-          },
-        ])}
+        ${this.renderFields([entitiesField("cover_targets", "cover")])}
       </ha-card>
       <ha-card>
         <h2>${texts.heating}</h2>
@@ -220,13 +222,13 @@ export class EditorForm extends LitElement {
     `;
   }
 
-  private renderFields(fields: readonly Field[]): TemplateResult {
+  private renderFields(fields: readonly Field<FieldName>[]): TemplateResult {
     const { name, config } = this.draft;
     return html`
       <rp-editor-fields
         .hass=${this.hass}
         .texts=${this.texts}
-        .data=${{ ...SHOWN, ...config, name }}
+        .data=${{ ...DEFAULTS.RoomConfig, ...config, name }}
         .fields=${fields}
         @fields-changed=${this.changeFields}
       ></rp-editor-fields>
@@ -250,12 +252,15 @@ export class EditorForm extends LitElement {
   }
 
   /** Several of a few things. Their texts begin with the name of the field. */
-  private choiceField(name: "house_actions" | "status", values: readonly string[]): Field {
+  private choiceField<Name extends "house_actions" | "status">(
+    name: Name,
+    values: readonly string[],
+  ): Field<Name> {
     const options = values.map((value) => ({
       value,
       label: this.texts[`${name}_${value}` as keyof EditorTexts],
     }));
-    return { name, selector: { select: { multiple: true, mode: "list", options } } };
+    return field(name, { select: { multiple: true, mode: "list", options } });
   }
 
   private changeFields({ detail }: CustomEvent<RoomConfig & { name?: string }>): void {

@@ -4,26 +4,24 @@ import { keyed } from "lit/directives/keyed.js";
 import type { Room } from "#domain";
 import { type Connection, createGateway, type HomeAssistantGateway } from "#gateway";
 import { buttonReset, tokens } from "#ui";
-import { lightsOf, NEW_PAGE, withSuggestion } from "./draft";
 import { createEditorGateway, type EditorGateway, errorCode } from "./editor-gateway";
 import type { Hass } from "./hass";
 import type { RoomDraft } from "./protocol.generated";
 import type { Defaults } from "./shared-config";
 import { cardStyles } from "./styles";
 import { type EditorTexts, errorText, textsFor } from "./texts";
+import { GLOBAL_KEY, NEW_PAGE_KEY, NEW_ROOM_KEY, Workspace } from "./workspace";
 import "./displays";
 import "./form";
 import "./global-form";
 import "./preview";
 
 const PREVIEW_DELAY_MS = 150;
-/** Key of the room that is not saved yet. Slugs cannot contain a space. */
-const NEW = "new room";
-const PAGE = "new page";
-/** Key of the settings for all rooms. */
-const GLOBAL = "all rooms";
 
-const EMPTY: RoomDraft = { slug: null, name: "", config: {} };
+interface Notice {
+  readonly type: "success" | "error";
+  readonly text: string;
+}
 
 /** The page in the sidebar on which administrators set up rooms. */
 @customElement("room-panels-editor")
@@ -128,22 +126,15 @@ export class RoomPanelsEditor extends LitElement {
   @property({ attribute: false }) hass!: Hass;
   @property({ type: Boolean }) narrow = false;
 
-  @state() private saved: readonly RoomDraft[] = [];
-  /** Changes that are not saved, by slug. Switching rooms does not lose them. */
-  @state() private drafts: ReadonlyMap<string, RoomDraft> = new Map();
-  @state() private savedDefaults?: Defaults;
-  /** Changes to the global settings that are not saved. */
-  @state() private changedDefaults?: Defaults;
-  @state() private selected = NEW;
   @state() private room?: Room;
-  @state() private notice?: { readonly type: "success" | "error"; readonly text: string };
-  @state() private isLoaded = false;
+  @state() private notice?: Notice | undefined;
   @state() private isDeleting = false;
   @state() private isShowingDisplays = false;
 
   private connection?: Connection;
   private gateway!: HomeAssistantGateway;
   private editorGateway!: EditorGateway;
+  private workspace!: Workspace;
   private previewTimer = 0;
   private previewed?: { readonly draft: RoomDraft; readonly defaults: Defaults };
 
@@ -160,7 +151,7 @@ export class RoomPanelsEditor extends LitElement {
 
   /** Asks before closing the page while something is not saved. */
   handleEvent(event: Event): void {
-    if (this.drafts.size > 0 || this.changedDefaults) event.preventDefault();
+    if (this.workspace.hasChanges) event.preventDefault();
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
@@ -168,7 +159,8 @@ export class RoomPanelsEditor extends LitElement {
       this.connection = this.hass.connection;
       this.gateway = createGateway(this.connection);
       this.editorGateway = createEditorGateway(this.connection);
-      void this.load();
+      this.workspace = new Workspace(this.editorGateway, () => this.requestUpdate());
+      void this.workspace.load();
     }
   }
 
@@ -180,26 +172,9 @@ export class RoomPanelsEditor extends LitElement {
     return textsFor(this.hass.locale.language);
   }
 
-  private get defaults(): Defaults | undefined {
-    return this.changedDefaults ?? this.savedDefaults;
-  }
-
-  private get hasChanges(): boolean {
-    return this.selected === GLOBAL
-      ? this.changedDefaults !== undefined
-      : this.drafts.has(this.selected);
-  }
-
-  private get draft(): RoomDraft {
-    return (
-      this.drafts.get(this.selected) ??
-      this.saved.find((room) => room.slug === this.selected) ??
-      (this.selected === PAGE ? NEW_PAGE : EMPTY)
-    );
-  }
-
   protected override render(): TemplateResult {
-    const { texts, saved } = this;
+    const { texts, workspace } = this;
+    const { defaults, isLoaded, saved } = workspace;
     return html`
       <header>
         <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
@@ -224,19 +199,19 @@ export class RoomPanelsEditor extends LitElement {
             : nothing
         }
         <nav class="rooms">
-          ${this.renderTile(GLOBAL, texts.global_title, texts.global_tile)}
+          ${this.renderTile(GLOBAL_KEY, texts.global_title, texts.global_tile)}
           ${saved.map(({ slug, name }) =>
             this.renderTile(
-              slug ?? NEW,
-              this.drafts.get(slug ?? NEW)?.name || name,
+              slug ?? NEW_ROOM_KEY,
+              workspace.draftOf(slug ?? "").name || name,
               `/wall/${slug}`,
             ),
           )}
-          ${this.renderTile(NEW, texts.new_room, this.isLoaded && saved.length === 0 ? texts.empty : "")}
-          ${this.renderTile(PAGE, texts.new_page, texts.new_page_help)}
+          ${this.renderTile(NEW_ROOM_KEY, texts.new_room, isLoaded && saved.length === 0 ? texts.empty : "")}
+          ${this.renderTile(NEW_PAGE_KEY, texts.new_page, texts.new_page_help)}
         </nav>
         <div class="columns">
-          ${this.defaults ? this.renderForm(this.defaults) : html`<div></div>`}
+          ${defaults ? this.renderForm(defaults) : html`<div></div>`}
           ${this.renderSide()}
         </div>
       </main>
@@ -244,8 +219,9 @@ export class RoomPanelsEditor extends LitElement {
   }
 
   private renderForm(defaults: Defaults): TemplateResult {
-    const { texts, draft, saved } = this;
-    if (this.selected === GLOBAL) {
+    const { texts } = this;
+    const { draft, saved, selected } = this.workspace;
+    if (selected === GLOBAL_KEY) {
       return html`<rp-editor-global
         .hass=${this.hass}
         .texts=${texts}
@@ -255,7 +231,7 @@ export class RoomPanelsEditor extends LitElement {
       ></rp-editor-global>`;
     }
     return html`${keyed(
-      this.selected,
+      selected,
       html`<rp-editor-form
         .hass=${this.hass}
         .texts=${texts}
@@ -270,18 +246,18 @@ export class RoomPanelsEditor extends LitElement {
   }
 
   private renderTile(key: string, title: string, help: string): TemplateResult {
-    const isNew = key === NEW || key === PAGE;
-    const isChanged = key === GLOBAL ? this.changedDefaults : !isNew && this.drafts.has(key);
+    const { workspace } = this;
+    const isNew = key === NEW_ROOM_KEY || key === NEW_PAGE_KEY;
     return html`
       <button
         class="room ${isNew ? "new" : ""}"
-        aria-current=${key === this.selected}
+        aria-current=${key === workspace.selected}
         data-key=${key}
         @click=${this.select}
       >
         <strong>${isNew ? "+ " : ""}${title}</strong>
         ${
-          isChanged
+          !isNew && workspace.isChanged(key)
             ? html`<small class="unsaved">${this.texts.unsaved}</small>`
             : html`<small>${help || "\u00a0"}</small>`
         }
@@ -291,7 +267,9 @@ export class RoomPanelsEditor extends LitElement {
   }
 
   private renderSide(): TemplateResult {
-    const { texts, draft, notice, hasChanges } = this;
+    const { texts, notice, workspace } = this;
+    const { draft } = workspace;
+    const hasChanges = workspace.isChanged(workspace.selected);
     const address = draft.slug ? `${location.origin}/wall/${draft.slug}` : undefined;
     return html`
       <ha-card class="side">
@@ -339,85 +317,50 @@ export class RoomPanelsEditor extends LitElement {
     `;
   }
 
-  private async load(selected?: string): Promise<void> {
-    [this.saved, this.savedDefaults] = await Promise.all([
-      this.editorGateway.list(),
-      this.editorGateway.defaults(),
-    ]);
-    this.isLoaded = true;
-    this.selected = selected ?? this.saved[0]?.slug ?? NEW;
-  }
-
   private toggleDisplays(): void {
     this.isShowingDisplays = !this.isShowingDisplays;
   }
 
   private select(event: Event): void {
-    this.selected = (event.currentTarget as HTMLElement).dataset["key"] ?? NEW;
-    this.notice = undefined;
-    this.isDeleting = false;
+    this.settle();
+    this.workspace.select((event.currentTarget as HTMLElement).dataset["key"] ?? NEW_ROOM_KEY);
   }
 
-  private changeDefaults(event: CustomEvent<Defaults>): void {
-    this.changedDefaults = event.detail;
-    this.notice = undefined;
+  private changeDefaults({ detail }: CustomEvent<Defaults>): void {
+    this.settle();
+    this.workspace.changeDefaults(detail);
   }
 
-  private async change(event: CustomEvent<RoomDraft>): Promise<void> {
-    const before = this.draft;
-    const draft = event.detail;
-    this.keep(draft);
-    // For a new room, the area is all it takes. Existing ones are only filled on request.
-    if (draft.slug === null && draft.config.area && draft.config.area !== before.config.area) {
-      await this.fillFromArea();
-    }
+  private change({ detail }: CustomEvent<RoomDraft>): void {
+    this.settle();
+    void this.attempt(() => this.workspace.change(detail));
   }
 
-  private async fillFromArea(): Promise<void> {
-    const key = this.selected;
-    const { area } = this.draft.config;
-    if (!area) return;
-    const suggestion = await this.editorGateway.suggest(area);
-    // The room may have been changed or left in the meantime.
-    if (key === this.selected) this.keep(withSuggestion(this.draft, suggestion));
-  }
-
-  private keep(draft: RoomDraft): void {
-    this.drafts = new Map(this.drafts).set(this.selected, draft);
-    this.notice = undefined;
-    this.isDeleting = false;
-  }
-
-  private forget(key: string): void {
-    const drafts = new Map(this.drafts);
-    drafts.delete(key);
-    this.drafts = drafts;
+  private fillFromArea(): void {
+    void this.attempt(() => this.workspace.fill());
   }
 
   private discard(): void {
-    if (this.selected === GLOBAL) this.changedDefaults = undefined;
-    else this.forget(this.selected);
-    this.notice = undefined;
+    this.settle();
+    this.workspace.discard();
   }
 
-  private async save(): Promise<void> {
-    const { selected: key, changedDefaults } = this;
-    await this.attempt(async () => {
-      if (key === GLOBAL) {
-        if (changedDefaults) await this.editorGateway.saveDefaults(changedDefaults);
-        this.changedDefaults = undefined;
-        await this.load(GLOBAL);
-      } else {
-        const slug = await this.editorGateway.save(this.draft);
-        this.forget(key);
-        await this.load(slug);
-      }
-      this.notice = { type: "success", text: this.texts.saved };
+  private save(): void {
+    void this.attempt(async () => {
+      const isOpen = await this.workspace.save();
+      if (isOpen) this.notice = { type: "success", text: this.texts.saved };
     });
   }
 
+  /** What was said or asked is about something from before. */
+  private settle(): void {
+    this.notice = undefined;
+    this.isDeleting = false;
+  }
+
   private async testNotification(): Promise<void> {
-    const { texts, draft } = this;
+    const { texts } = this;
+    const { draft } = this.workspace;
     const { slug } = draft;
     if (!slug) return;
     await this.attempt(async () => {
@@ -427,17 +370,15 @@ export class RoomPanelsEditor extends LitElement {
   }
 
   private async deleteRoom(): Promise<void> {
-    const { slug } = this.draft;
+    const { slug } = this.workspace.draft;
     if (!slug) return;
     if (!this.isDeleting) {
       this.isDeleting = true;
       return;
     }
     await this.attempt(async () => {
-      await this.editorGateway.remove(slug);
+      await this.workspace.remove(slug);
       this.isDeleting = false;
-      this.forget(slug);
-      await this.load();
     });
   }
 
@@ -449,19 +390,11 @@ export class RoomPanelsEditor extends LitElement {
     }
   }
 
-  /** Shows the global settings, which have no room of their own: the one with the most in it. */
-  private get exampleRoom(): RoomDraft {
-    const rooms = this.saved.map((room) => this.drafts.get(room.slug ?? NEW) ?? room);
-    return rooms.reduce(
-      (best, room) => (contentSize(room) > contentSize(best) ? room : best),
-      EMPTY,
-    );
-  }
-
   private schedulePreview(): void {
-    const { defaults, previewed } = this;
+    const { previewed, workspace } = this;
+    const { defaults } = workspace;
     if (!defaults) return;
-    const draft = this.selected === GLOBAL ? this.exampleRoom : this.draft;
+    const draft = workspace.selected === GLOBAL_KEY ? workspace.example : workspace.draft;
     if (draft === previewed?.draft && defaults === previewed.defaults) return;
     this.previewed = { draft, defaults };
     window.clearTimeout(this.previewTimer);
@@ -479,13 +412,6 @@ export class RoomPanelsEditor extends LitElement {
     }
   }
 }
-
-const contentSize = ({ slug, config }: RoomDraft): number =>
-  (slug ? 1 : 0) +
-  [config.scenes, lightsOf(config), config.covers].reduce(
-    (sum, list) => sum + (list?.length ?? 0),
-    0,
-  );
 
 declare global {
   interface HTMLElementTagNameMap {

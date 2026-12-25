@@ -3,9 +3,12 @@ import { customElement, property } from "lit/decorators.js";
 import type { Hass } from "./hass";
 import type { EditorTexts } from "./texts";
 
-/** One line of a form. Its label is the text of the same name, unless another is given. */
-export interface Field {
-  readonly name: string;
+/**
+ * One line of a form, for a setting of that name. Its label is the text of the same name,
+ * unless another is given.
+ */
+export interface Field<Name extends string = string> {
+  readonly name: Name;
   readonly selector: object;
   readonly label?: keyof EditorTexts;
   readonly required?: boolean;
@@ -13,28 +16,34 @@ export interface Field {
   readonly context?: Readonly<Record<string, string>>;
 }
 
-export const textField = (name: string, label?: keyof EditorTexts): Field => ({
-  name,
-  selector: { text: {} },
-  ...(label && { label }),
-});
+export const field = <Name extends string>(
+  name: Name,
+  selector: object,
+  label?: keyof EditorTexts,
+): Field<Name> => ({ name, selector, ...(label && { label }) });
 
-export const switchField = (name: string): Field => ({ name, selector: { boolean: {} } });
+export const textField = <Name extends string>(name: Name, label?: keyof EditorTexts) =>
+  field(name, { text: {} }, label);
 
-export const entityField = (
-  name: string,
+export const switchField = <Name extends string>(name: Name) => field(name, { boolean: {} });
+
+export const entityField = <Name extends string>(
+  name: Name,
   filter: { readonly domain: string | readonly string[]; readonly device_class?: string },
   label?: keyof EditorTexts,
-): Field => ({ name, selector: { entity: { filter } }, ...(label && { label }) });
+) => field(name, { entity: { filter } }, label);
 
-export const sliderField = (
-  name: string,
+/** Several entities, of any kind without a domain. */
+export const entitiesField = <Name extends string>(
+  name: Name,
+  domain?: string | readonly string[],
+) => field(name, { entity: { multiple: true, ...(domain && { filter: { domain } }) } });
+
+export const sliderField = <Name extends string>(
+  name: Name,
   unit: string,
   [min, max, step]: readonly [min: number, max: number, step: number],
-): Field => ({
-  name,
-  selector: { number: { min, max, step, mode: "slider", unit_of_measurement: unit } },
-});
+) => field(name, { number: { min, max, step, mode: "slider", unit_of_measurement: unit } });
 
 /**
  * A form for some fields of `data`. Fires `fields-changed` with only those that changed,

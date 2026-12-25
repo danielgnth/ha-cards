@@ -159,3 +159,19 @@ export interface Display {
   readonly address: string | null;
   readonly last_used: string | null;
 }
+
+/** What a missing setting means. Only to show it, never to store it. */
+export const DEFAULTS = {
+  RoomConfig: {
+    show_in_sidebar: true,
+    covers_collapsed: false,
+    battery_below: 20,
+  },
+  DraftLighting: {
+    lights_buttons: true,
+    lights_collapsed: false,
+  },
+  DraftHeating: {
+    climate_target: true,
+  },
+} as const satisfies { RoomConfig: RoomConfig; DraftLighting: DraftLighting; DraftHeating: DraftHeating };
