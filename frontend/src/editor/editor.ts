@@ -153,12 +153,14 @@ export class RoomPanelsEditor extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener("beforeunload", this);
+    this.requestUpdate();
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     window.removeEventListener("beforeunload", this);
     window.clearTimeout(this.previewTimer);
+    this.previewed = undefined;
   }
 
   /** Asks before closing the page while something is not saved. */
@@ -364,7 +366,9 @@ export class RoomPanelsEditor extends LitElement {
   private save(): void {
     void this.attempt(async () => {
       const isOpen = await this.workspace.save();
-      if (isOpen) this.notice = { type: "success", text: this.texts.saved };
+      // Somebody may have gone on typing.
+      const isSaved = isOpen && !this.workspace.isChanged(this.workspace.selected);
+      if (isSaved) this.notice = { type: "success", text: this.texts.saved };
     });
   }
 

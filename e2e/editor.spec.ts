@@ -488,6 +488,20 @@ test("the preview keeps its size when Home Assistant puts the editor back", asyn
   await expect(preview(page).locator("rp-scenes")).toBeVisible();
 });
 
+test("the preview follows if the editor is taken away just after a choice", async ({ page }) => {
+  await roomCard(page, "Garden").evaluate((card: HTMLElement) => {
+    card.click();
+    const element = (card.getRootNode() as ShadowRoot).host;
+    const { parentElement } = element;
+    // The card reacts first.
+    setTimeout(() => {
+      element.remove();
+      setTimeout(() => parentElement?.append(element), 1_000);
+    }, 50);
+  });
+  await expect(preview(page).locator("rp-cover-tile .name")).toHaveText(["Awning", "Terrace"]);
+});
+
 test("the preview ends its subscriptions when the editor is left", async ({ page }) => {
   const open = new Set<number>();
   page.on("websocket", (socket) =>
