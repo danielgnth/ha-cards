@@ -583,6 +583,21 @@ test("shows the shutters in a popup, and all buttons in one line", async ({ page
     expect(right, "end of the last button").toBeLessThanOrEqual(width - 8);
   }
 
+  // Even with the largest buttons, each can be reached. Afterwards they get their texts back.
+  await page.setViewportSize({ width: 480, height: 480 });
+  const texts = await buttons.allInnerTexts();
+  const setHeight = (height: string): Promise<void> =>
+    page.locator("rp-room .page").evaluate((element, value) => {
+      (element as HTMLElement).style.setProperty("--rp-button-height", value);
+    }, height);
+  await setHeight("72px");
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("collapsed-large.png") });
+  await buttons.last().scrollIntoViewIfNeeded();
+  await expect(buttons.last()).toBeInViewport({ ratio: 0.99 });
+  await setHeight("32px");
+  await expect.poll(() => buttons.allInnerTexts()).toEqual(texts);
+
   await page.setViewportSize({ width: 480, height: 480 });
   await page.getByRole("button", { name: "Halb" }).tap();
   await covers.getByRole("button", { name: "Rollläden", exact: true }).tap();

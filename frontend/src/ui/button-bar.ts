@@ -29,8 +29,13 @@ export class ButtonBar extends LitElement {
         display: flex;
         min-width: 0;
         gap: 6px;
-        overflow: hidden;
+        /* Only if not even the icons fit. */
+        overflow-x: auto;
+        scrollbar-width: none;
         --height: var(--rp-button-height, 32px);
+      }
+      :host::-webkit-scrollbar {
+        display: none;
       }
       /* As high as every heading, so that it does not push the sections apart. */
       button {
@@ -63,6 +68,8 @@ export class ButtonBar extends LitElement {
       }
       .tight {
         flex-shrink: 1;
+        min-width: var(--height);
+        padding: 0 calc(var(--height) / 4);
       }
     `,
   ];
@@ -71,19 +78,21 @@ export class ButtonBar extends LitElement {
 
   @state() private fit: number = Fit.full;
   private labels = "";
-  private width = 0;
-  private readonly resizeObserver = new ResizeObserver(([entry]) => {
-    const width = entry?.contentRect.width ?? 0;
-    if (width === this.width) return;
-    this.width = width;
+  private measured = "";
+  private readonly resizeObserver = new ResizeObserver(() => {
+    // Not its own width, which depends on what is left out.
+    const measured = `${this.parentElement?.clientWidth} ${this.clientHeight}`;
+    if (measured === this.measured) return;
+    this.measured = measured;
     this.fit = Fit.full;
     this.requestUpdate();
   });
 
   override connectedCallback(): void {
     super.connectedCallback();
-    // The bar itself is only as wide as its buttons.
+    // The bar itself is only as wide as its buttons, but as high as somebody set them.
     if (this.parentElement) this.resizeObserver.observe(this.parentElement);
+    this.resizeObserver.observe(this);
   }
 
   override disconnectedCallback(): void {
