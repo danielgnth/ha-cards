@@ -27,6 +27,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_call_later
 
 from .const import SIGNAL_ROOMS_CHANGED
+from .drafts import OPENING_DOMAINS
 from .places import async_area_of
 from .protocol import HouseStatus, StatusCheck, StatusItem, StatusRequest
 from .registry import DATA_REGISTRY
@@ -36,7 +37,14 @@ _OPENINGS: Final = {"door", "garage_door", "opening", "window"}
 _COVER_OPENINGS: Final = {"door", "garage", "gate", "window"}
 _ALARMS: Final = {"carbon_monoxide", "gas", "heat", "moisture", "smoke"}
 _UNLOCKED: Final = {"open", "opening", "unlocked", "unlocking", "jammed"}
-_DOMAINS: Final = ("binary_sensor", "cover", "lock", "sensor", "update")
+# Where the checks look, apart from the lights, which are those of the rooms.
+_DOMAINS: Final[dict[StatusCheck, tuple[str, ...]]] = {
+    "batteries": ("binary_sensor", "sensor"),
+    "openings": OPENING_DOMAINS,
+    "locks": ("lock",),
+    "alarms": ("binary_sensor",),
+    "updates": ("update",),
+}
 
 # Several states often change together, for example when a bridge reconnects.
 _DELAY_SECONDS: Final = 0.5
@@ -62,6 +70,12 @@ def _check(state: State, battery_below: int) -> StatusCheck | None:
         case "update" if state.state == STATE_ON:
             return "updates"
     return None
+
+
+def _domains(request: StatusRequest) -> frozenset[str]:
+    return frozenset(
+        domain for check in request["checks"] for domain in _DOMAINS.get(check, ())
+    )
 
 
 def is_open(state: State) -> bool:
@@ -91,7 +105,7 @@ def async_house_status(
 ) -> HouseStatus:
     """Return what needs attention, by check."""
     found: dict[StatusCheck, list[State]] = {check: [] for check in request["checks"]}
-    for state in hass.states.async_all(_DOMAINS):
+    for state in hass.states.async_all(_domains(request)):
         check = _check(state, request["battery_below"])
         if check and check in found:
             found[check].append(state)
@@ -160,6 +174,7 @@ class StatusWatcher:
         """Initialize the watcher."""
         self._hass = hass
         self._request = request
+        self._domains = _domains(request)
         self._can_read = can_read
         self._send = send
         self._sent: HouseStatus | None = None
@@ -192,7 +207,7 @@ class StatusWatcher:
         """Return if a change may matter. Runs for every state in the house."""
         old, new = data["old_state"], data["new_state"]
         domain = data["entity_id"].partition(".")[0]
-        if domain not in _DOMAINS:
+        if domain not in self._domains:
             return (
                 "lights" in self._request["checks"]
                 and data["entity_id"] in self._hass.data[DATA_REGISTRY].lights
@@ -201,7 +216,8 @@ class StatusWatcher:
         below = self._request["battery_below"]
         before = _check(old, below) if old else None
         after = _check(new, below) if new else None
-        if before is None and after is None:
+        checks = self._request["checks"]
+        if before not in checks and after not in checks:
             return False
         return before != after or (old and _value(old)) != (new and _value(new))
 

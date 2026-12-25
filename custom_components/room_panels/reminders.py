@@ -64,8 +64,8 @@ class Reminders:
         self._stop_listening = self._hass.bus.async_listen(
             EVENT_STATE_CHANGED, self._handle_change, event_filter=self._is_relevant
         )
-        for state in self._hass.states.async_all(OPENING_DOMAINS):
-            if is_open(state):
+        if self._by_minutes:
+            for state in filter(is_open, self._hass.states.async_all(OPENING_DOMAINS)):
                 self._wait(state)
 
     @callback
@@ -103,9 +103,8 @@ class Reminders:
     def _is_relevant(self, data: EventStateChangedData) -> bool:
         """Return if a change may matter. Runs for every state in the house."""
         entity_id = data["entity_id"]
-        return (
-            entity_id in self._by_doorbell
-            or entity_id.partition(".")[0] in OPENING_DOMAINS
+        return entity_id in self._by_doorbell or (
+            bool(self._by_minutes) and entity_id.partition(".")[0] in OPENING_DOMAINS
         )
 
     @callback
