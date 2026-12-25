@@ -1,7 +1,7 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { HOUSE_ACTIONS, STATUS_CHECKS } from "#domain";
-import { isAreaList, withItems, withLighting } from "./draft";
+import { isAreaList, withHeating, withItems, withLighting } from "./draft";
 import {
   entitiesField,
   entityField,
@@ -271,7 +271,7 @@ export class EditorForm extends LitElement {
   }
 
   private changeHeating({ detail }: CustomEvent<readonly DraftHeating[]>): void {
-    this.configure({ ...this.draft.config, heating: detail });
+    this.configure(withHeating(this.draft.config, detail));
   }
 
   private changeShared({ detail }: CustomEvent<SharedConfig>): void {

@@ -1,4 +1,5 @@
 import type {
+  DraftHeating,
   DraftItem,
   DraftLighting,
   RoomConfig,
@@ -31,14 +32,32 @@ export function withItems(
   key: AreaList,
   items: readonly DraftItem[],
 ): RoomConfig {
-  return { ...config, [key]: items, ignored: ignoredAfter(config, config[key], items) };
+  return {
+    ...config,
+    [key]: items,
+    ignored: ignoredAfter(config, idsOf(config[key]), idsOf(items)),
+  };
 }
 
 /** The same for the lights, which count as removed once no section has them. */
 export function withLighting(config: RoomConfig, lighting: readonly DraftLighting[]): RoomConfig {
-  const ignored = ignoredAfter(config, lightsOf(config), lightsOf({ lighting }));
+  const ignored = ignoredAfter(config, idsOf(lightsOf(config)), idsOf(lightsOf({ lighting })));
   return { ...config, lighting, ignored };
 }
+
+/** The same for thermostats and sensors. */
+export function withHeating(config: RoomConfig, heating: readonly DraftHeating[]): RoomConfig {
+  const ignored = ignoredAfter(config, heatingIds(config.heating), heatingIds(heating));
+  return { ...config, heating, ignored };
+}
+
+const heatingIds = (heating: readonly DraftHeating[] = []): readonly string[] =>
+  heating
+    .flatMap(({ climate, temperature, humidity }) => [climate, temperature, humidity])
+    .filter((id): id is string => Boolean(id));
+
+const idsOf = (items: readonly DraftItem[] = []): readonly string[] =>
+  items.map(({ entity }) => entity);
 
 /**
  * Gives a section its lights. One that is new there may have been in another section,
@@ -70,12 +89,11 @@ export const lightsOf = ({ lighting = [] }: RoomConfig): readonly DraftItem[] =>
 
 function ignoredAfter(
   { ignored = [] }: RoomConfig,
-  before: readonly DraftItem[] = [],
-  after: readonly DraftItem[],
+  before: readonly string[],
+  after: readonly string[],
 ): readonly string[] {
-  const present = new Set(after.map((item) => item.entity));
-  const known = new Set([...ignored, ...before.map((item) => item.entity)]);
-  return [...known].filter((entity) => !present.has(entity));
+  const present = new Set(after);
+  return [...new Set([...ignored, ...before])].filter((id) => !present.has(id));
 }
 
 /** Adds what an area contains, and never changes or removes what is there already. */
@@ -120,11 +138,15 @@ function withSuggestedLights(draft: RoomDraft, suggestion: RoomSuggestion): Room
 }
 
 /** An area says something about the first section only. */
-function withSuggestedHeating(draft: RoomDraft, suggestion: RoomSuggestion): RoomConfig {
-  const [first, ...others] = draft.config.heating ?? [];
-  const suggested = suggestion.config.heating?.[0];
-  if (!suggested) return {};
-  return { heating: [{ ...suggested, ...withoutEmpty(first ?? {}) }, ...others] };
+function withSuggestedHeating({ config }: RoomDraft, suggestion: RoomSuggestion): RoomConfig {
+  const { heating = [], ignored = [] } = config;
+  const known = new Set([...ignored, ...heatingIds(heating)]);
+  const missing = Object.entries(suggestion.config.heating?.[0] ?? {}).filter(
+    ([, id]) => !known.has(String(id)),
+  );
+  if (missing.length === 0) return { heating };
+  const [first = {}, ...others] = heating;
+  return { heating: [{ ...Object.fromEntries(missing), ...withoutEmpty(first) }, ...others] };
 }
 
 function withoutEmpty<T extends object>(config: T): T {

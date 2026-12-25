@@ -1,7 +1,13 @@
 import { describe, expect, test, vi } from "vitest";
 import type { Room } from "#domain";
 import type { HomeAssistantGateway } from "#gateway";
-import { withItems, withLighting, withLights, withSuggestion } from "../src/editor/draft";
+import {
+  withHeating,
+  withItems,
+  withLighting,
+  withLights,
+  withSuggestion,
+} from "../src/editor/draft";
 import { createPreviewGateway, PREVIEW_SLUG } from "../src/editor/preview-gateway";
 import type { RoomDraft, SharedConfig } from "../src/editor/protocol.generated";
 import { type Defaults, detach, effective, follow, isFollowing } from "../src/editor/shared-config";
@@ -142,6 +148,19 @@ test("a room follows the global settings group by group", () => {
     "lights",
     "actions",
   ]);
+});
+
+test("a removed thermostat stays away, and one that moved is not suggested twice", () => {
+  const heating = [{ climate: "climate.a", temperature: "sensor.a" }];
+  const fill = (config: RoomDraft["config"]) =>
+    withSuggestion({ slug: "a", name: "A", config }, { name: "A", config: { heating } }).config;
+  expect(fill({}).heating).toEqual(heating);
+  const removed = withHeating(fill({}), [{ name: "Radiator" }]);
+  expect(removed.ignored).toEqual(["climate.a", "sensor.a"]);
+  expect(fill(removed).heating).toEqual([{ name: "Radiator" }]);
+  const moved = withHeating(removed, [{ name: "Radiator" }, { climate: "climate.a" }]);
+  expect(moved.ignored).toEqual(["sensor.a"]);
+  expect(fill(moved).heating).toEqual(moved.heating);
 });
 
 test("a light that is dragged to another section keeps its name, and is only there", () => {
