@@ -1,4 +1,4 @@
-import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";
 import type { Room } from "#domain";
@@ -123,7 +123,6 @@ export class RoomPanelsEditor extends LitElement {
     `,
   ];
 
-  @property({ attribute: false }) hass!: Hass;
   @property({ type: Boolean }) narrow = false;
 
   @state() private room?: Room;
@@ -131,12 +130,20 @@ export class RoomPanelsEditor extends LitElement {
   @state() private isDeleting = false;
   @state() private isShowingDisplays = false;
 
-  private connection?: Connection;
+  private currentHass?: Hass;
   private gateway!: HomeAssistantGateway;
   private editorGateway!: EditorGateway;
   private workspace!: Workspace;
   private previewTimer = 0;
   private previewed?: { readonly draft: RoomDraft; readonly defaults: Defaults };
+
+  /** New whenever anything in the home changes, which is no reason to draw all forms again. */
+  set hass(hass: Hass) {
+    const before = this.currentHass;
+    this.currentHass = hass;
+    if (before?.connection !== hass.connection) this.connect(hass.connection);
+    if (before?.locale.language !== hass.locale.language) this.requestUpdate();
+  }
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -154,22 +161,23 @@ export class RoomPanelsEditor extends LitElement {
     if (this.workspace.hasChanges) event.preventDefault();
   }
 
-  protected override willUpdate(changed: PropertyValues<this>): void {
-    if (changed.has("hass") && this.connection !== this.hass.connection) {
-      this.connection = this.hass.connection;
-      this.gateway = createGateway(this.connection);
-      this.editorGateway = createEditorGateway(this.connection);
-      this.workspace = new Workspace(this.editorGateway, () => this.requestUpdate());
-      void this.workspace.load();
-    }
+  private connect(connection: Connection): void {
+    this.gateway = createGateway(connection);
+    this.editorGateway = createEditorGateway(connection);
+    this.workspace = new Workspace(this.editorGateway, () => this.requestUpdate());
+    void this.workspace.load();
   }
 
   protected override updated(): void {
     this.schedulePreview();
   }
 
+  private get language(): string {
+    return this.currentHass?.locale.language ?? "en";
+  }
+
   private get texts(): EditorTexts {
-    return textsFor(this.hass.locale.language);
+    return textsFor(this.language);
   }
 
   protected override render(): TemplateResult {
@@ -177,7 +185,7 @@ export class RoomPanelsEditor extends LitElement {
     const { defaults, isLoaded, saved } = workspace;
     return html`
       <header>
-        <ha-menu-button .hass=${this.hass} .narrow=${this.narrow}></ha-menu-button>
+        <ha-menu-button .hass=${this.currentHass} .narrow=${this.narrow}></ha-menu-button>
         Room Panels
         <ha-button
           class="toggle"
@@ -192,7 +200,7 @@ export class RoomPanelsEditor extends LitElement {
         ${
           this.isShowingDisplays
             ? html`<rp-editor-displays
-                .language=${this.hass.locale.language}
+                .language=${this.language}
                 .texts=${texts}
                 .gateway=${this.editorGateway}
               ></rp-editor-displays>`
@@ -223,7 +231,7 @@ export class RoomPanelsEditor extends LitElement {
     const { draft, saved, selected } = this.workspace;
     if (selected === GLOBAL_KEY) {
       return html`<rp-editor-global
-        .hass=${this.hass}
+        .hass=${this.currentHass}
         .texts=${texts}
         .defaults=${defaults}
         .rooms=${saved}
@@ -233,7 +241,7 @@ export class RoomPanelsEditor extends LitElement {
     return html`${keyed(
       selected,
       html`<rp-editor-form
-        .hass=${this.hass}
+        .hass=${this.currentHass}
         .texts=${texts}
         .draft=${draft}
         .defaults=${defaults}
@@ -270,6 +278,7 @@ export class RoomPanelsEditor extends LitElement {
     const { texts, notice, workspace } = this;
     const { draft } = workspace;
     const hasChanges = workspace.isChanged(workspace.selected);
+    const isBusy = workspace.isBusy(workspace.selected);
     const address = draft.slug ? `${location.origin}/wall/${draft.slug}` : undefined;
     return html`
       <ha-card class="side">
@@ -281,7 +290,7 @@ export class RoomPanelsEditor extends LitElement {
         ></rp-editor-preview>
         <p>${texts.preview_live}</p>
         <div class="actions">
-          <ha-button class="save" ?disabled=${!hasChanges} @click=${this.save}>
+          <ha-button class="save" ?disabled=${!hasChanges || isBusy} @click=${this.save}>
             ${texts.save}
           </ha-button>
           ${
@@ -297,6 +306,7 @@ export class RoomPanelsEditor extends LitElement {
                   class="delete"
                   appearance="plain"
                   variant="danger"
+                  ?disabled=${isBusy}
                   @click=${this.deleteRoom}
                 >
                   ${this.isDeleting ? texts.delete_confirm : draft.config.is_page ? texts.delete_page : texts.delete}

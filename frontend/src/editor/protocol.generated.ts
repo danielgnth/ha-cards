@@ -110,6 +110,18 @@ export interface SharedConfig {
   readonly tts_engine?: string;
 }
 
+/** A room follows the global settings group by group, or has all of one itself. */
+export const SHARED_GROUPS = {
+  language: ["language"],
+  clock: ["clock"],
+  layout: ["layout"],
+  spacing: ["section_spacing", "top_spacing", "popup_spacing"],
+  sizes: ["button_size", "tab_size"],
+  climate_presets: ["climate_presets"],
+  tabs: ["links", "tab_names"],
+  notifications: ["openings_after", "openings_ignored", "doorbells", "announce", "tts_engine"],
+} as const;
+
 /** A room before the integration resolves it into what displays receive. */
 export interface RoomConfig extends SharedConfig {
   /** A page belongs to the house, so it has no area. Only matters to the editor. */
@@ -162,16 +174,43 @@ export interface Display {
 
 /** What a missing setting means. Only to show it, never to store it. */
 export const DEFAULTS = {
+  SharedConfig: {
+    clock: false,
+    section_spacing: 12,
+    top_spacing: 4,
+    popup_spacing: 24,
+    button_size: 32,
+    tab_size: 36,
+    climate_presets: [],
+    openings_after: 0,
+    openings_ignored: [],
+    doorbells: [],
+    announce: false,
+    links: [],
+    tab_names: true,
+  },
   RoomConfig: {
     show_in_sidebar: true,
+    scenes: [],
+    lighting: [],
+    covers: [],
+    cover_targets: [],
+    cover_actions: [],
     covers_collapsed: false,
+    heating: [],
+    actions: [],
+    house_actions: [],
+    status: [],
     battery_below: 20,
+    status_ignored: [],
+    cameras: [],
   },
   DraftLighting: {
+    lights: [],
     lights_buttons: true,
     lights_collapsed: false,
   },
   DraftHeating: {
     climate_target: true,
   },
-} as const satisfies { RoomConfig: RoomConfig; DraftLighting: DraftLighting; DraftHeating: DraftHeating };
+} as const satisfies { SharedConfig: SharedConfig; RoomConfig: RoomConfig; DraftLighting: DraftLighting; DraftHeating: DraftHeating };

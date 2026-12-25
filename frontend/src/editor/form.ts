@@ -21,7 +21,7 @@ import type {
   SharedConfig,
 } from "./protocol.generated";
 import { ACTION_DOMAINS, COVER_ACTION_DOMAINS, DEFAULTS } from "./protocol.generated";
-import { type Defaults, detach, follow, type Group, isFollowing } from "./shared-config";
+import { type Defaults, detach, effective, follow, type Group, isFollowing } from "./shared-config";
 import type { EditorShared } from "./shared-fields";
 import { cardStyles } from "./styles";
 import type { EditorTexts } from "./texts";
@@ -211,7 +211,7 @@ export class EditorForm extends LitElement {
         .hass=${this.hass}
         .texts=${this.texts}
         .group=${group}
-        .config=${{ ...this.defaults, ...config }}
+        .config=${effective(config, this.defaults, group)}
         .following=${isFollowing(config, group)}
         .isCard=${isCard}
         .isPage=${config.is_page === true}
@@ -264,7 +264,7 @@ export class EditorForm extends LitElement {
   }
 
   private changeFields({ detail }: CustomEvent<RoomConfig & { name?: string }>): void {
-    const { name = this.draft.name, ...changes } = detail;
+    const { name = "name" in detail ? "" : this.draft.name, ...changes } = detail;
     this.announce({ ...this.draft, name, config: { ...this.draft.config, ...changes } });
   }
 

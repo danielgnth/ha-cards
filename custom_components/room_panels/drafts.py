@@ -107,6 +107,25 @@ class SharedConfig(TypedDict, total=False):
     """Without it, the integration chooses one."""
 
 
+SHARED_GROUPS: Final = {
+    "language": ("language",),
+    "clock": ("clock",),
+    "layout": ("layout",),
+    "spacing": ("section_spacing", "top_spacing", "popup_spacing"),
+    "sizes": ("button_size", "tab_size"),
+    "climate_presets": ("climate_presets",),
+    "tabs": ("links", "tab_names"),
+    "notifications": (
+        "openings_after",
+        "openings_ignored",
+        "doorbells",
+        "announce",
+        "tts_engine",
+    ),
+}
+"""A room follows the global settings group by group, or has all of one itself."""
+
+
 class RoomConfig(SharedConfig, total=False):
     """A room before the integration resolves it into what displays receive."""
 

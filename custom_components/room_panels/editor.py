@@ -27,6 +27,7 @@ from .store import (
     clean_defaults,
     stored_defaults,
     stored_rooms,
+    with_defaults,
 )
 from .suggestions import async_suggest_room
 
@@ -183,7 +184,9 @@ async def handle_preview(
     """Return a room as displays would receive it, without saving it."""
     registry = hass.data[DATA_REGISTRY]
     try:
-        config = {**clean_defaults(msg["defaults"]), **clean_config(msg["config"])}
+        config = with_defaults(
+            clean_defaults(msg["defaults"]), clean_config(msg["config"])
+        )
     except InvalidRoomError as err:
         connection.send_error(msg["id"], err.reason, "Invalid room")
         return

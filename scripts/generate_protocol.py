@@ -18,6 +18,7 @@ TARGETS: Final = {
 
 # The drafts with defaults, and what they are called in `models.py`.
 MODELS: Final = {
+    "SharedConfig": "RoomConfig",
     "RoomConfig": "RoomConfig",
     "DraftLighting": "RoomLighting",
     "DraftHeating": "RoomHeating",
@@ -117,39 +118,62 @@ def interface(node: ast.ClassDef) -> list[str]:
 
 
 def values(node: ast.AnnAssign) -> list[str]:
-    """Return a constant: either its own strings, or all of a `Literal`."""
+    """Return a constant: its own strings, all of a `Literal`, or groups of strings."""
     match node:
+        case ast.AnnAssign(target=ast.Name(id=name), value=ast.Dict() as groups):
+            return [
+                f"export const {name} = {{",
+                *(
+                    f"  {ast.literal_eval(key)}: [{', '.join(map(constant, items))}],"
+                    for key, items in rows(groups)
+                ),
+                "} as const;",
+            ]
         case ast.AnnAssign(target=ast.Name(id=name), value=ast.Tuple(elts=items)):
-            return [f"export const {name} = [", *(f"  {constant(i)}," for i in items)]
+            return [
+                f"export const {name} = [",
+                *(f"  {constant(i)}," for i in items),
+                "] as const;",
+            ]
         case ast.AnnAssign(
             target=ast.Name(id=name),
             value=ast.Call(args=[ast.Attribute(value=ast.Name(id=kind))]),
         ):
             literal = LITERALS[kind]
-            return [f"export const {name} = [", *(f"  {value}," for value in literal)]
+            return [
+                f"export const {name} = [",
+                *(f"  {value}," for value in literal),
+                "] as const;",
+            ]
     raise UnsupportedError(node)
+
+
+def rows(groups: ast.Dict) -> list[tuple[ast.expr, list[ast.expr]]]:
+    return [
+        (key, elements(value))
+        for key, value in zip(groups.keys, groups.values, strict=True)
+        if key is not None
+    ]
 
 
 LITERALS: dict[str, list[str]] = {}
 
 
 def defaults() -> list[str]:
-    """Return what the models take for a missing setting, as far as a form can show it.
-
-    Without the shared settings: the editor asks for those, as they can be changed.
-    """
+    """Return what the models take for a missing setting, if a form can show it."""
     drafts = classes(PYTHON / "drafts.py")
     models = classes(PYTHON / "models.py")
-    shared = {name for name, _ in assigned(drafts["SharedConfig"])}
     lines = ["/** What a missing setting means. Only to show it, never to store it. */"]
     lines += ["export const DEFAULTS = {"]
     for draft, model in MODELS.items():
-        settings = {name for name, _ in assigned(drafts[draft])} - shared
+        settings = {name for name, _ in assigned(drafts[draft])}
         lines.append(f"  {draft}: {{")
         for name, value in assigned(models[model]):
             match value:
                 case ast.Constant(value=bool() | int() as shown) if name in settings:
                     lines.append(f"    {name}: {str(shown).lower()},")
+                case ast.Tuple(elts=[]) if name in settings:
+                    lines.append(f"    {name}: [],")
         lines.append("  },")
     kinds = "; ".join(f"{draft}: {draft}" for draft in MODELS)
     return [*lines, f"}} as const satisfies {{ {kinds} }};", ""]
@@ -189,7 +213,7 @@ def convert(source: Path) -> str:
                 ]
             case ast.AnnAssign():
                 first, *others = values(node)
-                lines += [*described(text, first), *others, "] as const;", ""]
+                lines += [*described(text, first), *others, ""]
             case ast.ClassDef():
                 lines += interface(node)
             case _:

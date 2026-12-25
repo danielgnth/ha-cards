@@ -7,7 +7,7 @@ import sys
 import pytest
 
 from custom_components.room_panels import drafts, models, store
-from custom_components.room_panels.drafts import RoomConfig, SharedConfig
+from custom_components.room_panels.drafts import SHARED_GROUPS, RoomConfig, SharedConfig
 
 
 def keys(schema) -> set[str]:
@@ -17,6 +17,11 @@ def keys(schema) -> set[str]:
 def test_every_setting_is_checked_and_typed() -> None:
     assert keys(store.SHARED_FIELDS) == set(SharedConfig.__annotations__)
     assert keys(store.ROOM_FIELDS) == set(RoomConfig.__annotations__)
+
+
+def test_every_shared_setting_is_in_one_group() -> None:
+    grouped = [name for group in SHARED_GROUPS.values() for name in group]
+    assert sorted(grouped) == sorted(SharedConfig.__annotations__)
 
 
 def test_every_setting_reaches_the_model() -> None:

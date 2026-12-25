@@ -90,6 +90,14 @@ async def test_rooms_follow_the_defaults_unless_they_set_their_own(
     # Set to none, which is not the same as not set.
     assert (office.clock, office.section_spacing, office.links) == (True, 30, ())
 
+    # A group that a room has is its own as a whole.
+    voice = {**changed, "tts_engine": "tts.global"}
+    assert (await call("save_defaults", defaults=voice))["success"]
+    await call("save", slug="office", name="Office", config={"announce": True})
+    assert rooms()["living_room"].tts_engine == "tts.global"
+    assert rooms()["office"].tts_engine is None
+    await call("save", slug="office", name="Office", config={"language": "system"})
+
     # Home Assistant's own language can be chosen in spite of the default.
     assert (living_room.language, office.language) == ("de", "system")
     assert hass.data[DATA_REGISTRY].language == "de"

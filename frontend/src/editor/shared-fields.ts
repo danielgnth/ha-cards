@@ -1,6 +1,6 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import { completeLayout, type RoomLayout } from "#domain";
+import { CLIMATE_PRESETS, completeLayout, type RoomLayout } from "#domain";
 import { buttonReset } from "#ui";
 import { entitiesField, entityField, type Field, field, sliderField, switchField } from "./fields";
 import type { Hass } from "./hass";
@@ -13,8 +13,6 @@ import "./fields";
 import "./items";
 import "./layout";
 import "./list";
-
-const PRESETS = ["none", "frost", "eco", "comfort", "boost", "away", "sleep"];
 
 /** Groups that are nothing but a form. */
 const FORMS = {
@@ -167,7 +165,7 @@ export class EditorShared extends LitElement {
 
   private renderPresets(): TemplateResult {
     const { climate_presets: chosen = [] } = this.config;
-    const options = PRESETS.filter((preset) => !chosen.includes(preset));
+    const options = CLIMATE_PRESETS.filter((preset) => !chosen.includes(preset));
     return html`
       <rp-editor-list
         data-list="climate_presets"

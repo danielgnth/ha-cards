@@ -26,6 +26,19 @@ const COLORS: ReadonlyMap<string, string> = new Map([
   ["fan", "var(--state-climate-fan_only-color, #00bcd4)"],
 ]);
 
+/** Those with a name and an icon of their own. A thermostat can have others. */
+export const CLIMATE_PRESETS = [
+  "none",
+  "frost",
+  "eco",
+  "comfort",
+  "boost",
+  "away",
+  "home",
+  "sleep",
+  "activity",
+] as const;
+
 export interface ClimateView {
   readonly available: boolean;
   /** False for thermostats that only take a range. */

@@ -184,8 +184,9 @@ editor talks to it through the commands in `editor.py`, which are for administra
 The global settings are stored next to the rooms. `load_rooms()` puts them below the configuration of
 each room, so everything after it only knows complete rooms. A field that a room does not have
 follows the global one, which is why an empty list of tabs or presets has to be kept. A new shared
-field goes into `SHARED_FIELDS` in `store.py` and into `GROUPS` in `editor/shared-config.ts`. Its default is
-that of `RoomConfig` in `models.py`.
+field goes into `SHARED_FIELDS` in `store.py` and into `SHARED_GROUPS` in `drafts.py`. Its default is that of
+`RoomConfig` in `models.py`. A room follows group by group: once it has one field of a group, the others are
+its own as well. So a field that joins an existing group needs a migration, see `async_migrate_sections()`.
 
 `Workspace` holds what is stored, what is changed and which room is open. Whatever waits for Home
 Assistant looks again afterwards, as somebody may have gone on typing or left the room.

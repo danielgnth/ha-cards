@@ -18,6 +18,7 @@ from .drafts import (
     COVER_ACTION_DOMAINS,
     DOORBELL_DOMAINS,
     LANGUAGES,
+    SHARED_GROUPS,
     RoomConfig as RoomDraftConfig,
     RoomErrorCode,
     SharedConfig,
@@ -186,11 +187,27 @@ def stored_rooms(entry: ConfigEntry) -> dict[str, dict[str, Any]]:
     return dict(entry.data.get(CONF_ROOMS, {}))
 
 
+def with_defaults(
+    defaults: Mapping[str, Any], room: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Return a room with the global settings for the groups that it does not have.
+
+    One that it has counts as a whole: a missing voice is the usual one, not the global.
+    """
+    followed = {
+        name
+        for group in SHARED_GROUPS.values()
+        if not any(name in room for name in group)
+        for name in group
+    }
+    return {**{k: v for k, v in defaults.items() if k in followed}, **room}
+
+
 def load_rooms(entry: ConfigEntry) -> list[RoomConfig]:
     """Return all rooms, with the defaults for what they do not set themselves."""
     defaults = stored_defaults(entry)
     return [
-        RoomConfig.from_config(slug, room["name"], {**defaults, **room})
+        RoomConfig.from_config(slug, room["name"], with_defaults(defaults, room))
         for slug, room in stored_rooms(entry).items()
     ]
 
@@ -264,10 +281,19 @@ _ONLY_SECTION = {
 
 @callback
 def async_migrate_sections(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Turn the lights and the heating of each room into their first section."""
+    """Turn the lights and the heating of each room into their first section.
+
+    Also completes groups of settings. Until then, a room could have only a part of one,
+    such as tabs from before their names could be hidden, and follow in the rest.
+    """
+    defaults = stored_defaults(entry)
 
     def migrated(room: Mapping[str, Any]) -> dict[str, Any]:
         result = dict(room)
+        for group in SHARED_GROUPS.values():
+            if any(name in room for name in group):
+                missing = [name for name in group if name not in room]
+                result |= {k: v for k, v in defaults.items() if k in missing}
         for sections, names in _ONLY_SECTION.items():
             section = {key: result.pop(key) for key in names if key in result}
             if section:

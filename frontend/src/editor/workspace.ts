@@ -25,6 +25,9 @@ export class Workspace {
   readonly #gateway: EditorGateway;
   readonly #onChange: () => void;
   readonly #drafts = new Map<string, RoomDraft>();
+  /** What is being saved or deleted right now. */
+  readonly #busy = new Set<string>();
+  #refreshes = 0;
   #selected = NEW_ROOM_KEY;
   #savedDefaults: Defaults | undefined;
   #changedDefaults: Defaults | undefined;
@@ -53,6 +56,10 @@ export class Workspace {
 
   isChanged(key: string): boolean {
     return key === GLOBAL_KEY ? this.#changedDefaults !== undefined : this.#drafts.has(key);
+  }
+
+  isBusy(key: string): boolean {
+    return this.#busy.has(key);
   }
 
   draftOf(key: string): RoomDraft {
@@ -112,20 +119,36 @@ export class Workspace {
   /** Resolves to whether what was saved is still open. */
   async save(): Promise<boolean> {
     const key = this.#selected;
-    const savedAs =
-      key === GLOBAL_KEY ? await this.#saveDefaults() : await this.#saveRoom(key, this.draft);
-    const isOpen = this.#selected === key;
-    if (isOpen) this.#selected = savedAs;
-    this.#onChange();
-    return isOpen;
+    return this.#alone(key, async () => {
+      const savedAs =
+        key === GLOBAL_KEY ? await this.#saveDefaults() : await this.#saveRoom(key, this.draft);
+      const isOpen = this.#selected === key;
+      if (isOpen) this.#selected = savedAs;
+      return isOpen;
+    });
   }
 
   async remove(slug: string): Promise<void> {
-    await this.#gateway.remove(slug);
-    await this.#refresh();
-    this.#drafts.delete(slug);
-    if (this.#selected === slug) this.select(this.saved[0]?.slug ?? NEW_ROOM_KEY);
-    else this.#onChange();
+    await this.#alone(slug, async () => {
+      await this.#gateway.remove(slug);
+      await this.#refresh();
+      this.#drafts.delete(slug);
+      if (this.#selected === slug) this.#selected = this.saved[0]?.slug ?? NEW_ROOM_KEY;
+      return true;
+    });
+  }
+
+  /** Does nothing if something else is done to it already, as after a second click. */
+  async #alone(key: string, action: () => Promise<boolean>): Promise<boolean> {
+    if (this.#busy.has(key)) return false;
+    this.#busy.add(key);
+    this.#onChange();
+    try {
+      return await action();
+    } finally {
+      this.#busy.delete(key);
+      this.#onChange();
+    }
   }
 
   async #saveDefaults(): Promise<string> {
@@ -147,10 +170,12 @@ export class Workspace {
   }
 
   async #refresh(): Promise<void> {
-    [this.saved, this.#savedDefaults] = await Promise.all([
-      this.#gateway.list(),
-      this.#gateway.defaults(),
-    ]);
+    const refresh = ++this.#refreshes;
+    const [saved, defaults] = await Promise.all([this.#gateway.list(), this.#gateway.defaults()]);
+    // A later one knows more, even if it was answered first.
+    if (refresh !== this.#refreshes) return;
+    this.saved = saved;
+    this.#savedDefaults = defaults;
   }
 
   #keep(key: string, draft: RoomDraft): void {

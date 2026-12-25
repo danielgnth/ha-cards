@@ -1,5 +1,5 @@
 export { isToggle } from "./action";
-export { type ClimateView, climateView } from "./climate";
+export { CLIMATE_PRESETS, type ClimateView, climateView } from "./climate";
 export { steppedTarget } from "./climate-step";
 export { cssColor, type HueSaturation } from "./color";
 export {

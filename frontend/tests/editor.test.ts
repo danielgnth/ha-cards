@@ -4,7 +4,7 @@ import type { HomeAssistantGateway } from "#gateway";
 import { withItems, withLighting, withLights, withSuggestion } from "../src/editor/draft";
 import { createPreviewGateway, PREVIEW_SLUG } from "../src/editor/preview-gateway";
 import type { RoomDraft, SharedConfig } from "../src/editor/protocol.generated";
-import { type Defaults, detach, follow, isFollowing } from "../src/editor/shared-config";
+import { type Defaults, detach, effective, follow, isFollowing } from "../src/editor/shared-config";
 import { errorText, textsFor } from "../src/editor/texts";
 import { room } from "./helpers";
 
@@ -131,6 +131,11 @@ test("a room follows the global settings group by group", () => {
   expect(isFollowing(own, "spacing")).toBe(false);
   expect(isFollowing(own, "clock")).toBe(true);
   expect(follow(own, "spacing")).toEqual(config);
+  // No voice of its own means the usual one, not the global.
+  const spoken = { ...defaults, tts_engine: "tts.global" };
+  expect(effective({ announce: true }, spoken, "notifications").tts_engine).toBeUndefined();
+  expect(effective({ clock: true }, spoken, "notifications").tts_engine).toBe("tts.global");
+  expect("tts_engine" in detach({}, defaults, "notifications")).toBe(false);
   // Without a global layout, it starts with the one displays use.
   expect(detach<SharedConfig>({}, defaults, "layout").layout?.left).toEqual([
     "scenes",

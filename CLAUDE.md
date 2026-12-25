@@ -10,8 +10,8 @@ for slow wall displays. Read `docs/development.md` before changing structure.
 - Never make a page receive entities it does not show. A new entity goes into `watchedEntityIds()`.
 - `protocol.py` types what displays receive, `drafts.py` what is stored and edited. The
   `*.generated.ts` files come from them: run `pnpm generate` after a change, never edit them.
-- A setting that also exists globally goes into `SharedConfig`, `SHARED_FIELDS` in `store.py` and
-  `GROUPS` in `editor/shared-config.ts`. Its default is the one of the model.
+- A setting that also exists globally goes into `SharedConfig` and `SHARED_GROUPS` in `drafts.py`, and
+  `SHARED_FIELDS` in `store.py`. Its default is the one of the model.
 - Home Assistant uses `probatio` instead of `voluptuous` since 2026.10.
 - Texts exist in English and German: `frontend/src/i18n/messages.ts`, the `texts.ts` of `editor`,
   `offline`, `pairing` and the climate dialog, and `translations/`.

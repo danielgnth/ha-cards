@@ -64,8 +64,12 @@ async def test_keeps_lights_and_heating_from_before_there_were_sections(
         "lights_buttons": False,
         "lights_collapsed": True,
     }
-    shared = {"defaults": {"clock": True}, "display_user": "abc"}
-    office = {"name": "Office", "climate_presets": ["eco"]}
+    shared = {
+        "defaults": {"clock": True, "tab_names": False},
+        "display_user": "abc",
+    }
+    # From before names of tabs could be hidden, so it followed in that.
+    office = {"name": "Office", "climate_presets": ["eco"], "links": ["garden"]}
     entry = MockConfigEntry(
         domain=DOMAIN,
         version=2,
@@ -84,7 +88,12 @@ async def test_keeps_lights_and_heating_from_before_there_were_sections(
     assert entry.data == {
         **shared,
         "rooms": {
-            "office": {**office, "lighting": [lighting], "heating": [heating]},
+            "office": {
+                **office,
+                "tab_names": False,
+                "lighting": [lighting],
+                "heating": [heating],
+            },
             "garden": {"name": "Garden"},
         },
     }

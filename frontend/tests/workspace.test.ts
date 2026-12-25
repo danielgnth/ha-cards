@@ -86,6 +86,42 @@ describe("saving", () => {
   });
 });
 
+test("a second click on save does nothing", async () => {
+  const saving = later<string>();
+  const save = vi.fn(() => saving.promise);
+  const { workspace } = await open({ save });
+  workspace.select(NEW_ROOM_KEY);
+  void workspace.change(room(null, "Hall"));
+  const both = [workspace.save(), workspace.save()];
+  expect(workspace.isBusy(NEW_ROOM_KEY)).toBe(true);
+  saving.resolve("hall");
+  expect(await Promise.all(both)).toEqual([true, false]);
+  expect(save).toHaveBeenCalledOnce();
+  expect(workspace.isBusy(NEW_ROOM_KEY)).toBe(false);
+});
+
+test("a refused save can be tried again", async () => {
+  const save = vi.fn().mockRejectedValueOnce({ code: "name_taken" }).mockResolvedValue("bath");
+  const { workspace } = await open({ save });
+  void workspace.change(room("bath", "Garden"));
+  await expect(workspace.save()).rejects.toEqual({ code: "name_taken" });
+  expect(workspace.isChanged("bath")).toBe(true);
+  expect(await workspace.save()).toBe(true);
+});
+
+test("an answer from before does not replace a newer one", async () => {
+  const [before, after] = [later<readonly RoomDraft[]>(), later<readonly RoomDraft[]>()];
+  const list = vi.fn().mockResolvedValueOnce([]).mockReturnValueOnce(before.promise);
+  list.mockReturnValueOnce(after.promise);
+  const { workspace } = await open({ list, remove: async () => undefined });
+  const removals = [workspace.remove("a"), workspace.remove("b")];
+  await vi.waitFor(() => expect(list).toHaveBeenCalledTimes(3));
+  after.resolve([]);
+  before.resolve([room("b", "Deleted meanwhile")]);
+  await Promise.all(removals);
+  expect(workspace.saved).toEqual([]);
+});
+
 test("only the area that is chosen last fills in a new room", async () => {
   const answers = new Map([
     ["office", later()],
