@@ -1,13 +1,22 @@
-import type { ReactiveController, ReactiveControllerHost } from "lit";
+import {
+  html,
+  type ReactiveController,
+  type ReactiveControllerHost,
+  type TemplateResult,
+} from "lit";
 
 const PRELOAD_DELAY_MS = 1_000;
 
 /**
- * Loads the code of a popup separately, because most visits never open one. It
- * comes in the background after the page, so that the first tap opens it at once.
+ * Knows what a popup is about while it is open, such as the light that was held.
+ *
+ * Loads its code separately, because most visits never open one. It comes in the
+ * background after the page, so that the first tap opens it at once. Listens to `closed`
+ * itself: `<rp-popup @closed=${this.popup}>`.
  */
-export class LazyPopup implements ReactiveController {
-  isOpen = false;
+export class LazyPopup<T> implements ReactiveController, EventListenerObject {
+  /** `undefined` while it is closed. */
+  subject: T | undefined;
 
   readonly #host: ReactiveControllerHost;
   readonly #load: () => Promise<unknown>;
@@ -30,25 +39,43 @@ export class LazyPopup implements ReactiveController {
   hostDisconnected(): void {
     this.#isConnected = false;
     clearTimeout(this.#timer);
-    this.isOpen = false;
+    this.subject = undefined;
   }
 
-  async open(): Promise<void> {
+  handleEvent(): void {
+    this.close();
+  }
+
+  async open(subject: T): Promise<void> {
     try {
       await this.#load();
     } catch {
       // The files were replaced by an update. The page reloads itself for that.
       return;
     }
-    this.#set(this.#isConnected);
+    if (this.#isConnected) this.#set(subject);
   }
 
   close(): void {
-    this.#set(false);
+    this.#set(undefined);
   }
 
-  #set(isOpen: boolean): void {
-    this.isOpen = isOpen;
+  #set(subject: T | undefined): void {
+    this.subject = subject;
     this.#host.requestUpdate();
   }
+}
+
+/** A popup only as high as its content, which is part of the feature that opens it. */
+export function compactPopup(
+  popup: LazyPopup<unknown>,
+  heading: string,
+  closeLabel: string,
+  content: TemplateResult | string,
+): TemplateResult {
+  return html`
+    <rp-popup .compact=${true} .heading=${heading} .closeLabel=${closeLabel} @closed=${popup}>
+      ${content}
+    </rp-popup>
+  `;
 }

@@ -94,7 +94,7 @@ export class Climate extends RoomElement {
   @property({ attribute: false }) heating!: RoomHeating;
 
   private readonly preset = new OptimisticValue<string | undefined>(this);
-  private readonly popup = new LazyPopup(this, () => import("./dialog/climate-dialog"));
+  private readonly popup = new LazyPopup<true>(this, () => import("./dialog/climate-dialog"));
 
   protected override entityIds(): readonly string[] {
     return heatingEntityIds(this.heating);
@@ -116,12 +116,12 @@ export class Climate extends RoomElement {
         ${climate && view ? this.renderControls(climate, view, hasPopup) : nothing}
       </rp-section>
       ${
-        this.popup.isOpen && climate && hasPopup
+        this.popup.subject && climate && hasPopup
           ? html`<rp-climate-dialog
               .session=${this.session}
               .climate=${climate}
               .name=${name}
-              @closed=${this.closePopup}
+              @closed=${this.popup}
             ></rp-climate-dialog>`
           : nothing
       }
@@ -226,11 +226,7 @@ export class Climate extends RoomElement {
   }
 
   private openPopup(): void {
-    void this.popup.open();
-  }
-
-  private closePopup(): void {
-    this.popup.close();
+    void this.popup.open(true);
   }
 
   private selectPreset(event: Event): void {

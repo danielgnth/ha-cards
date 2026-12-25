@@ -1,5 +1,5 @@
 export { type EntityReader, EntityStore } from "./entity-store";
-export { LazyPopup } from "./lazy-popup";
+export { compactPopup, LazyPopup } from "./lazy-popup";
 export { OptimisticValue } from "./optimistic-value";
 export { RoomElement } from "./room-element";
 export type { House, RoomActions, RoomSession, StreamMessage } from "./room-session";

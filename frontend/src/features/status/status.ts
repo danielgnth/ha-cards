@@ -10,7 +10,7 @@ import {
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import type { HouseStatus, StatusCheck, StatusItem } from "#domain";
-import { type House, LazyPopup, RoomElement } from "#session";
+import { compactPopup, type House, LazyPopup, RoomElement } from "#session";
 import { bigButton, buttonReset, cardSurface, evenRows } from "#ui";
 
 const ICONS: Readonly<Record<StatusCheck, string>> = {
@@ -95,8 +95,7 @@ export class Status extends RoomElement {
   ];
 
   @state() private status?: HouseStatus;
-  @state() private selected?: StatusCheck;
-  private readonly popup = new LazyPopup(this, () => import("#popup"));
+  private readonly popup = new LazyPopup<StatusCheck>(this, () => import("#popup"));
   private subscription?: {
     readonly house: House;
     readonly key: string;
@@ -133,28 +132,19 @@ export class Status extends RoomElement {
 
   protected override render(): TemplateResult {
     const { room, localize } = this.session;
-    const { selected } = this;
-    const items = (selected && this.status?.[selected]) ?? [];
+    const selected = this.popup.subject;
     return html`
       <rp-section .icon=${mdiHomeSearchOutline} .heading=${localize.text("status.title")}>
         <div class="checks" style=${evenRows(room.status.checks.length, 3)}>${room.status.checks.map((check) => this.renderCheck(check))}</div>
       </rp-section>
       ${
-        this.popup.isOpen && selected
-          ? html`<rp-popup
-              .compact=${true}
-              .heading=${localize.text(`status.${selected}`)}
-              .closeLabel=${localize.text("popup.close")}
-              @closed=${this.close}
-            >
-              ${
-                items.length > 0
-                  ? html`<ul style="--color:${COLORS[selected]}">
-                      ${items.map((item) => this.renderItem(item))}
-                    </ul>`
-                  : localize.text(`status.${selected}_none`)
-              }
-            </rp-popup>`
+        selected
+          ? compactPopup(
+              this.popup,
+              localize.text(`status.${selected}`),
+              localize.text("popup.close"),
+              this.renderItems(selected),
+            )
           : nothing
       }
     `;
@@ -184,6 +174,16 @@ export class Status extends RoomElement {
     `;
   }
 
+  private renderItems(check: StatusCheck): TemplateResult | string {
+    const items = this.status?.[check] ?? [];
+    if (items.length === 0) return this.session.localize.text(`status.${check}_none`);
+    return html`
+      <ul style="--color:${COLORS[check]}">
+        ${items.map((item) => this.renderItem(item))}
+      </ul>
+    `;
+  }
+
   private renderItem({ name, area, value }: StatusItem): TemplateResult {
     const shown =
       typeof value === "number" ? this.session.localize.percent(Math.round(value)) : value;
@@ -199,12 +199,8 @@ export class Status extends RoomElement {
   }
 
   private open(event: Event): void {
-    this.selected = (event.currentTarget as HTMLElement).dataset["check"] as StatusCheck;
-    void this.popup.open();
-  }
-
-  private close(): void {
-    this.popup.close();
+    const { check } = (event.currentTarget as HTMLElement).dataset;
+    void this.popup.open(check as StatusCheck);
   }
 }
 

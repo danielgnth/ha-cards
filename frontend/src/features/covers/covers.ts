@@ -2,7 +2,7 @@ import { mdiArrowDown, mdiArrowUp, mdiWindowShutter, mdiWindowShutterOpen } from
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement } from "lit/decorators.js";
 import { type CoverCommand, displayName, type RoomCover } from "#domain";
-import { LazyPopup, RoomElement } from "#session";
+import { compactPopup, LazyPopup, RoomElement } from "#session";
 import type { BarButton } from "#ui";
 import "#ui";
 import { CoverMoves } from "./cover-moves";
@@ -27,11 +27,10 @@ export class Covers extends RoomElement {
     }
   `;
 
-  private selected?: RoomCover;
   private readonly moves = new CoverMoves(this);
-  private readonly popup = new LazyPopup(this, () => import("./dialog/cover-dialog"));
+  private readonly popup = new LazyPopup<RoomCover>(this, () => import("./dialog/cover-dialog"));
   /** All covers, for a room that shows only the heading. */
-  private readonly list = new LazyPopup(this, () => import("#popup"));
+  private readonly list = new LazyPopup<true>(this, () => import("#popup"));
 
   /** The tiles watch their own cover. */
   protected override entityIds(): readonly string[] {
@@ -46,6 +45,7 @@ export class Covers extends RoomElement {
   protected override render(): TemplateResult {
     const { room, localize } = this.session;
     const title = localize.text("cover.title");
+    const selected = this.popup.subject;
     const isCollapsed = room.covers_collapsed && room.covers.length > 0;
     return html`
       <rp-section
@@ -62,26 +62,19 @@ export class Covers extends RoomElement {
         ${isCollapsed ? nothing : this.renderCovers()}
       </rp-section>
       ${
-        this.list.isOpen && isCollapsed
-          ? html`<rp-popup
-              .compact=${true}
-              .heading=${title}
-              .closeLabel=${localize.text("popup.close")}
-              @closed=${this.closeList}
-            >
-              ${this.renderCovers()}
-            </rp-popup>`
+        isCollapsed && this.list.subject
+          ? compactPopup(this.list, title, localize.text("popup.close"), this.renderCovers())
           : nothing
       }
       ${
-        this.popup.isOpen && this.selected
+        selected
           ? html`<rp-cover-dialog
               .session=${this.session}
-              .cover=${this.selected}
-              .move=${this.moves.get(this.selected.entity)}
+              .cover=${selected}
+              .move=${this.moves.get(selected.entity)}
               @cover-command=${this.command}
               @cover-position=${this.setPosition}
-              @closed=${this.close}
+              @closed=${this.popup}
             ></rp-cover-dialog>`
           : nothing
       }
@@ -143,25 +136,12 @@ export class Covers extends RoomElement {
 
   private expand(): void {
     const [first, second] = this.session.room.covers;
-    if (second) {
-      void this.list.open();
-    } else {
-      this.selected = first;
-      void this.popup.open();
-    }
-  }
-
-  private closeList(): void {
-    this.list.close();
+    if (second) void this.list.open(true);
+    else if (first) void this.popup.open(first);
   }
 
   private open(event: Event): void {
-    this.selected = (event.currentTarget as CoverTile).cover;
-    void this.popup.open();
-  }
-
-  private close(): void {
-    this.popup.close();
+    void this.popup.open((event.currentTarget as CoverTile).cover);
   }
 
   private command(event: CustomEvent<CoverCommand>): void {

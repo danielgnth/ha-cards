@@ -1,5 +1,6 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
+import { keyed } from "lit/directives/keyed.js";
 import type { RoomEntity } from "#domain";
 import { LazyPopup, RoomElement } from "#session";
 
@@ -8,7 +9,7 @@ import { LazyPopup, RoomElement } from "#session";
 export class CameraPopup extends RoomElement {
   @property({ attribute: false }) camera?: RoomEntity | undefined;
 
-  private readonly popup = new LazyPopup(this, () => import("./dialog/camera-dialog"));
+  private readonly popup = new LazyPopup<RoomEntity>(this, () => import("./dialog/camera-dialog"));
 
   protected override entityIds(): readonly string[] {
     return [];
@@ -17,17 +18,22 @@ export class CameraPopup extends RoomElement {
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
     if (!changed.has("camera")) return;
-    if (this.camera) void this.popup.open();
+    if (this.camera) void this.popup.open(this.camera);
     else this.popup.close();
   }
 
   protected override render(): TemplateResult | typeof nothing {
-    if (!this.popup.isOpen || !this.camera) return nothing;
-    return html`<rp-camera-dialog
-      .session=${this.session}
-      .camera=${this.camera}
-      @closed=${this.close}
-    ></rp-camera-dialog>`;
+    const camera = this.popup.subject;
+    if (!camera) return nothing;
+    // A new element for another camera, as the video belongs to the one it started with.
+    return html`${keyed(
+      camera.entity,
+      html`<rp-camera-dialog
+        .session=${this.session}
+        .camera=${camera}
+        @closed=${this.close}
+      ></rp-camera-dialog>`,
+    )}`;
   }
 
   private close(): void {

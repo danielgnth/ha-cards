@@ -2,7 +2,7 @@ import { mdiLightbulb, mdiLightbulbGroup, mdiLightbulbOutline } from "@mdi/js";
 import { css, html, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import type { RoomEntity, RoomLighting } from "#domain";
-import { LazyPopup, RoomElement } from "#session";
+import { compactPopup, LazyPopup, RoomElement } from "#session";
 import { type BarButton, evenRows } from "#ui";
 import type { LightTile } from "./light-tile";
 import "./light-tile";
@@ -27,10 +27,9 @@ export class Lights extends RoomElement {
 
   @property({ attribute: false }) lighting!: RoomLighting;
 
-  private selected?: RoomEntity;
-  private readonly popup = new LazyPopup(this, () => import("./dialog/light-dialog"));
+  private readonly popup = new LazyPopup<RoomEntity>(this, () => import("./dialog/light-dialog"));
   /** All lights, for a room that shows only the heading. */
-  private readonly list = new LazyPopup(this, () => import("#popup"));
+  private readonly list = new LazyPopup<true>(this, () => import("#popup"));
 
   /** The tiles watch their own light, this element only lays them out. */
   protected override entityIds(): readonly string[] {
@@ -56,23 +55,16 @@ export class Lights extends RoomElement {
         ${isCollapsed ? nothing : this.renderLights()}
       </rp-section>
       ${
-        this.list.isOpen && isCollapsed
-          ? html`<rp-popup
-              .compact=${true}
-              .heading=${title}
-              .closeLabel=${localize.text("popup.close")}
-              @closed=${this.closeList}
-            >
-              ${this.renderLights()}
-            </rp-popup>`
+        isCollapsed && this.list.subject
+          ? compactPopup(this.list, title, localize.text("popup.close"), this.renderLights())
           : nothing
       }
       ${
-        this.popup.isOpen && this.selected
+        this.popup.subject
           ? html`<rp-light-dialog
               .session=${this.session}
-              .light=${this.selected}
-              @closed=${this.close}
+              .light=${this.popup.subject}
+              @closed=${this.popup}
             ></rp-light-dialog>`
           : nothing
       }
@@ -127,20 +119,11 @@ export class Lights extends RoomElement {
   }
 
   private expand(): void {
-    void this.list.open();
-  }
-
-  private closeList(): void {
-    this.list.close();
+    void this.list.open(true);
   }
 
   private open(event: Event): void {
-    this.selected = (event.currentTarget as LightTile).light;
-    void this.popup.open();
-  }
-
-  private close(): void {
-    this.popup.close();
+    void this.popup.open((event.currentTarget as LightTile).light);
   }
 }
 

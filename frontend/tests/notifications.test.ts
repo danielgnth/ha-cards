@@ -81,6 +81,26 @@ describe("notification center", () => {
     expect(gateway.watchEntities).toHaveBeenLastCalledWith([], expect.anything());
   });
 
+  test("another camera gets a dialog of its own", async () => {
+    const { center, cards, receive } = await open();
+    const camera = (entity: string) => ({ entity, name: null, icon: null });
+    await receive(
+      notification({ camera: camera("camera.a") }),
+      notification({ id: "b", camera: camera("camera.b") }),
+    );
+    const dialog = async (index: number) => {
+      cards()[index]?.dispatchEvent(new CustomEvent("notification-opened"));
+      await center.updateComplete;
+      const popup = center.shadowRoot?.querySelector("rp-camera-popup");
+      return vi.waitFor(() => {
+        const found = popup?.shadowRoot?.querySelector("rp-camera-dialog");
+        if (found?.camera !== cards()[index]?.notification.camera) throw new Error("Not yet");
+        return found;
+      });
+    };
+    expect(await dialog(1)).not.toBe(await dialog(0));
+  });
+
   test("starts over in another room", async () => {
     const { cards, center, gateway, receive } = await open();
     await receive(notification());
