@@ -92,7 +92,15 @@ describe("notification center", () => {
     expect(gateway.watchEntities).toHaveBeenCalledOnce();
     const popup = center.shadowRoot?.querySelector("rp-camera-popup");
     expect(popup?.camera).toEqual(camera);
+    // Another one takes its place, also in what is received.
+    const garden = { ...camera, entity: "camera.garden" };
+    await receive(notification({ id: "b", camera: garden }));
+    cards()[0]?.dispatchEvent(new CustomEvent("notification-opened"));
+    await center.updateComplete;
+    expect(gateway.watchEntities).toHaveBeenLastCalledWith(["camera.garden"], expect.anything());
+    await receive();
     popup?.dispatchEvent(new CustomEvent("closed"));
+    await center.updateComplete;
     expect(gateway.watchEntities).toHaveBeenLastCalledWith([], expect.anything());
   });
 

@@ -82,12 +82,14 @@ export class NotificationCenter extends LitElement {
         localize: localizerFor(room.language),
       };
     }
-    if (this.source?.gateway === gateway && this.source.slug === room.slug) return;
-    this.stop();
-    this.source = { gateway, slug: room.slug };
-    this.stopWatching = gateway.watchNotifications(room.slug, (notifications) =>
-      this.receive(gateway, notifications),
-    );
+    if (this.source?.gateway !== gateway || this.source.slug !== room.slug) {
+      this.stop();
+      this.source = { gateway, slug: room.slug };
+      this.stopWatching = gateway.watchNotifications(room.slug, (notifications) =>
+        this.receive(notifications),
+      );
+    }
+    this.watchCameras(gateway);
   }
 
   protected override updated(): void {
@@ -141,12 +143,8 @@ export class NotificationCenter extends LitElement {
     `;
   }
 
-  private receive(
-    gateway: HomeAssistantGateway,
-    notifications: readonly PanelNotification[],
-  ): void {
+  private receive(notifications: readonly PanelNotification[]): void {
     this.notifications = notifications;
-    this.watchCameras(gateway);
     const arrivals = notifications.filter(({ occurrence }) => !this.known.has(occurrence));
     this.known = new Set(notifications.map(({ occurrence }) => occurrence));
     this.hasArrival ||= arrivals.length > 0;
@@ -158,7 +156,7 @@ export class NotificationCenter extends LitElement {
     }
   }
 
-  /** Their pictures need a token, which is part of the state. */
+  /** Those on display and no others. Their pictures need a token, which is part of the state. */
   private watchCameras(gateway: HomeAssistantGateway): void {
     const ids = this.notifications.flatMap(({ camera }) => camera?.entity ?? []);
     if (this.openCamera) ids.push(this.openCamera.entity);
@@ -232,7 +230,6 @@ export class NotificationCenter extends LitElement {
 
   private closeCamera(): void {
     this.openCamera = undefined;
-    if (this.gateway) this.watchCameras(this.gateway);
   }
 }
 
