@@ -133,7 +133,20 @@ describe("notification center", () => {
     await center.updateComplete;
     expect(popup?.camera).toBeUndefined();
 
+    // Below the video of another one, it comes to the front.
+    const garden = { ...camera, entity: "camera.garden" };
+    await receive(notification({ id: "b", camera: garden }), notification({ camera }));
+    const tap = async (index: number) => {
+      cards()[index]?.dispatchEvent(new CustomEvent("notification-opened"));
+      await center.updateComplete;
+    };
+    await tap(0);
+    expect(popup?.camera).toEqual(garden);
+    await tap(1);
+    expect(popup?.camera).toBeUndefined();
+
     page.remove();
+    await receive(notification({ camera }));
     cards()[0]?.dispatchEvent(new CustomEvent("notification-opened"));
     await center.updateComplete;
     expect(popup?.camera).toEqual(camera);

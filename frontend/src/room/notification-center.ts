@@ -226,6 +226,8 @@ export class NotificationCenter extends LitElement {
     // Below the video, which may run already, also if somebody opened it on the page.
     this.placeAbovePage();
     if (!isCameraOpen(camera.entity)) this.openCamera = camera;
+    // Another one from here would cover it.
+    else if (this.openCamera?.entity !== camera.entity) this.closeCamera();
   }
 
   private closeCamera(): void {
