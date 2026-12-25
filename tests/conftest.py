@@ -22,6 +22,7 @@ ROOM = {
 
 MANIFEST = {
     "_room.js": {"file": "room-1.js"},
+    "src/entries/dashboards.ts": {"file": "dashboards-1.js"},
     "src/entries/lovelace.ts": {"file": "lovelace-1.js", "imports": ["_room.js"]},
     "src/entries/editor.ts": {"file": "editor-1.js", "imports": ["_room.js"]},
     "src/entries/preview.ts": {"file": "preview-1.js", "imports": ["_room.js"]},

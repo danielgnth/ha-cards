@@ -5,6 +5,7 @@ from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL, DATA_PANELS
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
+DASHBOARDS = "/room_panels_static/dashboards-1.js"
 LOVELACE = "/room_panels_static/lovelace-1.js"
 
 
@@ -13,11 +14,11 @@ async def test_adds_and_removes_everything(hass: HomeAssistant, loaded) -> None:
     assert panel.sidebar_title == "Living room"
     assert panel.config["slug"] == "living_room"
     assert panel.config["_panel_custom"]["module_url"] == LOVELACE
-    assert LOVELACE in hass.data[DATA_EXTRA_MODULE_URL].urls
+    assert DASHBOARDS in hass.data[DATA_EXTRA_MODULE_URL].urls
 
     assert await hass.config_entries.async_unload(loaded.entry_id)
     assert "room-living-room" not in hass.data[DATA_PANELS]
-    assert LOVELACE not in hass.data[DATA_EXTRA_MODULE_URL].urls
+    assert DASHBOARDS not in hass.data[DATA_EXTRA_MODULE_URL].urls
     assert not hass.data[DATA_REGISTRY].rooms
 
 

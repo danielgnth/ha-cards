@@ -10,6 +10,7 @@ from .const import STATIC_URL
 
 ASSET_DIRECTORY: Final = Path(__file__).parent / "frontend"
 
+_DASHBOARDS_ENTRY: Final = "src/entries/dashboards.ts"
 _LOVELACE_ENTRY: Final = "src/entries/lovelace.ts"
 _WALL_ENTRY: Final = "src/entries/wall.ts"
 _EDITOR_ENTRY: Final = "src/entries/editor.ts"
@@ -33,6 +34,8 @@ class Assets:
     """URLs of everything browsers have to load."""
 
     build: str
+    dashboards_module: str
+    """For all pages of Home Assistant. Loads the next one when it is time."""
     lovelace_module: str
     editor_module: str
     wall: Page
@@ -64,6 +67,7 @@ class Assets:
         return cls(
             # File names contain content hashes, so this changes with any of them.
             build=hashlib.sha256(content).hexdigest()[:12],
+            dashboards_module=url(_DASHBOARDS_ENTRY),
             lovelace_module=url(_LOVELACE_ENTRY),
             editor_module=url(_EDITOR_ENTRY),
             wall=page(_WALL_ENTRY),
@@ -80,6 +84,7 @@ class Assets:
 
         return cls(
             build="development",
+            dashboards_module=f"{base}/{_DASHBOARDS_ENTRY}",
             lovelace_module=f"{base}/{_LOVELACE_ENTRY}",
             editor_module=f"{base}/{_EDITOR_ENTRY}",
             wall=page(_WALL_ENTRY),

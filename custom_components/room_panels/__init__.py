@@ -62,8 +62,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     rooms = load_rooms(entry)
 
-    add_extra_js_url(hass, assets.lovelace_module)
-    entry.async_on_unload(lambda: remove_extra_js_url(hass, assets.lovelace_module))
+    add_extra_js_url(hass, assets.dashboards_module)
+    entry.async_on_unload(lambda: remove_extra_js_url(hass, assets.dashboards_module))
 
     await async_add_editor(hass, entry, assets)
     for room in rooms:

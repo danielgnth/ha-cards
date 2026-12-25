@@ -49,6 +49,7 @@ export default defineConfig({
     reportCompressedSize: false,
     rolldownOptions: {
       input: {
+        dashboards: path("./frontend/src/entries/dashboards.ts"),
         editor: path("./frontend/src/entries/editor.ts"),
         preview: path("./frontend/src/entries/preview.ts"),
         lovelace: path("./frontend/src/entries/lovelace.ts"),

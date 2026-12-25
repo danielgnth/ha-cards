@@ -76,6 +76,7 @@ entries/lovelace  sidebar and card ─┘             subscribe_entities + ids  
 
 Both entries show the same `<rp-room>`. They only differ in where the connection comes from: the
 wall page opens its own, the other borrows the one of the Home Assistant frontend.
+`entries/dashboards` loads the card on all pages of Home Assistant, but not before that is ready.
 
 The integration sends the setup of a room with everything resolved, including icons as SVG paths.
 So the display needs no icon set, and one message is enough to draw the room.

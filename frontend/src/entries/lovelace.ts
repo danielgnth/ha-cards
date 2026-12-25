@@ -1,4 +1,4 @@
-/** Loaded by the Home Assistant frontend: sidebar dashboards and the dashboard card. */
+/** Dashboards in the sidebar, which load it by themselves, and the card. */
 import { registerCard } from "#lovelace";
 
 registerCard();

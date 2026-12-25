@@ -10,6 +10,8 @@ export default defineConfig({
   outputDir: "test-results",
   // The tests share one Home Assistant.
   workers: 1,
+  // GitHub is much slower than a desk, and a test that is cut off cannot tidy up.
+  timeout: 60_000,
   retries: process.env["CI"] ? 1 : 0,
   reporter: process.env["CI"] ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
