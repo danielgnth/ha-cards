@@ -1,5 +1,6 @@
 """Actions for automations: tell something on displays."""
 
+from pathlib import Path
 from typing import Any, Final
 from uuid import uuid4
 
@@ -10,12 +11,15 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.service import async_set_service_schema
+from homeassistant.util.yaml import load_yaml_dict
 
 from .const import DOMAIN, SIGNAL_ROOMS_CHANGED
 from .models import RoomConfig, css_color
 from .notifications import DATA_NOTIFICATIONS, Notification
 from .registry import DATA_REGISTRY
 from .store import COLOR
+
+_DESCRIPTIONS: Final = str(Path(__file__).parent / "services.yaml")
 
 SERVICE_NOTIFY: Final = "notify"
 SERVICE_DISMISS: Final = "dismiss_notification"
@@ -51,8 +55,7 @@ _DISMISS_SCHEMA: Final = probatio.Schema(
 )
 
 
-@callback
-def async_register_services(hass: HomeAssistant) -> None:
+async def async_register_services(hass: HomeAssistant) -> None:
     """Register the actions, and keep the choice of rooms up to date."""
 
     async def notify(call: ServiceCall) -> None:
@@ -80,9 +83,11 @@ def async_register_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, SERVICE_NOTIFY, notify, _NOTIFY_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_DISMISS, dismiss, _DISMISS_SCHEMA)
 
+    descriptions = await hass.async_add_executor_job(load_yaml_dict, _DESCRIPTIONS)
+
     @callback
     def describe() -> None:
-        _describe(hass)
+        _describe(hass, descriptions)
 
     describe()
     async_dispatcher_connect(hass, SIGNAL_ROOMS_CHANGED, describe)
@@ -103,37 +108,16 @@ def _chosen_rooms(hass: HomeAssistant, call: ServiceCall) -> list[RoomConfig]:
 
 
 @callback
-def _describe(hass: HomeAssistant) -> None:
-    """Tell the automation editor which rooms there are. Its texts are translated."""
+def _describe(hass: HomeAssistant, descriptions: dict[str, Any]) -> None:
+    """Tell the automation editor which rooms there are."""
     options = [
         {"value": room.slug, "label": room.name}
         for room in hass.data[DATA_REGISTRY].rooms.values()
     ]
-    rooms = {
-        "selector": {
-            "select": {"multiple": True, "custom_value": True, "options": options}
-        }
-    }
-    identifier = {"example": "washing_machine", "selector": {"text": {}}}
-    fields: dict[str, dict[str, Any]] = {
-        ATTR_MESSAGE: {"required": True, "selector": {"text": {"multiline": True}}},
-        ATTR_TITLE: {"selector": {"text": {}}},
-        ATTR_ROOMS: rooms,
-        ATTR_CAMERA: {"selector": {"entity": {"filter": [{"domain": ["camera"]}]}}},
-        ATTR_ICON: {"selector": {"icon": {}}},
-        ATTR_COLOR: {"selector": {"color_rgb": {}}},
-        ATTR_DURATION: {
-            "selector": {
-                "number": {"min": 5, "max": 3600, "unit_of_measurement": "s"},
-            }
-        },
-        ATTR_SPEAK: {"selector": {"boolean": {}}},
-        ATTR_ID: identifier,
-    }
-    async_set_service_schema(hass, DOMAIN, SERVICE_NOTIFY, {"fields": fields})
-    async_set_service_schema(
-        hass,
-        DOMAIN,
-        SERVICE_DISMISS,
-        {"fields": {ATTR_ID: {"required": True, **identifier}, ATTR_ROOMS: rooms}},
-    )
+    for service, description in descriptions.items():
+        fields = description["fields"]
+        select = {**fields[ATTR_ROOMS]["selector"]["select"], "options": options}
+        rooms = {**fields[ATTR_ROOMS], "selector": {"select": select}}
+        async_set_service_schema(
+            hass, DOMAIN, service, {"fields": {**fields, ATTR_ROOMS: rooms}}
+        )

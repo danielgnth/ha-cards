@@ -1,0 +1,50 @@
+# The names and descriptions are in translations/. services.py adds the rooms to choose from.
+notify:
+  fields:
+    message:
+      required: true
+      selector:
+        text:
+          multiline: true
+    title:
+      selector:
+        text:
+    rooms: &rooms
+      selector:
+        select:
+          multiple: true
+          custom_value: true
+          options: []
+    camera:
+      selector:
+        entity:
+          filter:
+            - domain: camera
+    icon:
+      selector:
+        icon:
+    color:
+      selector:
+        color_rgb:
+    duration:
+      selector:
+        number:
+          min: 5
+          max: 3600
+          unit_of_measurement: s
+    speak:
+      selector:
+        boolean:
+    id:
+      example: washing_machine
+      selector:
+        text:
+
+dismiss_notification:
+  fields:
+    id:
+      required: true
+      example: washing_machine
+      selector:
+        text:
+    rooms: *rooms

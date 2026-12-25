@@ -292,10 +292,9 @@ async def test_speaks_on_the_display_or_on_a_player(
     speaker = {"media_player": "media_player.kitchen", "announce": True}
     await configure(living_room={"announce": True}, kitchen=speaker, bath=speaker)
     calls = async_mock_service(hass, "tts", "speak")
-    with (
-        patch("homeassistant.components.tts.async_resolve_engine", return_value="e"),
-        patch("homeassistant.components.tts.async_create_stream") as create,
-    ):
+    # The real one needs packages that Home Assistant only installs when it is used.
+    with patch("homeassistant.components.tts", create=True) as tts:
+        create = tts.async_create_stream
         create.return_value.url = "/api/tts_proxy/a.mp3"
         await notify(title="Oven", message="Done", id="oven")
         await hass.async_block_till_done()

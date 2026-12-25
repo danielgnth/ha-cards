@@ -44,7 +44,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.http.register_view(PairingClaimView())
     async_register_commands(hass)
     async_register_editor(hass)
-    async_register_services(hass)
+    await async_register_services(hass)
     return True
 
 
