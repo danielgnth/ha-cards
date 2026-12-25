@@ -83,6 +83,19 @@ async def test_sends_buttons_and_language(hass: HomeAssistant, loaded, client) -
     assert sent_action["icon"].startswith("M")
 
 
+async def test_an_entity_can_look_different_in_two_places(
+    hass: HomeAssistant, loaded, client
+) -> None:
+    scene = {"entity": "scene.half", "icon": "mdi:sofa"}
+    action = {"entity": "scene.half", "icon": "mdi:home"}
+    room = {"name": "Room", "scenes": [scene], "cover_actions": [action]}
+    set_rooms(hass, loaded, living_room=room)
+    await hass.async_block_till_done()
+    sent = await subscribe(client, "living_room")
+    icons = {sent["scenes"][0]["icon"], sent["cover_actions"][0]["icon"]}
+    assert len(icons - {None}) == 2
+
+
 async def test_unknown_room_appears_once_it_is_added(client) -> None:
     assert await subscribe(client, "kitchen") is None
 
