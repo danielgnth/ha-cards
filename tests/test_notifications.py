@@ -234,6 +234,27 @@ async def test_tells_nobody_about_what_they_may_not_see(
     assert (shown["message"], shown["camera"]) == ("For everyone", None)
 
 
+async def test_a_garage_that_is_moving_is_not_left_open(
+    hass: HomeAssistant, configure, freezer
+) -> None:
+    await configure(living_room={"openings_after": 5})
+    center = hass.data[DATA_NOTIFICATIONS]
+    garage = {"device_class": "garage"}
+    hass.states.async_set("cover.garage", "open", garage)
+    await wait(hass, freezer, minutes=4, seconds=50)
+    hass.states.async_set("cover.garage", "closing", garage)
+    await wait(hass, freezer, minutes=1)
+    assert center.async_shown() == []
+    # It counts from when it stood open.
+    hass.states.async_set("cover.garage", "opening", garage)
+    await wait(hass, freezer, minutes=4)
+    hass.states.async_set("cover.garage", "open", garage)
+    await wait(hass, freezer, minutes=4)
+    assert center.async_shown() == []
+    await wait(hass, freezer, minutes=2)
+    assert len(center.async_shown()) == 1
+
+
 async def test_a_window_that_is_closed_in_time_is_not_worth_it(
     hass: HomeAssistant, configure, freezer
 ) -> None:

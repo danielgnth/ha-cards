@@ -15,6 +15,7 @@ from homeassistant.const import (
     STATE_CLOSED,
     STATE_OFF,
     STATE_ON,
+    STATE_OPEN,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
 )
@@ -86,8 +87,8 @@ def _domains(request: StatusRequest) -> frozenset[str]:
 
 
 def is_open(state: State) -> bool:
-    """Return if this is an open window, door or garage."""
-    return _check(state, 0) == "openings" and not _is_unclear(state)
+    """Return if this is an open window, door or garage, and not one that is moving."""
+    return state.state in (STATE_ON, STATE_OPEN) and _check(state, 0) == "openings"
 
 
 def _is_unclear(state: State) -> bool:
