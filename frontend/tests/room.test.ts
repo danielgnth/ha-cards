@@ -93,6 +93,29 @@ test("the home decides about the tabs also while another one is open", async () 
   expect(tabs()).toBeFalsy();
 });
 
+test("the room behind a tab can become the home", async () => {
+  const { connection, element, sendRoom, sendStates, tabs } = await open();
+  const garden = { slug: "garden", name: "Garden", icon: null };
+  await sendRoom(room({ ...lights, links: [garden] }));
+  await sendStates();
+  await element.updateComplete;
+  tabs()?.querySelector<HTMLElement>('[data-slug="garden"]')?.click();
+  await element.updateComplete;
+  const pond = { slug: "pond", name: "Pond", icon: null };
+  await sendRoom(room({ slug: "garden", ...withLight("B"), links: [pond] }));
+  await sendStates();
+
+  // Somebody chooses it in the sidebar of Home Assistant, which keeps the element.
+  element.slug = "garden";
+  await element.updateComplete;
+  await element.updateComplete;
+  expect(tabs()?.querySelector('[data-slug="pond"]')).not.toBeNull();
+  expect(active(connection, "room_panels/subscribe_room")).toHaveLength(1);
+
+  Object.assign(element, { slug: undefined });
+  await vi.waitFor(() => expect(tabs()).toBeFalsy());
+});
+
 test("everything stops when the page is left", async () => {
   const { connection, element, sendRoom } = await open();
   await sendRoom(room({ ...lights }));

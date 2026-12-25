@@ -51,6 +51,8 @@ export class RoomView extends LitElement {
   /** The room this display belongs to. It decides about the tabs, also on other pages. */
   @state() private home?: Room;
   @state() private page?: string;
+  /** Slug of the room whose page can be seen, which may be one behind a tab. */
+  private shown?: string | undefined;
 
   /** Goes on while another tab is open, as the home decides about more than its own page. */
   private subscription?:
@@ -71,10 +73,13 @@ export class RoomView extends LitElement {
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
     const { gateway, slug, subscription } = this;
-    if (!this.isConnected || !gateway || !slug) return;
-    if (subscription?.gateway === gateway && subscription.slug === slug) return;
+    if (!this.isConnected) return;
+    if (subscription?.gateway === gateway && subscription?.slug === slug) return;
     subscription?.stop();
+    this.subscription = undefined;
     if (changed.has("slug") || changed.has("gateway")) this.leave();
+    if (changed.has("gateway")) this.shown = undefined;
+    if (!gateway || !slug) return;
     const stop = gateway.watchRoom(slug, (room) => this.follow(room));
     this.subscription = { gateway, slug, stop };
   }
@@ -129,14 +134,19 @@ export class RoomView extends LitElement {
     this.page = event.detail ?? undefined;
   }
 
-  /** The first time, the tabs wait for the page, or it would jump. */
+  /** The tabs wait until their page can be seen, or it would jump. */
   private remember({ detail }: CustomEvent<Room>): void {
+    this.shown = detail.slug;
     if (detail.slug === this.slug) this.adopt(detail);
   }
 
   private follow(room: Room | null): void {
-    if (!room) this.leave();
-    else if (this.home) this.adopt(room);
+    if (!room) {
+      this.leave();
+      this.shown = undefined;
+    } else if (this.home || this.shown === room.slug) {
+      this.adopt(room);
+    }
   }
 
   private adopt(room: Room): void {
