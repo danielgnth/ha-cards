@@ -38,7 +38,8 @@ export class Scenes extends RoomElement {
 
   protected override render(): TemplateResult {
     const { room, localize } = this.session;
-    const active = this.active.resolve(activeSceneId(room.scenes, (id) => this.entity(id)));
+    const reported = activeSceneId(room.scenes, (id) => this.entity(id));
+    const active = this.active.resolve(reported, room.slug);
     return html`
       <rp-section .icon=${mdiLamps} .heading=${localize.text("scene.title")}>
         <div class="scenes" style=${evenRows(room.scenes.length)}>

@@ -165,8 +165,9 @@ export class ClimateDialog extends RoomElement {
   private pendingTarget?: { readonly send: () => void; readonly timer: number };
 
   override disconnectedCallback(): void {
-    super.disconnectedCallback();
+    // First, or the target would wait for an answer that nobody shows any more.
     this.flushTarget();
+    super.disconnectedCallback();
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {

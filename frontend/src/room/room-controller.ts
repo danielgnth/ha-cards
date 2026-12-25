@@ -48,6 +48,8 @@ export class RoomController implements ReactiveController {
     const isTranslated = language !== this.#language;
     this.#language = language;
     if (this.#source?.gateway === gateway && this.#source.slug === slug) {
+      // It was taken out of the page and put back.
+      if (this.#subscriptions.length === 0) this.#start();
       if (isTranslated && this.status.kind === "ready") {
         const { session } = this.status;
         this.status = {
@@ -72,10 +74,6 @@ export class RoomController implements ReactiveController {
     this.status = { kind: "loading" };
   }
 
-  hostConnected(): void {
-    if (this.#subscriptions.length === 0) this.#start();
-  }
-
   hostDisconnected(): void {
     this.#stop();
   }
@@ -86,7 +84,11 @@ export class RoomController implements ReactiveController {
     if (this.status.kind !== "ready") this.status = { kind: "loading" };
     this.#store = new EntityStore();
     this.#waitForRoom();
-    this.#actions = createRoomActions(gateway, () => this.#showFailure());
+    const actions = createRoomActions(gateway, () => {
+      // Not on the page that somebody went to meanwhile.
+      if (actions === this.#actions) this.#showFailure();
+    });
+    this.#actions = actions;
     this.#subscriptions = [
       gateway.watchConnection((connected) => {
         this.connected = connected;
@@ -102,6 +104,7 @@ export class RoomController implements ReactiveController {
     this.#entities?.stop();
     this.#entities = undefined;
     this.#pending = undefined;
+    this.#actions = undefined;
     clearTimeout(this.#patience);
     clearTimeout(this.#failureTimer);
     this.actionFailed = false;

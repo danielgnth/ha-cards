@@ -147,6 +147,45 @@ test("nothing starts while it is not on the page, and what changed counts afterw
   );
 });
 
+test("what comes of an action stays with the room it belongs to", async () => {
+  const { connection, content, element, sendRoom, sendStates, tabs } = await open();
+  const answers: { resolve: () => void; reject: () => void }[] = [];
+  Object.assign(connection, {
+    sendMessagePromise: () =>
+      new Promise<void>((resolve, reject) => {
+        answers.push({ resolve, reject });
+      }),
+  });
+  const garden = { slug: "garden", name: "Garden", icon: null };
+  const script = (name: string) => ({ entity: `script.${name}`, name, icon: null, color: null });
+  const icon = async () => {
+    const actions = content()?.querySelector("rp-actions");
+    await actions?.updateComplete;
+    const tile = actions?.shadowRoot?.querySelector("rp-action-tile");
+    await tile?.updateComplete;
+    return tile?.shadowRoot?.querySelector("rp-icon")?.path;
+  };
+  await sendRoom(room({ actions: [script("a"), script("b")], links: [garden] }));
+  await sendStates();
+  await element.updateComplete;
+  const usual = await icon();
+  const actions = content()?.querySelector("rp-actions");
+  for (const tile of actions?.shadowRoot?.querySelectorAll("rp-action-tile") ?? []) {
+    tile.shadowRoot?.querySelector("button")?.click();
+  }
+  await vi.waitFor(() => expect(answers).toHaveLength(2));
+
+  tabs()?.querySelector<HTMLElement>('[data-slug="garden"]')?.click();
+  await element.updateComplete;
+  await sendRoom(room({ slug: "garden", actions: [script("c")] }));
+  await sendStates();
+  answers[0]?.resolve();
+  answers[1]?.reject();
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(await icon()).toBe(usual);
+  expect(content()?.querySelector('[role="alert"]')).toBeNull();
+});
+
 test("everything stops when the page is left", async () => {
   const { connection, element, sendRoom } = await open();
   await sendRoom(room({ ...lights }));

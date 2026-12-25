@@ -1,6 +1,7 @@
 import { mdiGestureTapButton } from "@mdi/js";
 import { css, html, type TemplateResult } from "lit";
 import { customElement } from "lit/decorators.js";
+import { repeat } from "lit/directives/repeat.js";
 import { RoomElement } from "#session";
 import { evenRows } from "#ui";
 import "./action-tile";
@@ -30,14 +31,19 @@ export class Actions extends RoomElement {
 
   protected override render(): TemplateResult {
     const { room, localize } = this.session;
+    // A tile shows that its action is done, so it must not become that of another one.
     return html`
       <rp-section .icon=${mdiGestureTapButton} .heading=${localize.text("actions.title")}>
         <div class="actions" style=${evenRows(room.actions.length + room.house_actions.length)}>
-          ${room.actions.map(
+          ${repeat(
+            room.actions,
+            ({ entity }) => entity,
             (action) =>
               html`<rp-action-tile .session=${this.session} .action=${action}></rp-action-tile>`,
           )}
-          ${room.house_actions.map(
+          ${repeat(
+            room.house_actions,
+            ({ key }) => key,
             (action) =>
               html`<rp-action-tile
                 .session=${this.session}

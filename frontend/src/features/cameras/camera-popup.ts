@@ -9,17 +9,25 @@ import { LazyPopup, RoomElement } from "#session";
 export class CameraPopup extends RoomElement {
   @property({ attribute: false }) camera?: RoomEntity | undefined;
 
+  /** What the popup was asked for last. */
+  private requested?: string | undefined;
   private readonly popup = new LazyPopup<string>(this, () => import("./dialog/camera-dialog"));
 
   protected override entityIds(): readonly string[] {
     return [];
   }
 
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.requested = undefined;
+  }
+
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
-    const { entity } = this.camera ?? {};
     // The same camera comes as a new object whenever anything else on the page changes.
-    if (!changed.has("camera") || entity === changed.get("camera")?.entity) return;
+    const entity = this.camera?.entity;
+    if (entity === this.requested) return;
+    this.requested = entity;
     if (entity) void this.popup.open(entity);
     else this.popup.close();
   }

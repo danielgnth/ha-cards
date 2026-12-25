@@ -247,6 +247,8 @@ export class Popup extends LitElement {
   }
 
   protected override firstUpdated(): void {
+    // Removed before it was drawn.
+    if (!this.isConnected) return;
     // Puts it above everything, whatever its position in the page.
     this.dialog.showModal();
     // Browsers focus the first button, which then looks selected on a touch screen.

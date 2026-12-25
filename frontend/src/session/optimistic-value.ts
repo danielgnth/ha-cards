@@ -33,9 +33,10 @@ export class OptimisticValue<T> implements ReactiveController {
 
   /**
    * The value to render, given what Home Assistant currently reports.
-   * A guess is only valid for the `subject`, usually an entity, it was made for.
+   * A guess is only valid for the `subject`, usually an entity, it was made for. Elements
+   * can get another one, as when a tab opens.
    */
-  resolve(reported: T, subject = ""): T {
+  resolve(reported: T, subject: string): T {
     if (subject !== this.#subject) this.clear();
     this.#subject = subject;
     this.#reported = reported;

@@ -117,8 +117,8 @@ export class LightDialog extends RoomElement {
     const { localize } = this.session;
     const entity = this.entity(this.light.entity);
     const view = lightView(entity);
-    const isOn = this.power.resolve(view.isOn);
-    const brightness = this.brightness.resolve(view.brightness);
+    const isOn = this.power.resolve(view.isOn, this.light.entity);
+    const brightness = this.brightness.resolve(view.brightness, this.light.entity);
     return html`
       <rp-popup
         .heading=${displayName(this.light, entity)}
@@ -223,9 +223,10 @@ export class LightDialog extends RoomElement {
   }
 
   private toggle(): void {
-    const turnOn = !this.power.resolve(lightView(this.entity(this.light.entity)).isOn);
+    const { entity } = this.light;
+    const turnOn = !this.power.resolve(lightView(this.entity(entity)).isOn, entity);
     this.brightness.clear();
-    void this.power.run(turnOn, this.session.actions.setPower([this.light.entity], turnOn));
+    void this.power.run(turnOn, this.session.actions.setPower([entity], turnOn));
   }
 
   private setBrightness({ detail }: CustomEvent<number>): void {
