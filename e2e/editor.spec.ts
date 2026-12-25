@@ -419,3 +419,29 @@ test("tabs and presets are lists like all others", async ({ page }) => {
   await editor(page).locator(".discard").click();
   await expect(presets).toHaveCount(4);
 });
+
+test("the preview ends its subscriptions when the editor is left", async ({ page }) => {
+  const open = new Set<number>();
+  page.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => {
+      for (const message of [JSON.parse(String(payload))].flat()) {
+        if (/^room_panels\/subscribe|^subscribe_entities$/.test(message.type)) open.add(message.id);
+        if (message.type === "unsubscribe_events") open.delete(message.subscription);
+      }
+    }),
+  );
+  await page.reload();
+  await roomCard(page, "Living room").click();
+  await expect(preview(page).locator("rp-scenes")).toBeVisible();
+  // Home Assistant's own page has some as well.
+  const during = open.size;
+  await page.getByRole("link", { name: "To-do lists" }).click();
+  await expect(editor(page)).toHaveCount(0);
+  await expect.poll(() => during - open.size).toBeGreaterThan(0);
+  const left = open.size;
+  await page.getByRole("link", { name: "Room Panels" }).click();
+  await expect(preview(page).locator("rp-covers")).toBeVisible();
+  await page.getByRole("link", { name: "To-do lists" }).click();
+  // Nothing adds up.
+  await expect.poll(() => open.size).toBe(left);
+});
