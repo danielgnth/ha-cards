@@ -43,6 +43,14 @@ async def test_adds_changes_and_removes_rooms(call, loaded) -> None:
     assert rooms["living_room"]["name"] == "Lounge"
     assert "covers" not in rooms["living_room"]["config"]
 
+    # Not a room, or no longer.
+    await call("save", slug="living_room", name="A", config={"links": ["x", "buro"]})
+    await call("save_defaults", defaults={"links": ["x"]})
+    stored = (await call("load"))["result"]
+    configs = {room["slug"]: room["config"] for room in stored["rooms"]}
+    assert configs["living_room"]["links"] == ["buro"]
+    assert stored["defaults"]["links"] == []
+
     await call("delete", slug="buro")
     [room] = (await call("load"))["result"]["rooms"]
     assert room["config"]["links"] == []

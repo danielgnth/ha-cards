@@ -1,6 +1,6 @@
 """Stores rooms in the config entry. Changing one reloads the integration."""
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import fields
 from itertools import chain
 from typing import Any
@@ -234,7 +234,10 @@ def async_save_room(
             raise InvalidRoomError("name_taken")
     elif slug not in rooms:
         raise InvalidRoomError("room_missing")
-    rooms[slug] = {"name": name, **clean_config(config)}
+    rooms[slug] = {
+        "name": name,
+        **_with_known_links(clean_config(config), {*rooms, slug}),
+    }
     _async_store(hass, entry, {CONF_ROOMS: rooms})
     return slug
 
@@ -242,18 +245,9 @@ def async_save_room(
 @callback
 def async_delete_room(hass: HomeAssistant, entry: ConfigEntry, slug: str) -> None:
     """Remove a room, also from all tabs."""
-
-    def without_link(config: Mapping[str, Any]) -> dict[str, Any]:
-        if "links" not in config:
-            return dict(config)
-        return {**config, "links": [x for x in config["links"] if x != slug]}
-
-    rooms = {
-        other: without_link(room)
-        for other, room in stored_rooms(entry).items()
-        if other != slug
-    }
-    defaults = without_link(entry.data.get(CONF_DEFAULTS, {}))
+    others = {k: room for k, room in stored_rooms(entry).items() if k != slug}
+    rooms = {k: _with_known_links(room, others) for k, room in others.items()}
+    defaults = _with_known_links(entry.data.get(CONF_DEFAULTS, {}), others)
     _async_store(hass, entry, {CONF_ROOMS: rooms, CONF_DEFAULTS: defaults})
 
 
@@ -262,7 +256,17 @@ def async_save_defaults(
     hass: HomeAssistant, entry: ConfigEntry, defaults: Mapping[str, Any]
 ) -> None:
     """Change the settings for all rooms."""
-    _async_store(hass, entry, {CONF_DEFAULTS: clean_defaults(defaults)})
+    cleaned = _with_known_links(clean_defaults(defaults), stored_rooms(entry))
+    _async_store(hass, entry, {CONF_DEFAULTS: cleaned})
+
+
+def _with_known_links(
+    config: Mapping[str, Any], slugs: Collection[str]
+) -> dict[str, Any]:
+    """Drop tabs of deleted rooms, which a draft from before can still have."""
+    if "links" not in config:
+        return dict(config)
+    return {**config, "links": [slug for slug in config["links"] if slug in slugs]}
 
 
 @callback
