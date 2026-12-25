@@ -119,7 +119,6 @@ export class Status extends RoomElement {
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
-    if (!this.isConnected) return;
     const { house, room } = this.session;
     const key = JSON.stringify(room.status);
     if (this.subscription?.key === key && this.subscription.house === house) return;

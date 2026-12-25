@@ -67,8 +67,6 @@ export class CameraDialog extends RoomElement {
 
   protected override firstUpdated(changed: PropertyValues<this>): void {
     super.firstUpdated(changed);
-    // Removed before it was drawn, so nobody would end it.
-    if (!this.isConnected) return;
     this.forget = cameraOpened(this.camera.entity);
     if (!this.video) return;
     this.stop = startLiveStream(this.session.house, this.camera.entity, this.video, () => {

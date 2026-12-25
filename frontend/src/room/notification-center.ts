@@ -1,11 +1,11 @@
-import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import type { PanelNotification, Room, RoomEntity } from "#domain";
 import { isCameraOpen } from "#features";
 import { createRoomActions, type HomeAssistantGateway, type Unsubscribe } from "#gateway";
 import { localizerFor } from "#i18n";
-import { EntityStore, type RoomSession } from "#session";
+import { EntityStore, LiveElement, type RoomSession } from "#session";
 import { isModalOpen } from "#ui";
 
 /**
@@ -13,7 +13,7 @@ import { isModalOpen } from "#ui";
  * `announcement` with the address of the speech, for whoever has a speaker.
  */
 @customElement("rp-notification-center")
-export class NotificationCenter extends LitElement {
+export class NotificationCenter extends LiveElement {
   static override styles = css`
     :host {
       display: contents;
@@ -59,11 +59,6 @@ export class NotificationCenter extends LitElement {
   private known: ReadonlySet<string> = new Set();
   private hasArrival = false;
 
-  override connectedCallback(): void {
-    super.connectedCallback();
-    this.requestUpdate();
-  }
-
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.stop();
@@ -72,8 +67,8 @@ export class NotificationCenter extends LitElement {
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
     const { gateway, room } = this;
-    if (!gateway || !this.isConnected) return;
-    if (changed.has("room") || changed.has("gateway")) {
+    if (!gateway) return;
+    if (this.session?.room !== room || this.session.house !== gateway) {
       this.session = {
         room,
         entities: this.entities,

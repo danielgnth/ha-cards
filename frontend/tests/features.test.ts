@@ -732,6 +732,11 @@ describe("clock", () => {
     expect(time()).toBe("12:59");
     await vi.advanceTimersByTimeAsync(31_000);
     expect(time()).toBe("13:00");
+    // An update that was still pending does not wake it up again.
+    clock.requestUpdate();
+    clock.remove();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   test("copes with an unknown time zone", async () => {
@@ -900,13 +905,22 @@ test("a click beside a popup closes it, but not the one that ends the press befo
 test("a camera is not loaded again because something else changed", async () => {
   const camera = () => ({ entity: "camera.a", name: "Door", icon: null });
   const states = { "camera.a": entity("idle", { access_token: "1" }) };
-  const tile = await mount("rp-camera-tile", session({}, states), { camera: camera() });
+  const value = session({}, states);
+  const tile = await mount("rp-camera-tile", value, { camera: camera() });
   const source = () => query(tile, "img").getAttribute("src");
   const before = source();
   await new Promise((resolve) => setTimeout(resolve, 5));
   Object.assign(tile, { camera: camera() });
   await tile.updateComplete;
   expect(source()).toBe(before);
+  // Not while it is gone either, and with the token of now when it comes back.
+  tile.remove();
+  await tile.updateComplete;
+  expect(source()).toBe(before);
+  value.entities.apply(new Map([["camera.a", entity("idle", { access_token: "2" })]]));
+  document.body.append(tile);
+  await tile.updateComplete;
+  expect(source()).toContain("token=2");
   Object.assign(tile, { camera: { ...camera(), entity: "camera.b" } });
   await tile.updateComplete;
   expect(tile.shadowRoot?.querySelector("img")).toBeNull();

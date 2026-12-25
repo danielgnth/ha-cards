@@ -99,6 +99,8 @@ Things that are easy to get wrong:
 - `hass` changes with every state in the home. Cards take the connection from it and nothing else.
 - A room is only shown once its states are there, and the one before stays until then
   (`RoomController`). Drawing it earlier makes the page jump. A browser test compares every frame.
+- Lit goes on updating an element after it was removed. Whatever starts something in `willUpdate()` or
+  `updated()` extends `LiveElement`, or `RoomElement`, which does.
 - Displays run old WebViews. `BROWSER_TARGET` in `vite.config.ts` lowers syntax, `lib` in
   `frontend/tsconfig.json` rejects newer APIs, and a lint rule rejects newer CSS.
 - The wall page is scaled with CSS `zoom` on larger displays, and Chrome changed what that does to

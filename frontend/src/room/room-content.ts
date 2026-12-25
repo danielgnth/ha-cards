@@ -1,9 +1,9 @@
-import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, query } from "lit/decorators.js";
 import { completeLayout, type Room, type Section } from "#domain";
 import type { HomeAssistantGateway } from "#gateway";
 import { localizerFor, type MessageKey } from "#i18n";
-import type { RoomSession } from "#session";
+import { LiveElement, type RoomSession } from "#session";
 import "#features";
 import { RoomController } from "./room-controller";
 
@@ -13,7 +13,7 @@ const SLIDE_PX = 32;
 
 /** The controls of one room. Fires `room-loaded` with the room whenever its setup arrives. */
 @customElement("rp-room-content")
-export class RoomContent extends LitElement {
+export class RoomContent extends LiveElement {
   static override styles = css`
     :host {
       display: block;

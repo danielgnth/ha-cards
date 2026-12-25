@@ -1,12 +1,13 @@
-import { css, html, LitElement, type TemplateResult } from "lit";
+import { css, html, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
+import { LiveElement } from "#session";
 import { formatTime } from "#ui";
 
 const MINUTE_MS = 60_000;
 
 /** The time, in the time zone of the home. */
 @customElement("rp-clock")
-export class Clock extends LitElement {
+export class Clock extends LiveElement {
   static override styles = css`
     time {
       display: block;
@@ -20,11 +21,6 @@ export class Clock extends LitElement {
   @property({ attribute: false }) timeZone = "";
 
   private timer = 0;
-
-  override connectedCallback(): void {
-    super.connectedCallback();
-    this.requestUpdate();
-  }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();

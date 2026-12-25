@@ -23,6 +23,11 @@ export class Ago extends LitElement {
     window.clearTimeout(this.timer);
   }
 
+  /** Otherwise a pending update would start the timer again. */
+  protected override shouldUpdate(): boolean {
+    return this.isConnected;
+  }
+
   protected override render(): string {
     return this.format(this.age);
   }

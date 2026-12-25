@@ -1,8 +1,9 @@
-import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { Room } from "#domain";
 import type { HomeAssistantGateway, Unsubscribe } from "#gateway";
 import { localizerFor } from "#i18n";
+import { LiveElement } from "#session";
 import { tokens } from "#ui";
 import "#features";
 import "./notification-center";
@@ -13,7 +14,7 @@ import "./room-content";
  * subscribed. Fires `room-loaded` with the open room whenever its setup arrives.
  */
 @customElement("rp-room")
-export class RoomView extends LitElement {
+export class RoomView extends LiveElement {
   static override styles = [
     tokens,
     css`
@@ -54,34 +55,32 @@ export class RoomView extends LitElement {
   /** Slug of the room whose page can be seen, which may be one behind a tab. */
   private shown?: string | undefined;
 
+  /** What the home comes from. Also kept while this is not on the page. */
+  private source: {
+    readonly gateway?: HomeAssistantGateway | undefined;
+    readonly slug?: string | undefined;
+  } = {};
   /** Goes on while another tab is open, as the home decides about more than its own page. */
-  private subscription?:
-    | { readonly gateway: HomeAssistantGateway; readonly slug: string; readonly stop: Unsubscribe }
-    | undefined;
-
-  override connectedCallback(): void {
-    super.connectedCallback();
-    this.requestUpdate();
-  }
+  private stopFollowing?: Unsubscribe | undefined;
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    this.subscription?.stop();
-    this.subscription = undefined;
+    this.stop();
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
-    const { gateway, slug, subscription } = this;
-    if (!this.isConnected) return;
-    if (subscription?.gateway === gateway && subscription?.slug === slug) return;
-    subscription?.stop();
-    this.subscription = undefined;
-    if (changed.has("slug") || changed.has("gateway")) this.leave();
-    if (changed.has("gateway") || !slug) this.shown = undefined;
-    if (!gateway || !slug) return;
-    const stop = gateway.watchRoom(slug, (room) => this.follow(room));
-    this.subscription = { gateway, slug, stop };
+    const { gateway, slug, source } = this;
+    if (gateway !== source.gateway || slug !== source.slug) {
+      this.stop();
+      this.leave();
+      // The page behind a tab may be the new home already.
+      if (gateway !== source.gateway || !slug) this.shown = undefined;
+      this.source = { gateway, slug };
+    }
+    if (gateway && slug && !this.stopFollowing) {
+      this.stopFollowing = gateway.watchRoom(slug, (room) => this.follow(room));
+    }
   }
 
   protected override render(): TemplateResult {
@@ -153,6 +152,11 @@ export class RoomView extends LitElement {
     this.home = room;
     // The tab of the open page may be gone.
     if (!room.links.some(({ slug }) => slug === this.page)) this.page = undefined;
+  }
+
+  private stop(): void {
+    this.stopFollowing?.();
+    this.stopFollowing = undefined;
   }
 
   /** Without a home there are no tabs, and nothing it was told. It may come back. */

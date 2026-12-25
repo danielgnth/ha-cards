@@ -119,6 +119,34 @@ test("the room behind a tab can become the home", async () => {
   expect(active(connection, "subscribe_entities")).toHaveLength(0);
 });
 
+test("nothing starts while it is not on the page, and what changed counts afterwards", async () => {
+  const { connection, element, sendRoom, sendStates, tabs } = await open();
+  const garden = { slug: "garden", name: "Garden", icon: null };
+  await sendRoom(room({ ...lights, links: [garden] }));
+  await sendStates();
+  await element.updateComplete;
+  const subscribed = () => connection.subscriptions.filter((subscription) => subscription.active);
+
+  element.remove();
+  element.slug = "garden";
+  await element.updateComplete;
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(subscribed()).toHaveLength(0);
+
+  Object.assign(element, { slug: undefined });
+  document.body.append(element);
+  await element.updateComplete;
+  await new Promise((resolve) => setTimeout(resolve));
+  // Neither the room from before nor what it was told.
+  expect(tabs()).toBeFalsy();
+  expect(active(connection, "room_panels/subscribe_notifications")).toHaveLength(0);
+
+  element.slug = "garden";
+  await vi.waitFor(() =>
+    expect(active(connection, "room_panels/subscribe_room")[0]?.message["slug"]).toBe("garden"),
+  );
+});
+
 test("everything stops when the page is left", async () => {
   const { connection, element, sendRoom } = await open();
   await sendRoom(room({ ...lights }));
