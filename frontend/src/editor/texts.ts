@@ -1,4 +1,4 @@
-import type { HouseActionKey, StatusCheck } from "#domain";
+import type { HouseActionKey, LightShape, PlanTap, ShapeKind, StatusCheck } from "#domain";
 import type { PairingErrorCode, RoomErrorCode } from "./protocol.generated";
 import type { Group } from "./shared-config";
 
@@ -7,6 +7,9 @@ type Needed =
   | `error_${RoomErrorCode | PairingErrorCode}`
   | `group_${Group}`
   | `house_actions_${HouseActionKey}`
+  | `plan_${"add" | "help" | "kind"}_${ShapeKind}`
+  | `plan_shape_${LightShape}`
+  | `plan_tap_${PlanTap}`
   | `status_${StatusCheck}`;
 
 /** Kept apart from `#i18n`, so that displays do not load them. */
@@ -158,6 +161,9 @@ const en = {
   plan_choose: "Drag something to move it, or tap it to change it.",
   plan_help:
     "A garden, this room or a whole floor from above, with its lights where they really are.",
+  plan_help_area: "Light passes it, as with a lawn or a terrace.",
+  plan_help_building: "Keeps the light out. Without a name, it is a plain wall.",
+  plan_help_room: "Has walls, which end the light.",
   plan_kind: "Kind",
   plan_kind_area: "Area",
   plan_kind_building: "Building",
@@ -169,6 +175,7 @@ const en = {
   plan_shape_around: "All around",
   plan_shape_beam: "One direction",
   plan_shape_name: "Name (can be empty)",
+  plan_shape_unnamed: "Shape without a name",
   plan_tap: "A tap switches",
   plan_tap_light: "One light",
   plan_tap_room: "The whole room",
@@ -362,6 +369,9 @@ const de: EditorTexts = {
   plan_choose: "Ziehe etwas, um es zu verschieben, oder tippe es an, um es zu ändern.",
   plan_help:
     "Ein Garten, dieser Raum oder ein ganzes Stockwerk von oben, mit den Lichtern dort, wo sie wirklich sind.",
+  plan_help_area: "Licht geht hindurch, wie bei Rasen oder Terrasse.",
+  plan_help_building: "Hält das Licht ab. Ohne Namen ist es eine einfache Wand.",
+  plan_help_room: "Hat Wände, an denen das Licht endet.",
   plan_kind: "Art",
   plan_kind_area: "Fläche",
   plan_kind_building: "Gebäude",
@@ -373,6 +383,7 @@ const de: EditorTexts = {
   plan_shape_around: "Rundherum",
   plan_shape_beam: "In eine Richtung",
   plan_shape_name: "Name (kann leer bleiben)",
+  plan_shape_unnamed: "Form ohne Namen",
   plan_tap: "Antippen schaltet",
   plan_tap_light: "Ein Licht",
   plan_tap_room: "Den ganzen Raum",

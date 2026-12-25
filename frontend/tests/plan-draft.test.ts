@@ -3,6 +3,7 @@ import {
   dragged,
   drawnPlan,
   gripsOf,
+  isUnchanged,
   newPlan,
   type PlanPart,
   partAt,
@@ -41,6 +42,27 @@ test("finds the light or the shape on top", () => {
   expect(partAt({}, [5, 5])).toBeUndefined();
 });
 
+test("a building is on top, whatever was drawn first", () => {
+  const [lawn, building] = plan.shapes ?? [];
+  if (!lawn || !building) throw new Error("Missing shapes");
+  const reversed = { shapes: [building, lawn] };
+  expect(partAt(reversed, [5, 13])).toEqual({ list: "shapes", index: 0 });
+  expect(partAt(reversed, [20, 3])).toEqual({ list: "shapes", index: 1 });
+});
+
+test("new lights do not cover each other", () => {
+  const small: DraftPlan = { shapes: [{ x: 0, y: 0, width: 10, height: 8 }] };
+  const { lights = [] } = ["a", "b", "c", "d"].reduce(withLight, small);
+  expect(lights[0]).toMatchObject({ x: 5, y: 4 });
+  expect(new Set(lights.map(({ x, y }) => `${x} ${y}`)).size).toBe(4);
+  expect(lights.every(({ x, y }) => x <= 10 && y <= 8)).toBe(true);
+});
+
+test("less than a step changes nothing", () => {
+  expect(isUnchanged(plan, dragged(plan, lamp, "all", [12, 8], [12.2, 7.9]), lamp)).toBe(true);
+  expect(isUnchanged(plan, dragged(plan, lamp, "all", [12, 8], [13, 8]), lamp)).toBe(false);
+});
+
 test("adds, changes and removes", () => {
   const more = withLight(withShape(plan, "room"), "light.b");
   expect([more.shapes?.length, more.lights?.length]).toEqual([3, 2]);
@@ -65,7 +87,7 @@ describe("dragging", () => {
   test("moves in steps, and never out of the plan", () => {
     expect(drag(house, "all", [5, 13], [7.2, 12.1])).toMatchObject({ x: 6, y: 11 });
     expect(drag(house, "all", [5, 13], [30, 30])).toMatchObject({ x: 14, y: 13, width: 10 });
-    expect(drag(lamp, "all", [12, 8], [-5, 9])).toMatchObject({ x: 0, y: 9 });
+    expect(drag(lamp, "all", [12, 8], [-5, 9])).toMatchObject({ x: 1, y: 9 });
   });
 
   test("pulls a corner while the opposite one stays", () => {

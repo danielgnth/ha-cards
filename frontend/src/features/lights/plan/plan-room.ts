@@ -1,4 +1,4 @@
-import { mdiLightbulb, mdiLightbulbOutline } from "@mdi/js";
+import { mdiLightbulb, mdiLightbulbOutline, mdiPlay } from "@mdi/js";
 import { css, html, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { type LightView, lightView, type PlanLight, type PlanShape } from "#domain";
@@ -94,38 +94,68 @@ export class PlanRoom extends PowerButton {
   }
 
   protected override render(): TemplateResult {
+    return this.lights.length > 0 ? this.renderLights() : this.renderTrigger();
+  }
+
+  /** Only something to run, which is neither on nor off. */
+  private renderTrigger(): TemplateResult {
+    const { action, icon, name } = this.shape;
+    return this.renderButton(
+      {
+        label: name ?? action ?? "",
+        isOn: false,
+        isTrigger: true,
+        isDisabled: false,
+        hasPopup: false,
+        color: "var(--rp-text-muted)",
+        className: this.shapeClass,
+      },
+      this.renderContent(icon ?? mdiPlay),
+    );
+  }
+
+  private renderLights(): TemplateResult {
     const { localize } = this.session;
-    const { action, height, icon, name } = this.shape;
+    const { action, icon, name } = this.shape;
     const views = this.views;
     const lit = views.filter(({ isOn }) => isOn);
     const isGone = !action && !views.some(({ available }) => available);
     const isOn = !isGone && this.power.resolve(lit.length > 0, this.subject);
     const isPartly = isOn && lit.length > 0 && lit.length < views.length;
     const status = localize.text(isGone ? "state.unavailable" : isOn ? "light.on" : "light.off");
-    const color = isOn ? (lit[0]?.color ?? "var(--rp-light)") : "var(--rp-text-muted)";
     return this.renderButton(
       {
         label: [name, status].filter(Boolean).join(", "),
         isOn,
+        isTrigger: Boolean(action),
         isDisabled: isGone,
-        hasPopup: views.length > 0,
-        color,
-        className: height < LOW ? "low" : "",
+        hasPopup: this.hasPopup,
+        color: isOn ? (lit[0]?.color ?? "var(--rp-light)") : "var(--rp-text-muted)",
+        className: this.shapeClass,
       },
       html`
-        <span class="icon">
-          <rp-icon .path=${icon ?? (isOn ? mdiLightbulb : mdiLightbulbOutline)}></rp-icon>
-        </span>
-        ${name ? html`<span class="name">${name}</span>` : nothing}
+        ${this.renderContent(icon ?? (isOn ? mdiLightbulb : mdiLightbulbOutline))}
         ${isGone ? html`<small>${status}</small>` : nothing}
         ${isPartly ? html`<small class="count">${lit.length}/${views.length}</small>` : nothing}
-        <rp-ripple></rp-ripple>
       `,
     );
   }
 
+  private renderContent(icon: string): TemplateResult {
+    const { name } = this.shape;
+    return html`
+      <span class="icon"><rp-icon .path=${icon}></rp-icon></span>
+      ${name ? html`<span class="name">${name}</span>` : nothing}
+      <rp-ripple></rp-ripple>
+    `;
+  }
+
+  private get shapeClass(): string {
+    return this.shape.height < LOW ? "low" : "";
+  }
+
   protected override open(): boolean {
-    if (this.lights.length === 0) return false;
+    if (!this.hasPopup) return false;
     this.dispatchEvent(new CustomEvent("room-selected"));
     return true;
   }
@@ -144,6 +174,19 @@ export class PlanRoom extends PowerButton {
     this.expect(isOn, action);
     this.dispatchEvent(
       new CustomEvent<RoomSwitched>("room-switched", { detail: { isOn, action } }),
+    );
+  }
+
+  /** Something to run has no state to show. */
+  override expect(isOn: boolean, action: Promise<boolean>): void {
+    if (this.lights.length > 0) super.expect(isOn, action);
+  }
+
+  /** A single switch has nothing more to offer than a tap already does. */
+  private get hasPopup(): boolean {
+    const [first, ...others] = this.views;
+    return (
+      first !== undefined && (others.length > 0 || Boolean(this.shape.action) || first.adjustable)
     );
   }
 

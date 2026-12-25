@@ -1,13 +1,34 @@
 import { css, html, LitElement, nothing, svg, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import { drawnBox, PLAN_GRID, type RoomPlan } from "#domain";
+import { type Box, drawnBox, PLAN_GRID, type RoomPlan } from "#domain";
 import { type Drag, startDrag, tokens } from "#ui";
-import { dragged, type Grip, gripsOf, type PlanPart, type Point, partAt } from "./plan-draft";
+import {
+  dragged,
+  type Grip,
+  gripsOf,
+  isUnchanged,
+  type PlanPart,
+  type Point,
+  partAt,
+} from "./plan-draft";
 import type { DraftPlan } from "./protocol.generated";
+import type { EditorTexts } from "./texts";
 
 const { width: WIDTH, height: HEIGHT } = PLAN_GRID;
 const across = (x: number): string => `${(x / WIDTH) * 100}%`;
 const down = (y: number): string => `${(y / HEIGHT) * 100}%`;
+
+interface Named extends Box {
+  readonly name: string | null;
+}
+
+/** A step of the grid. */
+const WAYS: ReadonlyMap<string, Point> = new Map([
+  ["ArrowLeft", [-0.5, 0]],
+  ["ArrowRight", [0.5, 0]],
+  ["ArrowUp", [0, -0.5]],
+  ["ArrowDown", [0, 0.5]],
+]);
 
 /**
  * The floor plan to draw on. Fires `part-selected` with what is touched, if anything, and
@@ -67,6 +88,18 @@ export class EditorPlanCanvas extends LitElement {
         border-radius: 50%;
         pointer-events: none;
       }
+      .part {
+        position: absolute;
+        padding: 0;
+        border: 0;
+        border-radius: 12px;
+        background: none;
+        outline-offset: 2px;
+        pointer-events: none;
+      }
+      .part:focus-visible {
+        outline: 2px solid #ffffff;
+      }
       .grip {
         position: absolute;
         box-sizing: border-box;
@@ -86,6 +119,7 @@ export class EditorPlanCanvas extends LitElement {
     `,
   ];
 
+  @property({ attribute: false }) texts!: EditorTexts;
   @property({ attribute: false }) plan!: DraftPlan;
   /** The same plan, as it is drawn. */
   @property({ attribute: false }) drawing!: RoomPlan;
@@ -112,9 +146,44 @@ export class EditorPlanCanvas extends LitElement {
         @lostpointercapture=${this.end}
       >
         <rp-plan-drawing .plan=${this.drawing}></rp-plan-drawing>
+        ${this.drawing.shapes.map((shape, index) => this.renderPart(shape, { list: "shapes", index }))}
+        ${this.drawing.lights.map((light, index) =>
+          this.renderPart({ ...light, width: 0, height: 0 }, { list: "lights", index }),
+        )}
         ${this.selected ? this.renderSelection(this.selected) : nothing}
       </div>
     `;
+  }
+
+  /** For keyboards and screen readers. Fingers and mice reach for whatever is nearest. */
+  private renderPart(
+    { x, y, width, height, name }: Named,
+    { list, index }: PlanPart,
+  ): TemplateResult {
+    const { selected } = this;
+    return html`
+      <button
+        class="part"
+        style="left:${across(x)};top:${down(y)};width:${across(width)};height:${down(height)}"
+        aria-label=${name ?? this.texts.plan_shape_unnamed}
+        aria-pressed=${selected?.list === list && selected.index === index}
+        data-list=${list}
+        data-index=${index}
+        @click=${this.choose}
+        @keydown=${this.push}
+      ></button>
+    `;
+  }
+
+  private choose(event: Event): void {
+    this.dispatchEvent(new CustomEvent("part-selected", { detail: partOf(event) }));
+  }
+
+  private push(event: KeyboardEvent): void {
+    const way = WAYS.get(event.key);
+    if (!way) return;
+    event.preventDefault();
+    this.announce(dragged(this.plan, partOf(event), "all", [0, 0], way), partOf(event));
   }
 
   private renderSelection(part: PlanPart): TemplateResult {
@@ -159,13 +228,24 @@ export class EditorPlanCanvas extends LitElement {
     const { drag } = this;
     if (event.pointerId !== drag?.pointer.id) return;
     const { plan, part, grip, from } = drag;
-    const detail = dragged(plan, part, grip, from, pointAt(event, drag.pointer));
+    this.announce(dragged(plan, part, grip, from, pointAt(event, drag.pointer)), part);
+  }
+
+  /** Not for a finger that trembles, or everything would be worked out again. */
+  private announce(detail: DraftPlan, part: PlanPart): void {
+    if (isUnchanged(this.plan, detail, part)) return;
     this.dispatchEvent(new CustomEvent("plan-changed", { detail }));
   }
 
   private end(event: PointerEvent): void {
     if (event.pointerId === this.drag?.pointer.id) this.drag = undefined;
   }
+}
+
+/** For an element that says in `data-list` and `data-index` what it is for. */
+export function partOf(event: Event): PlanPart {
+  const { list, index } = (event.currentTarget as HTMLElement).dataset;
+  return { list: list as PlanPart["list"], index: Number(index) };
 }
 
 function pointAt(event: PointerEvent, { position }: Drag): Point {

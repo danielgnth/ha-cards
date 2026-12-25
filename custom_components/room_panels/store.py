@@ -49,14 +49,17 @@ def _items(*domains: str, **more: Any) -> list[Any]:
     return [{probatio.Required("entity"): entity, **_optional(details)}]
 
 
-def _required(*names: str, check: Any) -> dict[Any, Any]:
-    return {probatio.Required(name): check for name in names}
+def _cells(low: int, high: int) -> Any:
+    """Return the check of something on the grid of floor plans, 24 by 19 cells."""
+    return probatio.All(probatio.Coerce(float), probatio.Range(min=low, max=high))
+
+
+def _required(fields: Mapping[str, Any]) -> dict[Any, Any]:
+    return {probatio.Required(name): check for name, check in fields.items()}
 
 
 COLOR = probatio.All([cv.byte], probatio.Length(min=3, max=3))
 _ITEMS = _items(color=COLOR)
-# Floor plans are drawn on a grid.
-_CELLS = probatio.All(probatio.Coerce(float), probatio.Range(min=0, max=24))
 
 # What can be set for all rooms. A room without one of these follows that.
 SHARED_FIELDS: dict[str, Any] = {
@@ -96,7 +99,14 @@ ROOM_FIELDS: dict[str, Any] = {
             "tap": probatio.In(PLAN_TAPS),
             "shapes": [
                 {
-                    **_required("x", "y", "width", "height", check=_CELLS),
+                    **_required(
+                        {
+                            "x": _cells(0, 24),
+                            "y": _cells(0, 19),
+                            "width": _cells(1, 24),
+                            "height": _cells(1, 19),
+                        }
+                    ),
                     **_optional(
                         {
                             "kind": probatio.In(SHAPE_KINDS),
@@ -110,13 +120,13 @@ ROOM_FIELDS: dict[str, Any] = {
             "lights": [
                 {
                     probatio.Required("entity"): cv.entity_domain(["light", "switch"]),
-                    **_required("x", "y", check=_CELLS),
+                    **_required({"x": _cells(0, 24), "y": _cells(0, 19)}),
                     **_optional(
                         {
                             "name": cv.string,
                             "icon": cv.icon,
                             "shape": probatio.In(LIGHT_SHAPES),
-                            "reach": _CELLS,
+                            "reach": _cells(2, 24),
                             "angle": _number(10, 180),
                             "direction": _number(0, 360),
                         }

@@ -3,7 +3,7 @@ import { css, html, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import type { Box, PlanLight } from "#domain";
 import { buttonReset, iconCircle } from "#ui";
-import { LightButton } from "../light-button";
+import { LightButton, type LightLook } from "../light-button";
 import type { Glow } from "./glow";
 import { across, down } from "./place";
 
@@ -104,13 +104,13 @@ export class PlanLightElement extends LightButton {
           <div class="color" style="${glow.sides};--color:${look.view.color ?? "var(--rp-light)"}"></div>
         </div>
       </div>
-      ${this.touchArea ? this.renderMarker(this.touchArea) : nothing}
+      ${this.touchArea ? this.renderMarker(look, this.touchArea) : nothing}
     `;
   }
 
-  private renderMarker(touchArea: string): TemplateResult {
+  private renderMarker(look: LightLook, touchArea: string): TemplateResult {
     const { bounds, light } = this;
-    const { name, view, isOn, brightness, status, color } = this.look;
+    const { name, view, isOn, brightness, status, color } = look;
     const top = down(light.y, bounds);
     const state = view.available ? "" : "gone";
     const isAbove = light.y > bounds.y + bounds.height - SPACE_BELOW;

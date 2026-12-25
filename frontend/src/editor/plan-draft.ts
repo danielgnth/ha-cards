@@ -25,6 +25,10 @@ const DEGREES = 180 / Math.PI;
 const EDGE = 0.5;
 /** Around a light, in cells. */
 const LIGHT_SIZE = 1.4;
+/** Closer to the edge, its icon would be cut off. */
+const LIGHT_EDGE = 1;
+/** Between a new light and the others. */
+const DISTANCE = 3;
 
 const shapesOf = ({ shapes = [] }: DraftPlan): readonly DraftShape[] => shapes;
 const planLights = ({ lights = [] }: DraftPlan): readonly DraftPlanLight[] => lights;
@@ -38,8 +42,10 @@ export function newPlan(config: RoomConfig): DraftPlan {
   const { width, height } = PLAN_GRID;
   return {
     shapes: [{ kind: config.is_page ? "area" : "room", x: 0, y: 0, width, height }],
-    lights: lights.map((light, index) => ({
-      ...light,
+    lights: lights.map(({ entity, name, icon }, index) => ({
+      entity,
+      ...(name && { name }),
+      ...(icon && { icon }),
       x: snap((width * (index + 0.5)) / lights.length),
       y: snap(height / 2),
     })),
@@ -51,10 +57,23 @@ export const withShape = (plan: DraftPlan, kind: ShapeKind): DraftPlan => ({
   shapes: [...shapesOf(plan), { kind, x: 8, y: 6, width: 8, height: 6 }],
 });
 
-export const withLight = (plan: DraftPlan, entity: string): DraftPlan => ({
-  ...plan,
-  lights: [...planLights(plan), { entity, x: PLAN_GRID.width / 2, y: 9.5 }],
-});
+export function withLight(plan: DraftPlan, entity: string): DraftPlan {
+  const [x, y] = freePlace(plan);
+  return { ...plan, lights: [...planLights(plan), { entity, x, y }] };
+}
+
+/** Next to the middle of the first shape, and not on top of another light. */
+function freePlace(plan: DraftPlan): Point {
+  const { x, y, width, height } = shapesOf(plan)[0] ?? PLAN_GRID;
+  const [middleX, middleY] = [snap(x + width / 2), snap(y + height / 2)];
+  const steps = [0, 1, -1, 2, -2, 3, -3].map((step) => step * DISTANCE);
+  const places = steps
+    .flatMap((down) => steps.map((across): Point => [middleX + across, middleY + down]))
+    .filter(([toX, toY]) => toX >= x && toX <= x + width && toY >= y && toY <= y + height);
+  const isFree = ([toX, toY]: Point): boolean =>
+    planLights(plan).every((light) => Math.hypot(light.x - toX, light.y - toY) >= DISTANCE);
+  return places.find(isFree) ?? [middleX, middleY];
+}
 
 export function withPart(
   plan: DraftPlan,
@@ -73,15 +92,31 @@ export function withoutPart(plan: DraftPlan, { list, index }: PlanPart): DraftPl
   return { ...plan, [list]: parts.filter((_, at) => at !== index) };
 }
 
-/** What is at a point: the nearest light, or the shape on top. */
+/** What is at a point: the nearest light, or the shape on top. The last of several lights. */
 export function partAt(plan: DraftPlan, [x, y]: Point): PlanPart | undefined {
   const distances = planLights(plan).map((light) => Math.hypot(light.x - x, light.y - y));
   const nearest = Math.min(...distances);
-  if (nearest < LIGHT_SIZE) return { list: "lights", index: distances.indexOf(nearest) };
-  const isHit = (box: Box): boolean =>
-    x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
-  const index = shapesOf(plan).map(isHit).lastIndexOf(true);
+  if (nearest < LIGHT_SIZE) return { list: "lights", index: distances.lastIndexOf(nearest) };
+  const hit = shapesOf(plan).map(
+    (box) => x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height,
+  );
+  // Buildings are drawn above everything else.
+  const building = hit.map((isHit, at) => isHit && kindAt(plan, at) === "building");
+  const index = building.includes(true) ? building.lastIndexOf(true) : hit.lastIndexOf(true);
   return index < 0 ? undefined : { list: "shapes", index };
+}
+
+const kindAt = (plan: DraftPlan, index: number): ShapeKind =>
+  shapesOf(plan)[index]?.kind ?? DEFAULTS.DraftShape.kind;
+
+/** Whether a part is the same in both, as after it was dragged by less than a step. */
+export function isUnchanged(
+  before: DraftPlan,
+  after: DraftPlan,
+  { list, index }: PlanPart,
+): boolean {
+  const [was, is] = [before[list]?.[index], after[list]?.[index]];
+  return JSON.stringify(was) === JSON.stringify(is);
 }
 
 /** The plan after something was dragged from one point to another. */
@@ -105,7 +140,10 @@ export function dragged(
   if (!light) return plan;
   if (grip === "all") {
     const { x, y } = movedBox({ ...light, width: 0, height: 0 }, from, to);
-    return withPart(plan, part, { x, y });
+    return withPart(plan, part, {
+      x: clamp(x, LIGHT_EDGE, PLAN_GRID.width - LIGHT_EDGE),
+      y: clamp(y, LIGHT_EDGE, PLAN_GRID.height - LIGHT_EDGE),
+    });
   }
   return withPart(plan, part, turned(light, grip, from, to));
 }
@@ -184,9 +222,10 @@ function endOf([x, y]: Point, direction: number, reach: number): Point {
   const [towardsX, towardsY] = [Math.sin(direction / DEGREES), -Math.cos(direction / DEGREES)];
   const until = (at: number, towards: number, size: number): number =>
     Math.abs(towards) < 0.01 ? reach : ((towards > 0 ? size - EDGE : EDGE) - at) / towards;
-  const length = Math.max(
-    LIGHT_SIZE,
-    Math.min(reach, until(x, towardsX, PLAN_GRID.width), until(y, towardsY, PLAN_GRID.height)),
+  const length = Math.min(
+    reach,
+    until(x, towardsX, PLAN_GRID.width),
+    until(y, towardsY, PLAN_GRID.height),
   );
   return [x + towardsX * length, y + towardsY * length];
 }

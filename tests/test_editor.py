@@ -156,6 +156,15 @@ async def test_refuses_unusable_defaults(call, loaded, defaults) -> None:
             {
                 "name": "A",
                 "config": {
+                    "plan": {"shapes": [{"x": 0, "y": 0, "width": 0, "height": 9}]}
+                },
+            },
+            "invalid",
+        ),
+        (
+            {
+                "name": "A",
+                "config": {
                     "plan": {"lights": [{"entity": "light.a", "x": 25, "y": 0}]}
                 },
             },

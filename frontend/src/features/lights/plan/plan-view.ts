@@ -22,6 +22,9 @@ import "./plan-room";
 /** Neither higher than a small display, nor larger than life if there is little on it. */
 const MOST_HEIGHT = 0.8;
 const FEWEST_CELLS = 12;
+/** From a light, a tap counts up to here. Less next to rooms, which want their own taps. */
+const TOUCH_RADIUS = 4.5;
+const TOUCH_RADIUS_BESIDE_ROOMS = 2.2;
 
 interface DrawnLight {
   readonly light: PlanLight;
@@ -130,13 +133,18 @@ export class PlanView extends RoomElement {
     const bounds = this.bounds ?? planBounds(plan);
     if (this.drawn?.plan === plan && !changed.has("bounds")) return;
     const { lights, shapes, tap } = plan;
+    const isWhole = tap === "room";
+    const inRooms = new Set(isWhole ? shapes.flatMap((shape) => lightsIn(shape, plan)) : []);
+    const reach = isWhole ? TOUCH_RADIUS_BESIDE_ROOMS : TOUCH_RADIUS;
     this.drawn = {
       plan,
       bounds,
       lights: lights.map((light) => ({
         light,
         glow: glowOf(light, shapes, bounds),
-        touchArea: tap === "light" ? polygon(touchArea(light, lights), bounds) : undefined,
+        touchArea: inRooms.has(light)
+          ? undefined
+          : polygon(touchArea(light, lights, reach), bounds),
       })),
     };
   }
@@ -230,7 +238,7 @@ export class PlanView extends RoomElement {
           : nothing
       }
       ${
-        name
+        name || icon
           ? html`<span class="caption ${kind}" style=${place} aria-hidden=${Boolean(action)}>
               ${icon ? html`<rp-icon .path=${icon}></rp-icon>` : nothing}${name}
             </span>`

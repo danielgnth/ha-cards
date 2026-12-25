@@ -2,7 +2,7 @@ import { property } from "lit/decorators.js";
 import { displayName, type LightView, lightView, type RoomEntity } from "#domain";
 import { PowerButton } from "./power-button";
 
-interface LightLook {
+export interface LightLook {
   readonly name: string;
   readonly view: LightView;
   readonly isOn: boolean;

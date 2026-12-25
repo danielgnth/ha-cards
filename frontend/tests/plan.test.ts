@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import type { PlanLight } from "#domain";
 import { lightOutline, lightsIn, PLAN_GRID, planBounds, touchArea } from "#domain";
 import { planLight, planShape } from "./helpers";
 
@@ -51,13 +52,23 @@ describe("light", () => {
   });
 });
 
+test("a light on a wall shines into its room", () => {
+  const rooms = [planShape({ width: 14 }), planShape({ x: 14, width: 10 })];
+  const shines = (light: Partial<PlanLight>, x: number, y: number) =>
+    covers(lightOutline(planLight({ reach: 6, ...light }), rooms, PLAN_GRID), x, y);
+  expect(shines({ x: 0, shape: "beam", direction: 90 }, 5, 10)).toBe(true);
+  expect(shines({ x: 24, y: 0 }, 21, 3)).toBe(true);
+  // Between two rooms it belongs to the one on top.
+  expect([shines({ x: 14 }, 17, 10), shines({ x: 14 }, 11, 10)]).toEqual([true, false]);
+});
+
 test("a tap belongs to the nearest light, unless it is far away", () => {
   const [left, right] = [planLight({ x: 10 }), planLight({ x: 14 })];
-  const area = touchArea(left, [left, right]);
+  const area = touchArea(left, [left, right], 4.5);
   expect([covers(area, 11.8, 10), covers(area, 12.2, 10)]).toEqual([true, false]);
   expect([covers(area, 6, 10), covers(area, 5, 10)]).toEqual([true, false]);
   // Two at the same place share it.
-  expect(touchArea(left, [left, { ...left }])).toHaveLength(24);
+  expect(touchArea(left, [left, { ...left }], 4.5)).toHaveLength(24);
 });
 
 test("a light belongs to the room on top, and never to a building", () => {
@@ -78,4 +89,7 @@ test("only the part of the grid that is used is shown", () => {
   expect(planBounds({ shapes, lights: [] })).toEqual({ x: 2, y: 0, width: 10, height: 7 });
   expect(planBounds({ shapes: [], lights: [planLight()] })).toMatchObject({ x: 8, width: 8 });
   expect(planBounds({ shapes: [], lights: [] })).toBe(PLAN_GRID);
+  // A light outside of all shapes has to be seen as well.
+  const outside = [planLight({ x: 18, y: 5 }), planLight({ x: 3, y: 1 })];
+  expect(planBounds({ shapes, lights: outside })).toEqual({ x: 2, y: 0, width: 18, height: 7 });
 });

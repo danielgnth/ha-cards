@@ -8,7 +8,10 @@ const HOLD_TOLERANCE_PX = 10;
 
 interface ButtonLook {
   readonly label: string;
+  /** Whether it looks like that. */
   readonly isOn: boolean;
+  /** A tap runs something, so there is nothing that is pressed. */
+  readonly isTrigger?: boolean;
   readonly isDisabled: boolean;
   readonly hasPopup: boolean;
   /** Any CSS color, for whatever shows that it is on. */
@@ -41,7 +44,7 @@ export abstract class PowerButton extends RoomElement {
   }
 
   protected renderButton(
-    { label, isOn, isDisabled, hasPopup, color, className = "", style = "" }: ButtonLook,
+    { label, isOn, isTrigger, isDisabled, hasPopup, color, className = "", style = "" }: ButtonLook,
     content: TemplateResult | typeof nothing = nothing,
   ): TemplateResult {
     return html`
@@ -49,7 +52,7 @@ export abstract class PowerButton extends RoomElement {
         class="${className} ${isOn ? "active" : ""}"
         style="--color:${color};${style}"
         aria-label=${label}
-        aria-pressed=${isOn}
+        aria-pressed=${isTrigger ? nothing : isOn}
         aria-haspopup=${hasPopup ? "dialog" : nothing}
         ?disabled=${isDisabled}
         @click=${this.finish}
@@ -90,8 +93,10 @@ export abstract class PowerButton extends RoomElement {
   }
 
   private hold(): void {
+    // No click follows a right click.
+    const isPressed = this.press !== undefined;
     this.release();
-    this.wasHeld = this.open();
+    this.wasHeld = this.open() && isPressed;
   }
 
   private finish(): void {

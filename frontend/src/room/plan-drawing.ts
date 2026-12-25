@@ -21,23 +21,24 @@ export class PlanDrawing extends LiveElement {
   @property({ attribute: false }) plan!: RoomPlan;
 
   private readonly entities = new EntityStore();
+  /** The rest of a session is only for what is tapped. */
+  private readonly session: Pick<RoomSession, "entities" | "localize"> = {
+    entities: this.entities,
+    localize: localizerFor(navigator.language),
+  };
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
-    this.entities.replace(new Map(this.plan.lights.map(({ entity }) => [entity, LIT])));
+    const added = this.plan.lights.filter(({ entity }) => !this.entities.get(entity));
+    if (added.length > 0) this.entities.apply(new Map(added.map(({ entity }) => [entity, LIT])));
   }
 
   protected override render(): TemplateResult {
-    // The rest of a session is only for what is tapped.
-    const session: Pick<RoomSession, "entities" | "localize"> = {
-      entities: this.entities,
-      localize: localizerFor(navigator.language),
-    };
     return html`
       <rp-plan-view
         inert
         style="pointer-events:none"
-        .session=${session}
+        .session=${this.session}
         .plan=${this.plan}
         .bounds=${PLAN_GRID}
       ></rp-plan-view>

@@ -14,10 +14,12 @@ import "./list";
 type FieldName = keyof DraftItem | keyof DraftDoorbell;
 
 const NAME: readonly Field<FieldName>[] = [textField("name", "item_name")];
-const NAME_ICON: readonly Field<FieldName>[] = [
-  ...NAME,
+export const NAME_ICON = [
+  textField("name", "item_name"),
   { ...field("icon", { icon: {} }), context: { icon_entity: "entity" } },
 ];
+/** Lamps on a smart plug or relay are switches in Home Assistant. */
+export const LIGHT_DOMAINS = ["light", "switch"] as const;
 
 interface ItemKind {
   readonly domain: readonly string[];
@@ -30,8 +32,7 @@ interface ItemKind {
 /** All lists of entities there are, by what they are for. */
 const KINDS = {
   scenes: { domain: ["scene"], add: "add_scene", fields: NAME_ICON, hasColor: true },
-  /** Lamps on a smart plug or relay are switches in Home Assistant. */
-  lights: { domain: ["light", "switch"], add: "add_light", fields: NAME_ICON },
+  lights: { domain: LIGHT_DOMAINS, add: "add_light", fields: NAME_ICON },
   covers: { domain: ["cover"], add: "add_cover", fields: NAME },
   cover_actions: { domain: TRIGGER_DOMAINS, add: "add_cover_action", fields: NAME_ICON },
   actions: { domain: ACTION_DOMAINS, add: "add_action", fields: NAME_ICON, hasColor: true },

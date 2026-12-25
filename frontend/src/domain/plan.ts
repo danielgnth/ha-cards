@@ -15,8 +15,11 @@ export const PLAN_GRID: Box = { x: 0, y: 0, width: 24, height: 19 };
 /** Around every shape, so that two rooms are as far apart as two cards. */
 const INSET = 0.2;
 export const CORNER = 0.6;
-/** From a light, a tap counts up to here. */
-const TOUCH_RADIUS = 4.5;
+/** From a wall to a light on it. As much as a round corner takes away. */
+const OFF_WALL = 0.25;
+/** Shown around lights that are in none of the shapes, or if there are only lights. */
+const SPACE = 2;
+const SPACE_ALONE = 4;
 
 const DEGREE = Math.PI / 180;
 const FULL_TURN = 2 * Math.PI;
@@ -28,16 +31,18 @@ const NUDGE = 1e-4;
 
 /** The part of the grid that is used. */
 export function planBounds({ shapes, lights }: Pick<RoomPlan, "shapes" | "lights">): Box {
-  const boxes: readonly Box[] = shapes.length > 0 ? shapes : lights.map(around);
+  const space = shapes.length > 0 ? SPACE : SPACE_ALONE;
+  const outside = lights
+    .filter(({ x, y }) => !shapes.some((shape) => contains(shape, [x, y])))
+    .map(({ x, y }) => ({ x: x - space, y: y - space, width: 2 * space, height: 2 * space }));
+  const boxes: readonly Box[] = [...shapes, ...outside];
   if (boxes.length === 0) return PLAN_GRID;
-  const x = Math.min(...boxes.map((box) => box.x));
-  const y = Math.min(...boxes.map((box) => box.y));
-  const right = Math.max(...boxes.map((box) => box.x + box.width));
-  const bottom = Math.max(...boxes.map((box) => box.y + box.height));
+  const x = Math.max(0, Math.min(...boxes.map((box) => box.x)));
+  const y = Math.max(0, Math.min(...boxes.map((box) => box.y)));
+  const right = Math.min(PLAN_GRID.width, Math.max(...boxes.map((box) => box.x + box.width)));
+  const bottom = Math.min(PLAN_GRID.height, Math.max(...boxes.map((box) => box.y + box.height)));
   return { x, y, width: right - x, height: bottom - y };
 }
-
-const around = ({ x, y }: PlanLight): Box => ({ x: x - 4, y: y - 4, width: 8, height: 8 });
 
 /** Where a shape is drawn. */
 export const drawnBox = ({ x, y, width, height }: Box): Box => ({
@@ -51,11 +56,18 @@ const contains = (box: Box, [x, y]: Point): boolean =>
   x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
 
 /** Rooms can overlap. A light belongs to the one on top. */
-export function lightsIn(shape: PlanShape, { shapes, lights }: RoomPlan): readonly PlanLight[] {
-  const rooms = shapes.filter(({ kind }) => kind !== "building");
-  return lights.filter(
-    ({ x, y }) => rooms.filter((room) => contains(room, [x, y])).pop() === shape,
-  );
+const placeOf = ({ x, y }: PlanLight, shapes: readonly PlanShape[]): PlanShape | undefined =>
+  shapes.filter((shape) => shape.kind !== "building" && contains(shape, [x, y])).pop();
+
+export const lightsIn = (shape: PlanShape, { shapes, lights }: RoomPlan): readonly PlanLight[] =>
+  lights.filter((light) => placeOf(light, shapes) === shape);
+
+/** Moves what is on a wall to its inner side. */
+function inside(box: Box, [x, y]: Point): Point {
+  const { x: left, y: top, width, height } = drawnBox(box);
+  const within = (value: number, from: number, size: number): number =>
+    Math.max(from + OFF_WALL, Math.min(from + size - OFF_WALL, value));
+  return [within(x, left, width), within(y, top, height)];
 }
 
 /**
@@ -63,7 +75,8 @@ export function lightsIn(shape: PlanShape, { shapes, lights }: RoomPlan): readon
  * first wall. Slow enough to do it only once for a plan, not whenever a light changes.
  */
 export function lightOutline(light: PlanLight, shapes: readonly PlanShape[], within: Box): Point[] {
-  const at: Point = [light.x, light.y];
+  const place = placeOf(light, shapes);
+  const at = inside(within, inside(place?.kind === "room" ? place : within, [light.x, light.y]));
   const walls = shapes
     .filter(({ kind }) => kind !== "area")
     .filter((shape) => shape.kind === "room" || !contains(drawnBox(shape), at))
@@ -75,10 +88,10 @@ export function lightOutline(light: PlanLight, shapes: readonly PlanShape[], wit
   const start = isBeam ? (light.direction - 90) * DEGREE - spread / 2 : 0;
   const turns = Array.from({ length: CURVE_STEPS + 1 }, (_, step) => (spread * step) / CURVE_STEPS);
   for (const [[x, y]] of walls) {
-    const turn = Math.atan2(y - light.y, x - light.x) - start;
+    const turn = Math.atan2(y - at[1], x - at[0]) - start;
     for (const nudged of [turn - NUDGE, turn, turn + NUDGE]) {
-      const within = ((nudged % FULL_TURN) + FULL_TURN) % FULL_TURN;
-      if (within < spread) turns.push(within);
+      const positive = ((nudged % FULL_TURN) + FULL_TURN) % FULL_TURN;
+      if (positive < spread) turns.push(positive);
     }
   }
   const outline = turns
@@ -120,10 +133,10 @@ function rayEnd([x, y]: Point, turn: number, reach: number, walls: readonly Wall
 }
 
 /** Everything near a light that no other is nearer to, so that no tap has to be exact. */
-export function touchArea(light: PlanLight, lights: readonly PlanLight[]): Point[] {
+export function touchArea(light: PlanLight, lights: readonly PlanLight[], radius: number): Point[] {
   const circle = Array.from({ length: 24 }, (_, step): Point => {
     const turn = (step / 24) * FULL_TURN;
-    return [light.x + Math.cos(turn) * TOUCH_RADIUS, light.y + Math.sin(turn) * TOUCH_RADIUS];
+    return [light.x + Math.cos(turn) * radius, light.y + Math.sin(turn) * radius];
   });
   return lights.reduce((area, other) => nearerTo(light, other, area), circle);
 }

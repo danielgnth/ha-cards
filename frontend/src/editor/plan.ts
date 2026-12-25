@@ -5,6 +5,7 @@ import { LIGHT_SHAPES, PLAN_TAPS, SHAPE_KINDS, type ShapeKind } from "#domain";
 import type { ChoiceOption } from "./choice";
 import { entityField, type Field, field, sliderField, textField } from "./fields";
 import type { Hass } from "./hass";
+import { LIGHT_DOMAINS, NAME_ICON } from "./items";
 import {
   drawnPlan,
   newPlan,
@@ -25,10 +26,8 @@ import {
 import type { EditorTexts } from "./texts";
 import "./choice";
 import "./fields";
-import "./list";
-import "./plan-canvas";
+import { partOf } from "./plan-canvas";
 
-const LIGHT_DOMAINS = ["light", "switch"];
 const PLAN_FIELDS: readonly Field<keyof DraftPlan>[] = [textField("name", "plan_name")];
 const SHAPE_FIELDS: readonly Field<keyof DraftShape>[] = [
   textField("name", "plan_shape_name"),
@@ -37,8 +36,7 @@ const SHAPE_FIELDS: readonly Field<keyof DraftShape>[] = [
 ];
 const LIGHT_FIELDS: readonly Field<keyof DraftPlanLight>[] = [
   { ...entityField("entity", { domain: LIGHT_DOMAINS }, "plan_light"), required: true },
-  textField("name", "item_name"),
-  field("icon", { icon: {} }),
+  ...NAME_ICON,
 ];
 const REACH: Field<keyof DraftPlanLight> = sliderField("reach", "", [2, 24, 0.5]);
 const BEAM_FIELDS: readonly Field<keyof DraftPlanLight>[] = [
@@ -80,6 +78,14 @@ export class EditorPlan extends LitElement {
   @property({ attribute: false }) config!: RoomConfig;
 
   @state() private selected?: PlanPart | undefined;
+  private latest?: DraftPlan | undefined;
+
+  protected override willUpdate(): void {
+    const { plan } = this.config;
+    // Somebody discarded the changes, or it was saved. The numbers may mean other parts now.
+    if (plan !== this.latest) this.selected = undefined;
+    this.latest = plan;
+  }
 
   protected override render(): TemplateResult {
     const { texts } = this;
@@ -94,6 +100,7 @@ export class EditorPlan extends LitElement {
       ${this.renderFields(plan, PLAN_FIELDS, this.changePlan)}
       ${this.renderChoice("tap", plan.tap ?? DEFAULTS.DraftPlan.tap, PLAN_TAPS, this.changeTap)}
       <rp-editor-plan-canvas
+        .texts=${texts}
         .plan=${plan}
         .drawing=${drawnPlan(plan, (entity) => this.nameOf(entity))}
         .selected=${this.selected}
@@ -110,23 +117,24 @@ export class EditorPlan extends LitElement {
           `,
         )}
       </div>
-      ${keyed(
-        plan.lights?.length,
-        html`
-          <rp-editor-list
+      ${
+        // A new element each time, or the picker would keep showing the last choice.
+        keyed(
+          plan.lights?.length,
+          html`<ha-selector
             .hass=${this.hass}
-            .texts=${texts}
-            .addLabel=${texts.add_light}
-            .addSelector=${{
+            .label=${texts.add_light}
+            .selector=${{
               entity: {
                 filter: { domain: LIGHT_DOMAINS },
                 exclude_entities: plan.lights?.map(({ entity }) => entity) ?? [],
               },
             }}
-            @keys-changed=${this.addLight}
-          ></rp-editor-list>
-        `,
-      )}
+            .required=${false}
+            @value-changed=${this.addLight}
+          ></ha-selector>`,
+        )
+      }
       <div>
         <ha-button appearance="plain" variant="danger" @click=${this.removePlan}>
           ${texts.plan_remove}
@@ -140,9 +148,13 @@ export class EditorPlan extends LitElement {
     const { selected, texts } = this;
     const shape = selected?.list === "shapes" ? plan.shapes?.[selected.index] : undefined;
     const light = selected?.list === "lights" ? plan.lights?.[selected.index] : undefined;
-    if (!shape && !light) return html`<p>${texts.plan_choose}</p>`;
+    if (!selected || (!shape && !light)) return html`<p>${texts.plan_choose}</p>`;
+    // New fields for each part, which may still report what was typed for the one before.
     return html`
-      ${shape ? this.renderShape(shape) : nothing} ${light ? this.renderLight(light) : nothing}
+      ${keyed(
+        `${selected.list} ${selected.index}`,
+        html`${shape ? this.renderShape(shape) : nothing}${light ? this.renderLight(light) : nothing}`,
+      )}
       <div>
         <ha-button appearance="plain" variant="danger" class="remove" @click=${this.removePart}>
           ${texts.remove}
@@ -155,6 +167,7 @@ export class EditorPlan extends LitElement {
     const kind = shape.kind ?? DEFAULTS.DraftShape.kind;
     return html`
       ${this.renderChoice("kind", kind, SHAPE_KINDS, this.changeChoice)}
+      <p>${this.texts[`plan_help_${kind}`]}</p>
       ${this.renderFields(shape, SHAPE_FIELDS, this.changePart)}
     `;
   }
@@ -176,6 +189,8 @@ export class EditorPlan extends LitElement {
   ): TemplateResult {
     return html`
       <rp-editor-fields
+        data-list=${this.selected?.list ?? nothing}
+        data-index=${this.selected?.index ?? nothing}
         .hass=${this.hass}
         .texts=${this.texts}
         .data=${data}
@@ -203,6 +218,8 @@ export class EditorPlan extends LitElement {
         <span>${texts[`plan_${name}`]}</span>
         <rp-editor-choice
           data-name=${name}
+          data-list=${this.selected?.list ?? nothing}
+          data-index=${this.selected?.index ?? nothing}
           .label=${texts[`plan_${name}`]}
           .options=${options}
           .value=${value}
@@ -220,8 +237,8 @@ export class EditorPlan extends LitElement {
     this.announce(newPlan(this.config));
   }
 
-  private select({ detail }: CustomEvent<PlanPart | undefined>): void {
-    this.selected = detail;
+  private select({ detail }: CustomEvent<PlanPart | null>): void {
+    this.selected = detail ?? undefined;
   }
 
   private draw({ detail }: CustomEvent<DraftPlan>): void {
@@ -236,19 +253,22 @@ export class EditorPlan extends LitElement {
     this.announce({ ...this.config.plan, tap: detail as NonNullable<DraftPlan["tap"]> });
   }
 
-  private changePart({ detail }: CustomEvent<Partial<DraftShape & DraftPlanLight>>): void {
+  private changePart(event: CustomEvent<Partial<DraftShape & DraftPlanLight>>): void {
+    const { detail } = event;
     // Without its entity, a light would be nothing.
     if ("entity" in detail && !detail.entity) return;
-    const { plan } = this.config;
-    if (plan && this.selected) this.announce(withPart(plan, this.selected, detail));
+    this.replace(event, detail);
   }
 
   private changeChoice(event: CustomEvent<string>): void {
     const name = (event.currentTarget as HTMLElement).dataset["name"] as "kind" | "shape";
+    this.replace(event, { [name]: event.detail });
+  }
+
+  /** The part belongs to the element, as another one may be chosen already. */
+  private replace(event: Event, changes: Partial<DraftShape & DraftPlanLight>): void {
     const { plan } = this.config;
-    if (plan && this.selected) {
-      this.announce(withPart(plan, this.selected, { [name]: event.detail }));
-    }
+    if (plan) this.announce(withPart(plan, partOf(event), changes));
   }
 
   private addShape(event: Event): void {
@@ -258,8 +278,9 @@ export class EditorPlan extends LitElement {
     this.announce(withShape(plan, kind));
   }
 
-  private addLight({ detail }: CustomEvent<readonly string[]>): void {
-    const [entity] = detail;
+  private addLight(event: CustomEvent<{ value?: string }>): void {
+    event.stopPropagation();
+    const { value: entity } = event.detail;
     const { plan = {} } = this.config;
     if (!entity) return;
     this.selected = { list: "lights", index: plan.lights?.length ?? 0 };
@@ -268,8 +289,10 @@ export class EditorPlan extends LitElement {
 
   private removePart(): void {
     const { plan } = this.config;
-    if (plan && this.selected) this.announce(withoutPart(plan, this.selected));
+    if (!plan || !this.selected) return;
+    const rest = withoutPart(plan, this.selected);
     this.selected = undefined;
+    this.announce(rest.shapes?.length || rest.lights?.length ? rest : undefined);
   }
 
   private removePlan(): void {
@@ -278,6 +301,7 @@ export class EditorPlan extends LitElement {
   }
 
   private announce(detail: DraftPlan | undefined): void {
+    this.latest = detail;
     this.dispatchEvent(new CustomEvent("plan-changed", { detail }));
   }
 }

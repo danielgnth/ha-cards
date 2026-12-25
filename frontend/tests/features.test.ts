@@ -492,6 +492,40 @@ describe("a floor plan", () => {
     expect(element.shadowRoot?.querySelectorAll("rp-light-tile")).toHaveLength(2);
   });
 
+  test("the list of a room closes when the plan becomes another one", async () => {
+    const value = plan({ tap: "room" });
+    const states = { "light.a": dimmable("on"), "light.b": dimmable("off") };
+    const { all, element } = await setup(value, states);
+    const [living] = await all("rp-plan-room");
+    if (living) query(living, "button").dispatchEvent(new Event("contextmenu"));
+    await vi.waitFor(() => query(element, "rp-popup"));
+    Object.assign(element, { plan: { ...value, lights: [planLight({ entity: "light.c" })] } });
+    await element.updateComplete;
+    expect(element.shadowRoot?.querySelector("rp-popup")).toBeNull();
+  });
+
+  test("a light outside of all rooms is switched by itself", async () => {
+    const lights = [planLight({ x: 4 }), planLight({ entity: "light.b", x: 20 })];
+    const value = plan({ tap: "room", shapes: [planShape({ width: 10 })], lights });
+    const states = { "light.a": entity("off"), "light.b": entity("off") };
+    const { all, setPower } = await setup(value, states);
+    const [inside, outside] = await all("rp-plan-light");
+    expect(inside?.shadowRoot?.querySelector("button")).toBeNull();
+    if (outside) query(outside, "button").click();
+    expect(setPower).toHaveBeenCalledExactlyOnceWith(["light.b"], true);
+  });
+
+  test("a room with a single switch has nothing to open", async () => {
+    const value = plan({ tap: "room", lights: [planLight({ entity: "switch.a" })] });
+    const { all, element } = await setup(value, { "switch.a": entity("on") });
+    const [living] = await all("rp-plan-room");
+    if (!living) throw new Error("Missing room");
+    expect(query(living, "button").hasAttribute("aria-haspopup")).toBe(false);
+    query(living, "button").dispatchEvent(new Event("contextmenu"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(element.shadowRoot?.querySelector("rp-popup, rp-light-dialog")).toBeNull();
+  });
+
   test("a single light of a room opens without a list", async () => {
     const value = plan({ tap: "room", lights: [planLight()] });
     const { all, element } = await setup(value, { "light.a": dimmable("on") });
@@ -507,11 +541,17 @@ describe("a floor plan", () => {
     const { activate, view } = await setup(plan({ shapes: [planShape(), terrace] }), states);
     query(view, '[aria-label="Terrace"]').click();
     expect(activate).toHaveBeenCalledExactlyOnceWith("scene.evening");
-    const whole = await setup(plan({ tap: "room", shapes: [terrace] }), states);
+    const whole = await setup(plan({ tap: "room", shapes: [terrace], lights: [] }), states);
     const [room] = await whole.all("rp-plan-room");
-    if (room) query(room, "button").click();
+    if (!room) throw new Error("Missing room");
+    query(room, "button").click();
     expect(whole.activate).toHaveBeenCalledOnce();
     expect(whole.setPower).not.toHaveBeenCalled();
+    // It is not a light, so "all on" does not light it.
+    const drawing = whole.view as HTMLElementTagNameMap["rp-plan-view"];
+    drawing.expect(true, Promise.resolve(true));
+    await room.updateComplete;
+    expect([isPressed(room), query(room, "button").className.trim()]).toEqual([null, ""]);
   });
 
   test("its buttons switch all lights, except for what cannot be reached", async () => {

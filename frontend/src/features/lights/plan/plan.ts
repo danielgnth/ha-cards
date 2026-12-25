@@ -1,7 +1,7 @@
 import { mdiFloorPlan } from "@mdi/js";
 import { css, html, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import { lightsIn, type PlanLight, type RoomPlan } from "#domain";
+import { lightsIn, lightView, type PlanLight, type RoomPlan } from "#domain";
 import { compactPopup, LazyPopup, RoomElement } from "#session";
 import type { LightTile } from "../light-tile";
 import { lightTiles, powerButtons, renderLightTiles } from "../light-tiles";
@@ -30,11 +30,11 @@ export class LightPlan extends RoomElement {
     () => import("../dialog/light-dialog"),
     (id) => this.find(id) !== undefined,
   );
-  /** The lights of a room, by its index. */
-  private readonly list = new LazyPopup<number>(
+  /** The lights of a room. */
+  private readonly list = new LazyPopup<string>(
     this,
     () => import("#popup"),
-    (index) => this.lightsOf(index).length > 0,
+    (id) => this.indexOf(id) >= 0,
   );
 
   protected override entityIds(): readonly string[] {
@@ -45,7 +45,8 @@ export class LightPlan extends RoomElement {
     const { plan, session } = this;
     const { localize } = session;
     const title = plan.name ?? localize.text("plan.title");
-    const { subject: index } = this.list;
+    const { subject: opened } = this.list;
+    const index = opened === undefined ? -1 : this.indexOf(opened);
     const selected = this.find(this.popup.subject);
     return html`
       <rp-section .icon=${mdiFloorPlan} .heading=${title}>
@@ -62,7 +63,7 @@ export class LightPlan extends RoomElement {
         ></rp-plan-view>
       </rp-section>
       ${
-        index === undefined
+        index < 0
           ? nothing
           : compactPopup(
               this.list,
@@ -98,11 +99,25 @@ export class LightPlan extends RoomElement {
     void this.popup.open((event.currentTarget as LightTile).light.entity);
   }
 
-  /** A single light needs no list to choose it from. */
+  /** A single light needs no list to choose it from, unless that is the only way to switch it. */
   private openRoom({ detail }: CustomEvent<number>): void {
     const [first, ...others] = this.lightsOf(detail);
-    if (first && others.length === 0) void this.popup.open(first.entity);
-    else void this.list.open(detail);
+    const isAlone = others.length === 0 && !this.plan.shapes[detail]?.action;
+    if (first && isAlone && lightView(this.entity(first.entity)).adjustable) {
+      void this.popup.open(first.entity);
+    } else {
+      void this.list.open(this.idOf(detail));
+    }
+  }
+
+  /** What makes a room the same after the plan was changed, or another one took its place. */
+  private idOf(index: number): string {
+    const lights = this.lightsOf(index).map(({ entity }) => entity);
+    return [this.session.room.slug, this.plan.tap, index, ...lights].join();
+  }
+
+  private indexOf(id: string): number {
+    return this.plan.shapes.findIndex((_, index) => this.idOf(index) === id);
   }
 
   private lightsOf(index: number): readonly PlanLight[] {

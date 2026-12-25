@@ -173,7 +173,7 @@ function hasContent(room: Room, section: Section): boolean {
     return room.covers.length + room.cover_targets.length + room.cover_actions.length > 0;
   }
   if (section === "lights") return room.lighting.length > 0;
-  if (section === "plan") return (room.plan?.shapes.length ?? 0) > 0;
+  if (section === "plan") return Boolean(room.plan?.shapes.length || room.plan?.lights.length);
   if (section === "climate") return room.heating.length > 0;
   if (section === "actions") return room.actions.length + room.house_actions.length > 0;
   if (section === "status") return room.status.checks.length > 0;
