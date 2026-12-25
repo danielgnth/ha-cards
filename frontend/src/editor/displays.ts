@@ -3,6 +3,7 @@ import { customElement, property, query, state } from "lit/decorators.js";
 import { tokens } from "#ui";
 import { type EditorGateway, errorCode } from "./editor-gateway";
 import type { Display } from "./protocol.generated";
+import { cardStyles } from "./styles";
 import { type EditorTexts, errorText } from "./texts";
 
 const CODE_LENGTH = 6;
@@ -12,22 +13,13 @@ const CODE_LENGTH = 6;
 export class EditorDisplays extends LitElement {
   static override styles = [
     tokens,
+    cardStyles,
     css`
       :host {
         display: block;
       }
-      ha-card {
-        padding: 16px;
-      }
-      h2 {
-        margin: 0;
-        font-size: 18px;
-        font-weight: 500;
-      }
       p {
         max-width: 70ch;
-        margin: 8px 0 16px;
-        color: var(--secondary-text-color);
       }
       form {
         display: flex;
@@ -53,12 +45,8 @@ export class EditorDisplays extends LitElement {
         outline: none;
         border-color: var(--primary-color);
       }
-      ha-alert {
-        display: block;
-        margin-top: 12px;
-      }
       ul {
-        margin: 16px 0 0;
+        margin: 0;
         padding: 0;
         list-style: none;
       }

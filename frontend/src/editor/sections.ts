@@ -1,46 +1,26 @@
-import { css, html, LitElement, nothing, type TemplateResult } from "lit";
+import { css, html, LitElement, type TemplateResult } from "lit";
 import { property } from "lit/decorators.js";
 import type { Hass } from "./hass";
-import { moveRow } from "./row-tools";
 import type { EditorTexts } from "./texts";
-import "./row-tools";
+import "./fields";
+import "./list";
 
-/**
- * Base of everything a room can have several sections of. They are fired with
- * `sections-changed` when they change.
- */
+/** Base of what a room can have several sections of. Fires `sections-changed` with them. */
 export abstract class EditorSections<T extends { readonly name?: string }> extends LitElement {
   static override styles = css`
     :host {
-      display: block;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 12px;
     }
-    section {
+    rp-editor-list {
+      width: 100%;
+    }
+    .content {
       display: flex;
       flex-direction: column;
       gap: 16px;
-      margin-bottom: 12px;
-    }
-    /* A single one needs no border to tell it from others. */
-    section.one-of-many {
-      gap: 12px;
-      padding: 4px 12px 12px;
-      border: 1px solid var(--divider-color);
-      border-radius: 12px;
-    }
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin: 0 -8px -8px 0;
-    }
-    h3 {
-      min-width: 0;
-      margin: 0;
-      overflow: hidden;
-      font-size: 14px;
-      font-weight: 500;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
   `;
 
@@ -57,65 +37,50 @@ export abstract class EditorSections<T extends { readonly name?: string }> exten
   }
 
   protected override render(): TemplateResult {
-    const { rows } = this;
+    const { rows, texts } = this;
     return html`
-      ${rows.map(
-        (section, index) => html`
-          <section class=${rows.length > 1 ? "one-of-many" : ""}>
-            ${rows.length > 1 ? this.renderHeader(section, index) : nothing}
-            ${this.renderContent(section, index)}
-          </section>
-        `,
-      )}
+      <rp-editor-list
+        .texts=${texts}
+        .details=${"always"}
+        .rows=${rows.map(({ name }, index) => ({
+          key: String(index),
+          title: name || `${texts.section} ${index + 1}`,
+        }))}
+        @keys-changed=${this.arrange}
+      >
+        ${rows.map(
+          (section, index) => html`
+            <div class="content" slot=${index} data-index=${index}>
+              ${this.renderContent(section, index)}
+            </div>
+          `,
+        )}
+      </rp-editor-list>
       <ha-button appearance="plain" @click=${this.add}>${this.addLabel}</ha-button>
     `;
   }
 
-  private renderHeader(section: T, index: number): TemplateResult {
-    const { texts } = this;
-    return html`
-      <header>
-        <h3>${section.name || `${texts.section} ${index + 1}`}</h3>
-        <rp-editor-row-tools
-          data-index=${index}
-          .texts=${texts}
-          .isFirst=${index === 0}
-          .isLast=${index === this.rows.length - 1}
-          @row-moved=${this.move}
-          @row-removed=${this.removeSection}
-        ></rp-editor-row-tools>
-      </header>
-    `;
+  /** For an element that has the index of its section in `data-index`. */
+  protected changeFields(event: CustomEvent<Partial<T>>): void {
+    this.replace(indexOf(event), event.detail);
   }
 
-  /** The element that fires the event has the index of its section in `data-index`. */
-  protected change(event: Event, changes: Partial<T>): void {
-    event.stopPropagation();
-    const index = indexOf(event);
+  protected replace(index: number, changes: Partial<T>): void {
     this.announce(this.rows.map((row, at) => (at === index ? { ...row, ...changes } : row)));
   }
 
-  protected changeFields(event: CustomEvent<{ value: Partial<T> }>): void {
-    this.change(event, event.detail.value);
+  protected announce(detail: readonly T[]): void {
+    this.dispatchEvent(new CustomEvent("sections-changed", { detail }));
   }
 
   private add(): void {
     this.announce([...this.rows, {} as T]);
   }
 
-  private move(event: CustomEvent<number>): void {
-    this.announce(moveRow(this.rows, indexOf(event), event.detail));
-  }
-
-  private removeSection(event: Event): void {
-    const index = indexOf(event);
-    this.announce(this.rows.filter((_, at) => at !== index));
-  }
-
-  private announce(sections: readonly T[]): void {
-    this.dispatchEvent(new CustomEvent("sections-changed", { detail: sections }));
+  private arrange({ detail }: CustomEvent<readonly string[]>): void {
+    this.announce(detail.flatMap((key) => this.rows[Number(key)] ?? []));
   }
 }
 
-const indexOf = (event: Event): number =>
+export const indexOf = (event: Event): number =>
   Number((event.currentTarget as HTMLElement).dataset["index"]);

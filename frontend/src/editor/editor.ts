@@ -9,6 +9,7 @@ import { createEditorGateway, type EditorGateway, errorCode } from "./editor-gat
 import type { Hass } from "./hass";
 import type { RoomDraft } from "./protocol.generated";
 import type { Defaults } from "./shared-config";
+import { cardStyles } from "./styles";
 import { type EditorTexts, errorText, textsFor } from "./texts";
 import "./displays";
 import "./form";
@@ -30,6 +31,7 @@ export class RoomPanelsEditor extends LitElement {
   static override styles = [
     tokens,
     buttonReset,
+    cardStyles,
     css`
       :host {
         display: block;
@@ -101,26 +103,12 @@ export class RoomPanelsEditor extends LitElement {
       .side {
         position: sticky;
         top: 8px;
-        padding: 16px;
-      }
-      .side h2 {
-        margin: 0 0 12px;
-        font-size: 18px;
-        font-weight: 500;
-      }
-      .side p {
-        margin: 12px 0 0;
-        font-size: 13px;
+        gap: 12px;
       }
       .actions {
         display: flex;
         flex-wrap: wrap;
         gap: 8px;
-        margin-top: 16px;
-      }
-      ha-alert {
-        display: block;
-        margin-top: 12px;
       }
       a {
         color: var(--primary-color);
@@ -236,23 +224,16 @@ export class RoomPanelsEditor extends LitElement {
             : nothing
         }
         <nav class="rooms">
-          <button
-            class="room"
-            aria-current=${this.selected === GLOBAL}
-            data-key=${GLOBAL}
-            @click=${this.select}
-          >
-            <strong>${texts.global_title}</strong>
-            ${
-              this.changedDefaults
-                ? html`<small class="unsaved">${texts.unsaved}</small>`
-                : html`<small>${texts.global_tile}</small>`
-            }
-            <rp-ripple></rp-ripple>
-          </button>
-          ${saved.map((room) => this.renderRoom(room))}
-          ${this.renderNew(NEW, texts.new_room, saved.length === 0 && this.isLoaded ? texts.empty : "")}
-          ${this.renderNew(PAGE, texts.new_page, texts.new_page_help)}
+          ${this.renderTile(GLOBAL, texts.global_title, texts.global_tile)}
+          ${saved.map(({ slug, name }) =>
+            this.renderTile(
+              slug ?? NEW,
+              this.drafts.get(slug ?? NEW)?.name || name,
+              `/wall/${slug}`,
+            ),
+          )}
+          ${this.renderTile(NEW, texts.new_room, this.isLoaded && saved.length === 0 ? texts.empty : "")}
+          ${this.renderTile(PAGE, texts.new_page, texts.new_page_help)}
         </nav>
         <div class="columns">
           ${this.defaults ? this.renderForm(this.defaults) : html`<div></div>`}
@@ -288,35 +269,21 @@ export class RoomPanelsEditor extends LitElement {
     )}`;
   }
 
-  private renderNew(key: string, title: string, help: string): TemplateResult {
+  private renderTile(key: string, title: string, help: string): TemplateResult {
+    const isNew = key === NEW || key === PAGE;
+    const isChanged = key === GLOBAL ? this.changedDefaults : !isNew && this.drafts.has(key);
     return html`
       <button
-        class="room new"
-        aria-current=${this.selected === key}
-        data-key=${key}
-        @click=${this.select}
-      >
-        <strong>+ ${title}</strong>
-        <small>${help || "\u00a0"}</small>
-        <rp-ripple></rp-ripple>
-      </button>
-    `;
-  }
-
-  private renderRoom({ slug, name }: RoomDraft): TemplateResult {
-    const key = slug ?? NEW;
-    return html`
-      <button
-        class="room"
+        class="room ${isNew ? "new" : ""}"
         aria-current=${key === this.selected}
         data-key=${key}
         @click=${this.select}
       >
-        <strong>${this.drafts.get(key)?.name || name}</strong>
+        <strong>${isNew ? "+ " : ""}${title}</strong>
         ${
-          this.drafts.has(key)
+          isChanged
             ? html`<small class="unsaved">${this.texts.unsaved}</small>`
-            : html`<small>/wall/${slug}</small>`
+            : html`<small>${help || "\u00a0"}</small>`
         }
         <rp-ripple></rp-ripple>
       </button>

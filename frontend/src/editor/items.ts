@@ -1,175 +1,99 @@
-import { mdiChevronDown, mdiChevronUp } from "@mdi/js";
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { keyed } from "lit/directives/keyed.js";
-import { buttonReset } from "#ui";
 import type { Color } from "./color-select";
-import type { DraftItem } from "./protocol.generated";
-import "./color-select";
+import { entityField, type Field, textField } from "./fields";
 import type { Hass } from "./hass";
-import { moveRow } from "./row-tools";
+import type { ListRow } from "./list";
+import type { DraftDoorbell, DraftItem } from "./protocol.generated";
 import type { EditorTexts } from "./texts";
-import "./row-tools";
+import "./color-select";
+import "./fields";
+import "./list";
 
-/** A sortable list of entities. Fires `items-changed` with the new list. */
+const FIELDS: readonly Field[] = [
+  textField("name", "item_name"),
+  { name: "icon", selector: { icon: {} }, context: { icon_entity: "entity" } },
+];
+const CAMERA_FIELD = entityField("camera", { domain: "camera" }, "doorbell_camera");
+
+/**
+ * A list of entities, and how each of them looks if that differs from Home Assistant.
+ * Fires `items-changed` with the new list.
+ */
 @customElement("rp-editor-items")
 export class EditorItems extends LitElement {
-  static override styles = [
-    buttonReset,
-    css`
-      :host {
-        display: block;
-      }
-      ol {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        margin: 0 0 12px;
-        padding: 0;
-        list-style: none;
-      }
-      ol:empty {
-        display: none;
-      }
-      li {
-        border: 1px solid var(--divider-color);
-        border-radius: 12px;
-      }
-      .row {
-        display: flex;
-        align-items: center;
-        padding: 4px 4px 4px 12px;
-      }
-      .dot {
-        flex: none;
-        width: 14px;
-        height: 14px;
-        margin-right: 10px;
-        border-radius: 50%;
-      }
-      .text {
-        flex: 1;
-        min-width: 0;
-        padding: 6px 0;
-      }
-      .name,
-      .entity {
-        display: block;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .name {
-        font-weight: 500;
-      }
-      .entity {
-        color: var(--secondary-text-color);
-        font-size: 12px;
-      }
-      .details {
-        padding: 4px 12px 12px;
-      }
-    `,
-  ];
+  static override styles = css`
+    .details {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+  `;
 
   @property({ attribute: false }) hass!: Hass;
   @property({ attribute: false }) texts!: EditorTexts;
-  @property({ attribute: false }) items: readonly DraftItem[] = [];
+  @property({ attribute: false }) items: readonly (DraftItem | DraftDoorbell)[] = [];
   @property({ attribute: false }) domain: string | readonly string[] = "";
   @property({ attribute: false }) addLabel = "";
   @property({ attribute: false }) withColor = false;
   /** Whether each can have a camera of its own, see `DraftDoorbell`. */
   @property({ attribute: false }) withCamera = false;
+  /** Lists with the same one can exchange their items. */
+  @property({ attribute: false }) group?: string;
 
-  @state() private open?: string;
+  @state() private open?: string | undefined;
 
   protected override render(): TemplateResult {
+    const opened = this.items.find(({ entity }) => entity === this.open);
     return html`
-      <ol>
-        ${this.items.map((item, index) => this.renderItem(item, index))}
-      </ol>
-      ${
-        // A new element each time, or the picker would keep showing the last choice.
-        keyed(
-          this.items.length,
-          html`<ha-selector
-            .hass=${this.hass}
-            .label=${this.addLabel}
-            .selector=${{
-              entity: {
-                filter: { domain: this.domain },
-                exclude_entities: this.items.map((item) => item.entity),
-              },
-            }}
-            .required=${false}
-            @value-changed=${this.add}
-          ></ha-selector>`,
-        )
-      }
+      <rp-editor-list
+        .hass=${this.hass}
+        .texts=${this.texts}
+        .rows=${this.items.map((item) => this.rowOf(item))}
+        .details=${"toggle"}
+        .open=${this.open}
+        .group=${this.group}
+        .addLabel=${this.addLabel}
+        .addSelector=${{
+          entity: {
+            filter: { domain: this.domain },
+            exclude_entities: this.items.map((item) => item.entity),
+          },
+        }}
+        @keys-changed=${this.arrange}
+        @row-toggled=${this.toggle}
+      >
+        ${opened ? this.renderDetails(opened) : nothing}
+      </rp-editor-list>
     `;
   }
 
-  private renderItem(item: DraftItem, index: number): TemplateResult {
-    const { texts } = this;
-    const isOpen = this.open === item.entity;
-    const name =
-      item.name || this.hass.states[item.entity]?.attributes.friendly_name || item.entity;
-    return html`
-      <li data-entity=${item.entity}>
-        <div class="row">
-          ${
-            item.color
-              ? html`<span class="dot" style="background:rgb(${item.color.join(",")})"></span>`
-              : nothing
-          }
-          <button
-            class="text"
-            aria-expanded=${isOpen}
-            data-entity=${item.entity}
-            @click=${this.toggle}
-          >
-            <span class="name">${name}</span>
-            <span class="entity">${item.entity}</span>
-          </button>
-          <rp-editor-row-tools
-            data-index=${index}
-            .texts=${texts}
-            .isFirst=${index === 0}
-            .isLast=${index === this.items.length - 1}
-            @row-moved=${this.move}
-            @row-removed=${this.removeItem}
-          ></rp-editor-row-tools>
-          <rp-icon .path=${isOpen ? mdiChevronUp : mdiChevronDown}></rp-icon>
-        </div>
-        ${isOpen ? this.renderDetails(item, index) : nothing}
-      </li>
-    `;
+  private rowOf(item: DraftItem | DraftDoorbell): ListRow {
+    const { entity, name } = item;
+    const color = "color" in item ? item.color : undefined;
+    return {
+      key: entity,
+      title: name || this.hass.states[entity]?.attributes.friendly_name || entity,
+      subtitle: entity,
+      color: color && `rgb(${color.join(",")})`,
+    };
   }
 
-  private renderDetails(item: DraftItem, index: number): TemplateResult {
-    const schema = [
-      { name: "name", selector: { text: {} } },
-      { name: "icon", selector: { icon: {} }, context: { icon_entity: "entity" } },
-      ...(this.withCamera
-        ? [{ name: "camera", selector: { entity: { filter: { domain: "camera" } } } }]
-        : []),
-    ];
+  private renderDetails(item: DraftItem | DraftDoorbell): TemplateResult {
     return html`
-      <div class="details">
-        <ha-form
-          data-index=${index}
+      <div class="details" slot=${item.entity}>
+        <rp-editor-fields
           .hass=${this.hass}
+          .texts=${this.texts}
           .data=${item}
-          .schema=${schema}
-          .computeLabel=${this.label}
-          @value-changed=${this.change}
-        ></ha-form>
+          .fields=${this.withCamera ? [...FIELDS, CAMERA_FIELD] : FIELDS}
+          @fields-changed=${this.change}
+        ></rp-editor-fields>
         ${
           this.withColor
             ? html`<rp-editor-color
-                data-index=${index}
                 .texts=${this.texts}
-                .value=${item.color}
+                .value=${"color" in item ? item.color : undefined}
                 @color-selected=${this.changeColor}
               ></rp-editor-color>`
             : nothing
@@ -178,63 +102,33 @@ export class EditorItems extends LitElement {
     `;
   }
 
-  private get label(): (field: { name: string }) => string {
-    const { texts } = this;
-    const labels: Record<string, string> = {
-      name: texts.item_name,
-      icon: texts.icon,
-      camera: texts.doorbell_camera,
-    };
-    return ({ name }) => labels[name] ?? name;
+  private toggle({ detail }: CustomEvent<string>): void {
+    this.open = this.open === detail ? undefined : detail;
   }
 
-  private toggle(event: Event): void {
-    const { entity } = (event.currentTarget as HTMLElement).dataset;
-    this.open = this.open === entity ? undefined : entity;
+  private arrange({ detail }: CustomEvent<readonly string[]>): void {
+    const known = new Map(this.items.map((item) => [item.entity, item]));
+    this.announce(detail.map((entity) => known.get(entity) ?? { entity }));
   }
 
-  private add(event: CustomEvent<{ value?: string }>): void {
-    event.stopPropagation();
-    const entity = event.detail.value;
-    if (!entity || this.items.some((item) => item.entity === entity)) return;
-    this.announce([...this.items, { entity }]);
+  private change({ detail }: CustomEvent<Partial<DraftDoorbell>>): void {
+    this.replace((item) => ({ ...item, ...detail }));
   }
 
-  private change(event: CustomEvent<{ value: DraftItem }>): void {
-    event.stopPropagation();
-    const index = indexOf(event);
-    this.announce(
-      this.items.map((item, at) => (at === index ? { ...item, ...event.detail.value } : item)),
+  private changeColor({ detail }: CustomEvent<Color | undefined>): void {
+    this.replace(({ color: _, ...item }: DraftItem) =>
+      detail ? { ...item, color: detail } : item,
     );
   }
 
-  private changeColor(event: CustomEvent<Color | undefined>): void {
-    const index = indexOf(event);
-    this.announce(
-      this.items.map((item, at) => {
-        if (at !== index) return item;
-        const { color: _, ...others } = item;
-        return event.detail ? { ...others, color: event.detail } : others;
-      }),
-    );
+  private replace(change: (item: DraftItem) => DraftItem): void {
+    this.announce(this.items.map((item) => (item.entity === this.open ? change(item) : item)));
   }
 
-  private removeItem(event: Event): void {
-    const index = indexOf(event);
-    this.announce(this.items.filter((_, at) => at !== index));
-  }
-
-  private move(event: CustomEvent<number>): void {
-    this.announce(moveRow(this.items, indexOf(event), event.detail));
-  }
-
-  private announce(items: readonly DraftItem[]): void {
-    this.dispatchEvent(new CustomEvent("items-changed", { detail: items }));
+  private announce(detail: readonly DraftItem[]): void {
+    this.dispatchEvent(new CustomEvent("items-changed", { detail }));
   }
 }
-
-const indexOf = (event: Event): number =>
-  Number((event.currentTarget as HTMLElement).dataset["index"]);
 
 declare global {
   interface HTMLElementTagNameMap {

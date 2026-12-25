@@ -1,7 +1,13 @@
 import { html, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
+import { entityField, switchField, textField } from "./fields";
 import type { DraftHeating } from "./protocol.generated";
 import { EditorSections } from "./sections";
+
+const sensorField = (
+  name: "temperature" | "humidity",
+  label: "temperature" | "humidity" | "heating_temperature" | "heating_humidity",
+) => entityField(name, { domain: "sensor", device_class: name }, label);
 
 /** The heating sections of a room. */
 @customElement("rp-editor-heating")
@@ -14,39 +20,23 @@ export class EditorHeating extends EditorSections<DraftHeating> {
   }
 
   protected override renderContent(section: DraftHeating, index: number): TemplateResult {
-    const sensor = (name: string): object => ({
-      name,
-      selector: { entity: { filter: { domain: "sensor", device_class: name } } },
-    });
-    const schema = [
-      { name: "name", selector: { text: {} } },
-      { name: "climate", selector: { entity: { filter: { domain: "climate" } } } },
-      ...(section.climate ? [{ name: "climate_target", selector: { boolean: {} } }] : []),
-      sensor("temperature"),
-      sensor("humidity"),
-    ];
+    const usesArea = this.hasArea && index === 0;
     return html`
-      <ha-form
+      <rp-editor-fields
         data-index=${index}
         .hass=${this.hass}
-        .data=${section.climate ? { climate_target: true, ...section } : section}
-        .schema=${schema}
-        .computeLabel=${this.labels(this.hasArea && index === 0)}
-        @value-changed=${this.changeFields}
-      ></ha-form>
+        .texts=${this.texts}
+        .data=${{ climate_target: true, ...section }}
+        .fields=${[
+          textField("name", "heating_name"),
+          entityField("climate", { domain: "climate" }),
+          ...(section.climate ? [switchField("climate_target")] : []),
+          sensorField("temperature", usesArea ? "temperature" : "heating_temperature"),
+          sensorField("humidity", usesArea ? "humidity" : "heating_humidity"),
+        ]}
+        @fields-changed=${this.changeFields}
+      ></rp-editor-fields>
     `;
-  }
-
-  private labels(usesArea: boolean): (field: { name: string }) => string {
-    const { texts } = this;
-    const labels: Record<string, string> = {
-      name: texts.heating_name,
-      climate: texts.climate,
-      climate_target: texts.climate_target,
-      temperature: usesArea ? texts.temperature : texts.heating_temperature,
-      humidity: usesArea ? texts.humidity : texts.heating_humidity,
-    };
-    return ({ name }) => labels[name] ?? name;
   }
 }
 

@@ -2,27 +2,33 @@ import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { completeLayout, type RoomLayout } from "#domain";
 import { buttonReset } from "#ui";
+import { entityField, type Field, sliderField, switchField } from "./fields";
 import type { Hass } from "./hass";
 import type { DraftDoorbell, RoomDraft, SharedConfig } from "./protocol.generated";
 import { DOORBELL_DOMAINS, LANGUAGES, OPENING_DOMAINS } from "./protocol.generated";
 import type { Group } from "./shared-config";
+import { cardStyles } from "./styles";
 import type { EditorTexts } from "./texts";
+import "./fields";
 import "./items";
 import "./layout";
+import "./list";
 
 const PRESETS = ["none", "frost", "eco", "comfort", "boost", "away", "sleep"];
 
-const pixelField = (name: keyof SharedConfig, max: number, min = 0): object => ({
-  name,
-  selector: { number: { min, max, step: 2, mode: "slider", unit_of_measurement: "px" } },
-});
-const TAB_NAMES_FIELD = { name: "tab_names", selector: { boolean: {} } };
-const SPACING_FIELDS = [
-  pixelField("top_spacing", 40),
-  pixelField("section_spacing", 40),
-  pixelField("popup_spacing", 120),
-];
-const SIZE_FIELDS = [pixelField("button_size", 72, 24), pixelField("tab_size", 72, 24)];
+/** Groups that are nothing but a form. */
+const FORMS = {
+  clock: [switchField("clock")],
+  spacing: [
+    sliderField("top_spacing", "px", [0, 40, 2]),
+    sliderField("section_spacing", "px", [0, 40, 2]),
+    sliderField("popup_spacing", "px", [0, 120, 2]),
+  ],
+  sizes: [
+    sliderField("button_size", "px", [24, 72, 2]),
+    sliderField("tab_size", "px", [24, 72, 2]),
+  ],
+} satisfies Partial<Record<Group, readonly Field[]>>;
 
 /**
  * One group of settings that exist globally and for each room. Fires
@@ -33,9 +39,12 @@ const SIZE_FIELDS = [pixelField("button_size", 72, 24), pixelField("tab_size", 7
 export class EditorShared extends LitElement {
   static override styles = [
     buttonReset,
+    cardStyles,
     css`
       :host {
-        display: block;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
       }
       header {
         display: flex;
@@ -44,11 +53,9 @@ export class EditorShared extends LitElement {
         gap: 8px;
         min-height: 36px;
       }
+      h2,
       h3 {
         flex: 1;
-        margin: 0;
-        font-size: 14px;
-        font-weight: 500;
       }
       .choice {
         display: flex;
@@ -70,17 +77,6 @@ export class EditorShared extends LitElement {
         background: var(--primary-color);
         color: var(--text-primary-color, #ffffff);
       }
-      .fields {
-        display: flex;
-        flex-direction: column;
-        gap: 16px;
-        margin-top: 8px;
-      }
-      p {
-        margin: -8px 0 0;
-        color: var(--secondary-text-color);
-        font-size: 13px;
-      }
     `,
   ];
 
@@ -90,24 +86,31 @@ export class EditorShared extends LitElement {
   @property({ attribute: false }) config: SharedConfig = {};
   /** `undefined` for the global settings themselves, which have nothing to follow. */
   @property({ attribute: false }) following?: boolean;
+  /** Whether it is all there is in its card, whose heading it has then. */
+  @property({ attribute: false }) isCard = false;
   @property({ attribute: false }) isPage = false;
   /** Rooms that can be tabs. */
   @property({ attribute: false }) others: readonly RoomDraft[] = [];
 
   protected override render(): TemplateResult {
-    const { texts, group, following } = this;
+    const { following, isCard } = this;
+    const title = this.texts[`group_${this.group}`];
     return html`
       <header>
-        <h3>${texts[`group_${group}`]}</h3>
-        ${
-          following === undefined
-            ? nothing
-            : html`<div class="choice" role="radiogroup" aria-label=${texts[`group_${group}`]}>
-                ${this.renderChoice(true, texts.global)} ${this.renderChoice(false, this.isPage ? texts.own_page : texts.own)}
-              </div>`
-        }
+        ${isCard ? html`<h2>${title}</h2>` : html`<h3>${title}</h3>`}
+        ${following === undefined ? nothing : this.renderChoices(title)}
       </header>
-      ${following ? nothing : html`<div class="fields">${this.renderFields()}</div>`}
+      ${following ? nothing : this.renderGroup()}
+    `;
+  }
+
+  private renderChoices(title: string): TemplateResult {
+    const { texts } = this;
+    return html`
+      <div class="choice" role="radiogroup" aria-label=${title}>
+        ${this.renderChoice(true, texts.global)}
+        ${this.renderChoice(false, this.isPage ? texts.own_page : texts.own)}
+      </div>
     `;
   }
 
@@ -124,65 +127,92 @@ export class EditorShared extends LitElement {
     `;
   }
 
-  private renderFields(): TemplateResult {
-    const { texts } = this;
-    switch (this.group) {
-      case "language":
-        return html`${this.renderForm([this.languageField])}
-          <p>${texts.language_help}</p>`;
+  private renderGroup(): TemplateResult {
+    const { config, group, texts } = this;
+    switch (group) {
       case "clock":
-        return this.renderForm([{ name: "clock", selector: { boolean: {} } }]);
+        return this.renderFields(FORMS.clock);
+      case "spacing":
+        return html`${this.renderFields(FORMS.spacing)}
+          <p>${texts.spacing_help}</p>`;
+      case "sizes":
+        return html`${this.renderFields(FORMS.sizes)}
+          <p>${texts.sizes_help}</p>`;
+      case "language":
+        return html`${this.renderFields([this.languageField])}
+          <p>${texts.language_help}</p>`;
       case "layout":
         return html`
           <rp-editor-layout
             .texts=${texts}
-            .layout=${completeLayout(this.config.layout)}
+            .layout=${completeLayout(config.layout)}
             @layout-changed=${this.changeLayout}
           ></rp-editor-layout>
           <p>${texts.layout_help}</p>
         `;
-      case "spacing":
-        return html`${this.renderForm(SPACING_FIELDS)}
-          <p>${texts.spacing_help}</p>`;
-      case "sizes":
-        return html`${this.renderForm(SIZE_FIELDS)}
-          <p>${texts.sizes_help}</p>`;
       case "climate_presets":
-        return this.renderForm([
-          {
-            name: "climate_presets",
-            selector: {
-              select: { options: PRESETS, multiple: true, custom_value: true, reorder: true },
-            },
-          },
-        ]);
-      case "notifications":
-        return this.renderNotifications();
+        return html`
+          ${this.renderPresets()}
+          <p>${texts.climate_presets_help}</p>
+        `;
       case "tabs":
         return html`
-          ${this.others.length > 0 ? this.renderForm([this.linksField, TAB_NAMES_FIELD]) : nothing}
+          ${this.others.length > 0 ? this.renderTabs() : nothing}
           <p>${texts.tabs_help}</p>
         `;
+      case "notifications":
+        return this.renderNotifications();
     }
+  }
+
+  private renderPresets(): TemplateResult {
+    const { climate_presets: chosen = [] } = this.config;
+    const options = PRESETS.filter((preset) => !chosen.includes(preset));
+    return html`
+      <rp-editor-list
+        data-list="climate_presets"
+        .hass=${this.hass}
+        .texts=${this.texts}
+        .rows=${chosen.map((preset) => ({ key: preset, title: preset }))}
+        .addLabel=${this.texts.add_preset}
+        .addSelector=${{ select: { mode: "dropdown", custom_value: true, options } }}
+        @keys-changed=${this.changePresets}
+      ></rp-editor-list>
+    `;
+  }
+
+  private renderTabs(): TemplateResult {
+    const { links = [] } = this.config;
+    const names = new Map(this.others.map(({ slug, name }) => [slug, name]));
+    const options = this.others
+      .filter(({ slug }) => slug && !links.includes(slug))
+      .map(({ slug, name }) => ({ value: slug, label: name }));
+    return html`
+      <rp-editor-list
+        data-list="links"
+        .hass=${this.hass}
+        .texts=${this.texts}
+        .rows=${links
+          .filter((slug) => names.has(slug))
+          .map((slug) => ({ key: slug, title: names.get(slug), subtitle: `/wall/${slug}` }))}
+        .addLabel=${this.texts.add_tab}
+        .addSelector=${options.length > 0 ? { select: { mode: "dropdown", options } } : undefined}
+        @keys-changed=${this.changeTabs}
+      ></rp-editor-list>
+      ${this.renderFields([switchField("tab_names")])}
+    `;
   }
 
   private renderNotifications(): TemplateResult {
     const { texts, config } = this;
     return html`
-      ${this.renderForm([
-        {
-          name: "openings_after",
-          selector: {
-            number: { min: 0, max: 60, step: 5, mode: "slider", unit_of_measurement: "min" },
-          },
-        },
+      ${this.renderFields([
+        sliderField("openings_after", "min", [0, 60, 5]),
         ...(config.openings_after
           ? [
               {
                 name: "openings_ignored",
-                selector: {
-                  entity: { multiple: true, filter: { domain: OPENING_DOMAINS } },
-                },
+                selector: { entity: { multiple: true, filter: { domain: OPENING_DOMAINS } } },
               },
             ]
           : []),
@@ -197,21 +227,15 @@ export class EditorShared extends LitElement {
         .withCamera=${true}
         @items-changed=${this.changeDoorbells}
       ></rp-editor-items>
-      ${this.renderForm([
-        { name: "announce", selector: { boolean: {} } },
-        ...(config.announce
-          ? [{ name: "tts_engine", selector: { entity: { filter: { domain: "tts" } } } }]
-          : []),
+      ${this.renderFields([
+        switchField("announce"),
+        ...(config.announce ? [entityField("tts_engine", { domain: "tts" })] : []),
       ])}
       <p>${texts.notifications_help}</p>
     `;
   }
 
-  private changeDoorbells(event: CustomEvent<readonly DraftDoorbell[]>): void {
-    this.announce({ doorbells: event.detail });
-  }
-
-  private get languageField(): object {
+  private get languageField(): Field {
     const names = { system: this.texts.language_system, de: "Deutsch", en: "English" };
     const options = LANGUAGES.map((value) => ({ value, label: names[value] }));
     return {
@@ -221,29 +245,16 @@ export class EditorShared extends LitElement {
     };
   }
 
-  private get linksField(): object {
-    const options = this.others.map(({ slug, name }) => ({ value: slug, label: name }));
-    return {
-      name: "links",
-      selector: { select: { multiple: true, reorder: true, mode: "dropdown", options } },
-    };
-  }
-
-  private renderForm(schema: readonly object[]): TemplateResult {
+  private renderFields(fields: readonly Field[]): TemplateResult {
     return html`
-      <ha-form
+      <rp-editor-fields
         .hass=${this.hass}
+        .texts=${this.texts}
         .data=${this.config}
-        .schema=${schema}
-        .computeLabel=${this.label}
-        @value-changed=${this.changeFields}
-      ></ha-form>
+        .fields=${fields}
+        @fields-changed=${this.changeFields}
+      ></rp-editor-fields>
     `;
-  }
-
-  private get label(): (field: { name: string }) => string {
-    const { texts } = this;
-    return ({ name }) => texts[name as keyof EditorTexts] ?? name;
   }
 
   private choose(event: Event): void {
@@ -252,18 +263,24 @@ export class EditorShared extends LitElement {
     this.dispatchEvent(new CustomEvent("following-changed", { detail }));
   }
 
-  private changeFields(event: CustomEvent<{ value: SharedConfig }>): void {
-    event.stopPropagation();
-    // Forms return everything they were given, also what others may change.
-    const { value } = event.detail;
-    const changes = Object.entries(value).filter(
-      ([key, field]) => field !== this.config[key as keyof SharedConfig],
-    );
-    this.announce(Object.fromEntries(changes));
+  private changeFields({ detail }: CustomEvent<SharedConfig>): void {
+    this.announce(detail);
   }
 
-  private changeLayout(event: CustomEvent<RoomLayout>): void {
-    this.announce({ layout: event.detail });
+  private changeLayout({ detail }: CustomEvent<RoomLayout>): void {
+    this.announce({ layout: detail });
+  }
+
+  private changePresets({ detail }: CustomEvent<readonly string[]>): void {
+    this.announce({ climate_presets: detail });
+  }
+
+  private changeTabs({ detail }: CustomEvent<readonly string[]>): void {
+    this.announce({ links: detail });
+  }
+
+  private changeDoorbells({ detail }: CustomEvent<readonly DraftDoorbell[]>): void {
+    this.announce({ doorbells: detail });
   }
 
   private announce(detail: SharedConfig): void {

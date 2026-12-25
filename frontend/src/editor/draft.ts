@@ -1,4 +1,3 @@
-import type { RoomLayout, Section } from "#domain";
 import type {
   DraftItem,
   DraftLighting,
@@ -6,8 +5,6 @@ import type {
   RoomDraft,
   RoomSuggestion,
 } from "./protocol.generated";
-
-export type Side = keyof RoomLayout;
 
 /** Something to start with, as an empty page does not explain itself. */
 export const NEW_PAGE: RoomDraft = {
@@ -21,8 +18,12 @@ export const NEW_PAGE: RoomDraft = {
   },
 };
 
+/** Filled in from an area. */
 const LISTS = ["scenes", "covers"] as const;
-export type AreaList = (typeof LISTS)[number];
+type AreaList = (typeof LISTS)[number];
+
+export const isAreaList = (key: string): key is AreaList =>
+  (LISTS as readonly string[]).includes(key);
 
 /** Changes a list, and remembers what was removed from it until it is added again. */
 export function withItems(
@@ -37,6 +38,31 @@ export function withItems(
 export function withLighting(config: RoomConfig, lighting: readonly DraftLighting[]): RoomConfig {
   const ignored = ignoredAfter(config, lightsOf(config), lightsOf({ lighting }));
   return { ...config, lighting, ignored };
+}
+
+/**
+ * Gives a section its lights. One that is new there may have been in another section,
+ * which loses it.
+ */
+export function withLights(
+  sections: readonly DraftLighting[],
+  index: number,
+  lights: readonly DraftItem[],
+): readonly DraftLighting[] {
+  const all = sections.length > 0 ? sections : [{}];
+  const before = new Set(all[index]?.lights?.map(({ entity }) => entity));
+  const elsewhere = new Map(lightsOf({ lighting: all }).map((light) => [light.entity, light]));
+  const taken = new Set(lights.map(({ entity }) => entity));
+  return all.map((section, at) => {
+    if (at !== index) {
+      const { lights: others = [] } = section;
+      return { ...section, lights: others.filter(({ entity }) => !taken.has(entity)) };
+    }
+    const kept = lights.map((light) =>
+      before.has(light.entity) ? light : (elsewhere.get(light.entity) ?? light),
+    );
+    return { ...section, lights: kept };
+  });
 }
 
 export const lightsOf = ({ lighting = [] }: RoomConfig): readonly DraftItem[] =>
@@ -105,18 +131,4 @@ function withoutEmpty<T extends object>(config: T): T {
   return Object.fromEntries(
     Object.entries(config).filter(([, value]) => value !== undefined && value !== ""),
   ) as T;
-}
-
-/** Moves a section to a position, counted without the section itself. */
-export function moveSection(
-  layout: RoomLayout,
-  section: Section,
-  side: Side,
-  index: number,
-): RoomLayout {
-  const without = (column: readonly Section[]): Section[] =>
-    column.filter((other) => other !== section);
-  const moved = { left: without(layout.left), right: without(layout.right) };
-  moved[side].splice(index, 0, section);
-  return moved;
 }

@@ -187,6 +187,12 @@ follows the global one, which is why an empty list of tabs or presets has to be 
 field goes into `SHARED_FIELDS` in `store.py` and into `GROUPS` in `editor/shared-config.ts`. Its default is
 that of `RoomConfig` in `models.py`.
 
+The forms are built from three elements. `rp-editor-list` is every list there is: entities, tabs,
+presets, the layout, and the sections for lights and heating. It answers anything that happens with the
+keys as they should be now, so its owner has nothing else to handle. `rp-editor-fields` wraps Home
+Assistant's form and reports only what changed. `rp-editor-shared` adds the choice between global and
+own settings. Headings and distances come from `styles.ts`.
+
 The preview is the page of the displays in a frame of their size, without a connection of its own.
 The editor hands it a gateway that returns the unsaved room, while everything else is real. So
 there is nothing to keep in sync when the look of a room changes.

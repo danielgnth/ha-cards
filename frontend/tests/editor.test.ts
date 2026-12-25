@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import type { Room } from "#domain";
 import type { HomeAssistantGateway } from "#gateway";
-import { moveSection, withItems, withLighting, withSuggestion } from "../src/editor/draft";
+import { withItems, withLighting, withLights, withSuggestion } from "../src/editor/draft";
 import { createPreviewGateway, PREVIEW_SLUG } from "../src/editor/preview-gateway";
 import type { RoomDraft, SharedConfig } from "../src/editor/protocol.generated";
 import { type Defaults, detach, follow, isFollowing } from "../src/editor/shared-config";
@@ -104,15 +104,6 @@ test("explains errors, also unexpected ones", () => {
   expect(errorText(texts, "timeout")).toBe(texts.error_unknown);
 });
 
-test("moves sections within and between columns", () => {
-  const layout = { left: ["scenes", "lights"], right: ["covers", "climate"] } as const;
-  expect(moveSection(layout, "scenes", "left", 1).left).toEqual(["lights", "scenes"]);
-  expect(moveSection(layout, "climate", "left", 0)).toEqual({
-    left: ["climate", "scenes", "lights"],
-    right: ["covers"],
-  });
-});
-
 test("a room follows the global settings group by group", () => {
   const defaults: Defaults = {
     language: "system",
@@ -146,4 +137,18 @@ test("a room follows the global settings group by group", () => {
     "lights",
     "actions",
   ]);
+});
+
+test("a light that is dragged to another section keeps its name, and is only there", () => {
+  const lamp = { entity: "light.a", name: "Lamp" };
+  const sections = [{ name: "Ceiling", lights: [lamp, { entity: "light.b" }] }, { name: "Corner" }];
+  expect(withLights(sections, 1, [{ entity: "light.a" }])).toEqual([
+    { name: "Ceiling", lights: [{ entity: "light.b" }] },
+    { name: "Corner", lights: [lamp] },
+  ]);
+  // Renamed where it is.
+  expect(withLights([{ lights: [lamp] }], 0, [{ entity: "light.a", name: "New" }])).toEqual([
+    { lights: [{ entity: "light.a", name: "New" }] },
+  ]);
+  expect(withLights([], 0, [lamp])).toEqual([{ lights: [lamp] }]);
 });
