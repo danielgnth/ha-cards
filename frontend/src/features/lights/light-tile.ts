@@ -40,6 +40,12 @@ export class LightTile extends RoomElement {
         font-size: 12px;
         line-height: 15px;
       }
+      /* In the corner, so that the name stays where it is when the light is switched. */
+      .brightness {
+        position: absolute;
+        top: 6px;
+        right: 9px;
+      }
     `,
   ];
 
@@ -66,11 +72,14 @@ export class LightTile extends RoomElement {
     const view = lightView(entity);
     const isOn = this.power.resolve(view.isOn, this.light.entity);
     const name = displayName(this.light, entity);
+    // Whether it is on is visible anyway, so only a screen reader says it.
+    const brightness =
+      view.available && isOn && view.brightness !== undefined
+        ? localize.percent(view.brightness)
+        : undefined;
     const status = !view.available
       ? localize.text("state.unavailable")
-      : isOn && view.brightness !== undefined
-        ? localize.percent(view.brightness)
-        : localize.text(isOn ? "light.on" : "light.off");
+      : (brightness ?? localize.text(isOn ? "light.on" : "light.off"));
     const color = isOn ? (view.color ?? "var(--rp-light)") : "var(--rp-text-muted)";
     return html`
       <button
@@ -94,7 +103,8 @@ export class LightTile extends RoomElement {
           ></rp-icon>
         </span>
         <span class="name">${name}</span>
-        <span class="status">${status}</span>
+        ${view.available ? nothing : html`<span class="status">${status}</span>`}
+        ${brightness ? html`<span class="status brightness">${brightness}</span>` : nothing}
         <rp-ripple></rp-ripple>
       </button>
     `;
