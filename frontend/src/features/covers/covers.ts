@@ -114,8 +114,12 @@ export class Covers extends RoomElement {
   /** A single cover needs these only if its card, which has the same, is not shown. */
   private moveButtons(isCollapsed: boolean): readonly BarButton[] {
     const { room, localize } = this.session;
-    const isSingle = room.covers.length <= 1 && room.cover_targets.length === 1;
-    if (room.cover_targets.length === 0 || (isSingle && !isCollapsed)) return [];
+    const [shown, ...others] = room.covers;
+    const [target, ...more] = room.cover_targets;
+    const isSingle = others.length + more.length === 0;
+    // They may move another one than is shown, such as a slower variant of it.
+    const hasSame = isSingle && !isCollapsed && shown?.entity === target;
+    if (!target || hasSame) return [];
     const button = (key: "open" | "close", icon: string, sign: string): BarButton => {
       const short = localize.text(`cover.${key}`);
       // On their own, the two shutters look too much alike.
