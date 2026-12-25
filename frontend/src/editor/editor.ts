@@ -163,6 +163,11 @@ export class RoomPanelsEditor extends LitElement {
     this.previewed = undefined;
   }
 
+  /** What comes back after it was left starts nothing. It catches up when it is put back. */
+  protected override shouldUpdate(): boolean {
+    return this.isConnected;
+  }
+
   /** Asks before closing the page while something is not saved. */
   handleEvent(event: Event): void {
     if (this.workspace.hasChanges) event.preventDefault();
