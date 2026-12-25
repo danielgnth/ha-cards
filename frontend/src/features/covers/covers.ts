@@ -34,7 +34,11 @@ export class Covers extends RoomElement {
     (id) => this.find(id) !== undefined,
   );
   /** All covers, for a room that shows only the heading. */
-  private readonly list = new LazyPopup<true>(this, () => import("#popup"));
+  private readonly list = new LazyPopup<true>(
+    this,
+    () => import("#popup"),
+    () => this.isCollapsed,
+  );
 
   /** The tiles watch their own cover. */
   protected override entityIds(): readonly string[] {
@@ -47,10 +51,10 @@ export class Covers extends RoomElement {
   }
 
   protected override render(): TemplateResult {
-    const { room, localize } = this.session;
+    const { localize } = this.session;
     const title = localize.text("cover.title");
     const selected = this.find(this.popup.subject);
-    const isCollapsed = room.covers_collapsed && room.covers.length > 0;
+    const { isCollapsed } = this;
     return html`
       <rp-section
         .icon=${mdiWindowShutterOpen}
@@ -66,7 +70,7 @@ export class Covers extends RoomElement {
         ${isCollapsed ? nothing : this.renderCovers()}
       </rp-section>
       ${
-        isCollapsed && this.list.subject
+        this.list.subject
           ? compactPopup(this.list, title, localize.text("popup.close"), this.renderCovers())
           : nothing
       }
@@ -83,6 +87,11 @@ export class Covers extends RoomElement {
           : nothing
       }
     `;
+  }
+
+  private get isCollapsed(): boolean {
+    const { covers, covers_collapsed } = this.session.room;
+    return covers_collapsed && covers.length > 0;
   }
 
   private renderCovers(): TemplateResult {

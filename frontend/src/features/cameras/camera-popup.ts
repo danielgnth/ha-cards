@@ -9,7 +9,7 @@ import { LazyPopup, RoomElement } from "#session";
 export class CameraPopup extends RoomElement {
   @property({ attribute: false }) camera?: RoomEntity | undefined;
 
-  private readonly popup = new LazyPopup<RoomEntity>(this, () => import("./dialog/camera-dialog"));
+  private readonly popup = new LazyPopup<string>(this, () => import("./dialog/camera-dialog"));
 
   protected override entityIds(): readonly string[] {
     return [];
@@ -17,14 +17,16 @@ export class CameraPopup extends RoomElement {
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
-    if (!changed.has("camera")) return;
-    if (this.camera) void this.popup.open(this.camera);
+    const { entity } = this.camera ?? {};
+    // The same camera comes as a new object whenever anything else on the page changes.
+    if (!changed.has("camera") || entity === changed.get("camera")?.entity) return;
+    if (entity) void this.popup.open(entity);
     else this.popup.close();
   }
 
   protected override render(): TemplateResult | typeof nothing {
-    const camera = this.popup.subject;
-    if (!camera) return nothing;
+    const { camera } = this;
+    if (!camera || camera.entity !== this.popup.subject) return nothing;
     // A new element for another camera, as the video belongs to the one it started with.
     return html`${keyed(
       camera.entity,

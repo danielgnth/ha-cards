@@ -1,5 +1,5 @@
 import { mdiCctv } from "@mdi/js";
-import { css, html, type TemplateResult } from "lit";
+import { css, html, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, state } from "lit/decorators.js";
 import { RoomElement } from "#session";
 import type { CameraTile } from "./camera-tile";
@@ -30,6 +30,12 @@ export class Cameras extends RoomElement {
   /** The tiles watch their own camera. */
   protected override entityIds(): readonly string[] {
     return [];
+  }
+
+  protected override willUpdate(changed: PropertyValues<this>): void {
+    super.willUpdate(changed);
+    const { cameras } = this.session.room;
+    if (!cameras.some(({ entity }) => entity === this.selected)) this.selected = undefined;
   }
 
   protected override render(): TemplateResult {

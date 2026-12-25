@@ -95,7 +95,11 @@ export class Status extends RoomElement {
   ];
 
   @state() private status?: HouseStatus;
-  private readonly popup = new LazyPopup<StatusCheck>(this, () => import("#popup"));
+  private readonly popup = new LazyPopup<StatusCheck>(
+    this,
+    () => import("#popup"),
+    (check) => this.session.room.status.checks.includes(check),
+  );
   private subscription?: {
     readonly house: House;
     readonly key: string;

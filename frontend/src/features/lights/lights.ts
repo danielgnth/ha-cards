@@ -33,7 +33,11 @@ export class Lights extends RoomElement {
     (id) => this.find(id) !== undefined,
   );
   /** All lights, for a room that shows only the heading. */
-  private readonly list = new LazyPopup<true>(this, () => import("#popup"));
+  private readonly list = new LazyPopup<true>(
+    this,
+    () => import("#popup"),
+    () => this.lighting.lights_collapsed,
+  );
 
   /** The tiles watch their own light, this element only lays them out. */
   protected override entityIds(): readonly string[] {
@@ -60,7 +64,7 @@ export class Lights extends RoomElement {
         ${isCollapsed ? nothing : this.renderLights()}
       </rp-section>
       ${
-        isCollapsed && this.list.subject
+        this.list.subject
           ? compactPopup(this.list, title, localize.text("popup.close"), this.renderLights())
           : nothing
       }

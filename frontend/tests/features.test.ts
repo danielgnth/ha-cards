@@ -1,7 +1,14 @@
 import { mdiPalette } from "@mdi/js";
 import type { LitElement } from "lit";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { EntityState, HouseStatus, Room, RoomHeating, StatusRequest } from "#domain";
+import type {
+  EntityState,
+  HouseStatus,
+  Room,
+  RoomHeating,
+  RoomLighting,
+  StatusRequest,
+} from "#domain";
 import { createRoomActions } from "#gateway";
 import type { RoomSession } from "#session";
 import { evenRows } from "#ui";
@@ -170,6 +177,16 @@ describe("all lights", () => {
     popup.dispatchEvent(new CustomEvent("closed"));
     await element.updateComplete;
     expect(tiles()).toHaveLength(0);
+
+    // Shown on the page for a while, it does not come back by itself.
+    await pressHeading(element);
+    await vi.waitFor(() => query(element, "rp-popup"));
+    const { lighting: before } = element as unknown as { lighting: RoomLighting };
+    Object.assign(element, { lighting: { ...before, lights_collapsed: false } });
+    await element.updateComplete;
+    Object.assign(element, { lighting: before });
+    await element.updateComplete;
+    expect(element.shadowRoot?.querySelector("rp-popup")).toBeNull();
   });
 });
 
