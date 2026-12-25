@@ -190,6 +190,28 @@ test("adds an entity with Home Assistant's picker", async ({ page }) => {
   await expect(lights.locator("li")).toHaveCount(0);
 });
 
+test("changes the size of the buttons and tabs", async ({ page }, testInfo) => {
+  const height = async (locator: Locator): Promise<number> =>
+    locator.evaluate((element) => (element as HTMLElement).offsetHeight);
+  const button = preview(page).locator("rp-button-bar button").first();
+  const tab = preview(page).locator("rp-tabs button").first();
+  expect([await height(button), await height(tab)]).toEqual([32, 36]);
+  await group(page, "sizes").getByRole("radio", { name: "This room" }).click();
+  for (const slider of await group(page, "sizes").getByRole("slider").all()) {
+    await slider.focus();
+    for (let step = 0; step < 8; step++) await page.keyboard.press("ArrowRight");
+  }
+  await expect.poll(() => height(button)).toBe(48);
+  await expect.poll(() => height(tab)).toBe(52);
+  // Still in one line, and nothing is cut off.
+  const bar = preview(page).locator("rp-button-bar").first();
+  expect(await bar.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("editor-sizes.png") });
+  await editor(page).locator(".discard").click();
+  await expect.poll(() => height(button)).toBe(32);
+});
+
 test("creates and deletes a room", async ({ page }) => {
   await editor(page).getByRole("button", { name: "New room" }).click();
   const name = editor(page).locator("rp-editor-form").getByRole("textbox", { name: /^Name/ });

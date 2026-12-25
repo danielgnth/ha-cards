@@ -35,7 +35,8 @@ Needs Home Assistant 2026.10 or newer.
 
 Rooms can be changed at any time. Open displays update on their own.
 
-**Global settings** apply to all rooms: language, arrangement, spacing, clock, presets and tabs. Each
+**Global settings** apply to all rooms: language, arrangement, spacing, button
+sizes, clock, presets and tabs. Each
 room follows them, or has its own when you choose **This room** there.
 
 | Setting                                   | Use                                                                                                                                             |
@@ -43,6 +44,7 @@ room follows them, or has its own when you choose **This room** there.
 | Area                                      | Its temperature and humidity sensors are used, also when you change them later in the settings of the area. The fields for sensors replace them |
 | Arrangement                               | Drag the sections within and between two columns. Narrow displays show the left column first, then the right one                                |
 | Spacing                                   | At the very top, between the sections, and above popups that fill the display                                                                   |
+| Button sizes                              | Of the buttons next to headings, such as “All off”, and of the tabs. Text and icons grow with them                                              |
 | Language                                  | Of the displays: German, English, or the one of Home Assistant (**Settings → System → General**). Also applies to tabs                          |
 | Clock                                     | In the top right, in the time zone of Home Assistant                                                                                            |
 | Scenes                                    | Order, name, icon and color can be set for each scene. The one activated last is highlighted, no matter how it was activated                    |

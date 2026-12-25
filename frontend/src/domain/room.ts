@@ -101,6 +101,9 @@ export interface Room {
   readonly top_spacing: number;
   /** Above a popup that fills the display. */
   readonly popup_spacing: number;
+  /** Height of the buttons next to headings, in pixels. The rest of them grows with it. */
+  readonly button_size: number;
+  readonly tab_size: number;
   readonly scenes: readonly RoomScene[];
   readonly lighting: readonly RoomLighting[];
   readonly covers: readonly RoomCover[];

@@ -23,7 +23,7 @@ export class Section extends LitElement {
       align-items: center;
       gap: 10px;
       /* The same for every section, whatever is in it. */
-      min-height: 32px;
+      min-height: max(32px, var(--rp-button-height, 32px));
       padding: 0 4px 6px;
       color: var(--rp-text-muted);
       --rp-icon-size: 18px;

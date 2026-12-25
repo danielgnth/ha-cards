@@ -11,6 +11,8 @@ export interface SharedConfig {
   readonly section_spacing?: number;
   readonly top_spacing?: number;
   readonly popup_spacing?: number;
+  readonly button_size?: number;
+  readonly tab_size?: number;
   readonly climate_presets?: readonly string[];
   readonly links?: readonly string[];
   readonly tab_names?: boolean;
@@ -25,6 +27,7 @@ export const GROUPS = {
   clock: ["clock"],
   layout: ["layout"],
   spacing: ["section_spacing", "top_spacing", "popup_spacing"],
+  sizes: ["button_size", "tab_size"],
   climate_presets: ["climate_presets"],
   tabs: ["links", "tab_names"],
 } as const satisfies Record<string, readonly (keyof SharedConfig)[]>;

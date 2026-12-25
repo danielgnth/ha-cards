@@ -62,7 +62,7 @@ export class RoomView extends LitElement {
   protected override render(): TemplateResult {
     const { home } = this;
     return html`
-      <div class="page" style=${home ? spacing(home) : nothing}>
+      <div class="page" style=${home ? measures(home) : nothing}>
         ${home ? this.renderTop(home) : nothing}
         <rp-room-content
           .gateway=${this.gateway}
@@ -113,11 +113,13 @@ export class RoomView extends LitElement {
  * Popups are inside of the page, so they inherit this too. After an update, and until
  * the restart, Home Assistant may not know a setting yet. The defaults then apply.
  */
-const spacing = (room: Room): string =>
+const measures = (room: Room): string =>
   Object.entries({
     "--rp-top-space": room.top_spacing,
     "--rp-section-space": room.section_spacing,
     "--rp-popup-space": room.popup_spacing,
+    "--rp-button-height": room.button_size,
+    "--rp-tab-height": room.tab_size,
   })
     .filter(([, pixels]) => Number.isFinite(pixels))
     .map(([name, pixels]) => `${name}:${pixels}px`)

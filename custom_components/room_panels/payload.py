@@ -79,6 +79,8 @@ async def async_room_payload(
         "section_spacing": room.section_spacing,
         "top_spacing": room.top_spacing,
         "popup_spacing": room.popup_spacing,
+        "button_size": room.button_size,
+        "tab_size": room.tab_size,
         "scenes": [
             {**item_payload(scene), "color": scene.color} for scene in room.scenes
         ],

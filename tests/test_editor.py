@@ -74,6 +74,7 @@ async def test_rooms_follow_the_defaults_unless_they_set_their_own(
         "clock": True,
         "language": "de",
         "section_spacing": 0,
+        "button_size": 48,
         "links": ["garden"],
         "climate_presets": ["eco"],
         "layout": {"left": ["covers"], "right": []},
@@ -86,6 +87,7 @@ async def test_rooms_follow_the_defaults_unless_they_set_their_own(
 
     living_room, office = rooms()["living_room"], rooms()["office"]
     assert (living_room.clock, living_room.section_spacing) == (True, 0)
+    assert (living_room.button_size, living_room.tab_size) == (48, 36)
     assert living_room.layout["left"] == ["covers"]
     assert living_room.climate_presets == ("eco",)
     # Set to none, which is not the same as not set.
@@ -112,6 +114,7 @@ async def test_rooms_follow_the_defaults_unless_they_set_their_own(
     [
         {"section_spacing": -1},
         {"top_spacing": 999},
+        {"button_size": 4},
         {"heating": [{"climate": "a.b"}]},
         {"language": "xx"},
     ],

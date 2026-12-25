@@ -8,6 +8,7 @@ from .const import (
     CONF_ACTIONS,
     CONF_AREA,
     CONF_BATTERY_BELOW,
+    CONF_BUTTON_SIZE,
     CONF_CAMERAS,
     CONF_CLIMATE,
     CONF_CLIMATE_PRESETS,
@@ -39,12 +40,15 @@ from .const import (
     CONF_STATUS_IGNORED,
     CONF_TAB_NAME,
     CONF_TAB_NAMES,
+    CONF_TAB_SIZE,
     CONF_TEMPERATURE,
     CONF_TOP_SPACING,
     DEFAULT_BATTERY_BELOW,
+    DEFAULT_BUTTON_SIZE,
     DEFAULT_POPUP_SPACING,
     DEFAULT_ROOM_ICON,
     DEFAULT_SECTION_SPACING,
+    DEFAULT_TAB_SIZE,
     DEFAULT_TOP_SPACING,
     LANGUAGE_SYSTEM,
 )
@@ -143,6 +147,9 @@ class RoomConfig:
     section_spacing: int = DEFAULT_SECTION_SPACING
     top_spacing: int = DEFAULT_TOP_SPACING
     popup_spacing: int = DEFAULT_POPUP_SPACING
+    button_size: int = DEFAULT_BUTTON_SIZE
+    """Height of the buttons next to headings."""
+    tab_size: int = DEFAULT_TAB_SIZE
     scenes: tuple[RoomItem, ...] = ()
     lighting: tuple[RoomLighting, ...] = ()
     covers: tuple[RoomItem, ...] = ()
@@ -187,6 +194,8 @@ class RoomConfig:
             section_spacing=config.get(CONF_SECTION_SPACING, DEFAULT_SECTION_SPACING),
             top_spacing=config.get(CONF_TOP_SPACING, DEFAULT_TOP_SPACING),
             popup_spacing=config.get(CONF_POPUP_SPACING, DEFAULT_POPUP_SPACING),
+            button_size=config.get(CONF_BUTTON_SIZE, DEFAULT_BUTTON_SIZE),
+            tab_size=config.get(CONF_TAB_SIZE, DEFAULT_TAB_SIZE),
             scenes=items(CONF_SCENES),
             lighting=tuple(
                 RoomLighting.from_config(section)

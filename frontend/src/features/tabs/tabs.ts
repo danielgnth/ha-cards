@@ -20,6 +20,7 @@ export class Tabs extends LitElement {
         display: flex;
         gap: 6px;
         overflow-x: auto;
+        --height: var(--rp-tab-height, 36px);
         scrollbar-width: none;
       }
       nav::-webkit-scrollbar {
@@ -34,18 +35,18 @@ export class Tabs extends LitElement {
         justify-content: center;
         gap: 6px;
         box-sizing: border-box;
-        min-width: 44px;
-        height: 36px;
-        padding: 0 12px;
-        border-radius: 18px;
+        min-width: calc(var(--height) * 1.22);
+        height: var(--height);
+        padding: 0 calc(var(--height) / 3);
+        border-radius: calc(var(--height) / 2);
         background: var(--rp-control);
-        font-size: 14px;
+        font-size: calc(5px + var(--height) / 4);
         font-weight: 500;
         white-space: nowrap;
         transition:
           background-color 180ms ease-in-out,
           color 180ms ease-in-out;
-        --rp-icon-size: 18px;
+        --rp-icon-size: calc(var(--height) / 2);
       }
       button[aria-current="page"] {
         background: var(--rp-accent-surface);

@@ -131,6 +131,8 @@ test("a room follows the global settings group by group", () => {
     section_spacing: 1,
     top_spacing: 2,
     popup_spacing: 3,
+    button_size: 32,
+    tab_size: 36,
     climate_presets: [],
     links: ["garden"],
     tab_names: true,

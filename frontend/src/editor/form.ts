@@ -122,6 +122,7 @@ export class EditorForm extends LitElement {
       <ha-card>
         <h2>${texts.layout}</h2>
         ${this.renderShared("layout")} ${this.renderShared("spacing")}
+        ${this.renderShared("sizes")}
         ${this.renderShared("clock")}
       </ha-card>
       ${isPage ? nothing : this.renderRoom()}

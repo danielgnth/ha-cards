@@ -16,6 +16,7 @@ from .const import (
     CONF_ACTIONS,
     CONF_AREA,
     CONF_BATTERY_BELOW,
+    CONF_BUTTON_SIZE,
     CONF_CAMERAS,
     CONF_CLIMATE,
     CONF_CLIMATE_PRESETS,
@@ -51,16 +52,21 @@ from .const import (
     CONF_STATUS_IGNORED,
     CONF_TAB_NAME,
     CONF_TAB_NAMES,
+    CONF_TAB_SIZE,
     CONF_TEMPERATURE,
     CONF_TOP_SPACING,
     COVER_ACTION_DOMAINS,
+    DEFAULT_BUTTON_SIZE,
     DEFAULT_POPUP_SPACING,
     DEFAULT_SECTION_SPACING,
+    DEFAULT_TAB_SIZE,
     DEFAULT_TOP_SPACING,
     HOUSE_ACTIONS,
     LANGUAGE_SYSTEM,
     LANGUAGES,
+    MAX_SIZE,
     MAX_SPACING,
+    MIN_SIZE,
     SECTIONS,
     STATUS_CHECKS,
 )
@@ -106,6 +112,7 @@ _LAYOUT = {
 }
 
 _SPACING = probatio.All(probatio.Coerce(int), probatio.Range(min=0, max=MAX_SPACING))
+_SIZE = probatio.All(probatio.Coerce(int), probatio.Range(min=MIN_SIZE, max=MAX_SIZE))
 
 # What can be set for all rooms. A room without one of these follows the default.
 _SHARED: dict[Any, Any] = {
@@ -115,6 +122,8 @@ _SHARED: dict[Any, Any] = {
     probatio.Optional(CONF_SECTION_SPACING): _SPACING,
     probatio.Optional(CONF_TOP_SPACING): _SPACING,
     probatio.Optional(CONF_POPUP_SPACING): _SPACING,
+    probatio.Optional(CONF_BUTTON_SIZE): _SIZE,
+    probatio.Optional(CONF_TAB_SIZE): _SIZE,
     probatio.Optional(CONF_CLIMATE_PRESETS): [cv.string],
     probatio.Optional(CONF_LINKS): [cv.string],
     probatio.Optional(CONF_TAB_NAMES): cv.boolean,
@@ -212,6 +221,8 @@ def stored_defaults(entry: ConfigEntry) -> dict[str, Any]:
         CONF_SECTION_SPACING: DEFAULT_SECTION_SPACING,
         CONF_TOP_SPACING: DEFAULT_TOP_SPACING,
         CONF_POPUP_SPACING: DEFAULT_POPUP_SPACING,
+        CONF_BUTTON_SIZE: DEFAULT_BUTTON_SIZE,
+        CONF_TAB_SIZE: DEFAULT_TAB_SIZE,
         CONF_CLIMATE_PRESETS: [],
         CONF_LINKS: [],
         CONF_TAB_NAMES: True,

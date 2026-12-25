@@ -10,16 +10,17 @@ import "./layout";
 
 const PRESETS = ["none", "frost", "eco", "comfort", "boost", "away", "sleep"];
 
-const spacingField = (name: keyof SharedConfig, max: number): object => ({
+const pixelField = (name: keyof SharedConfig, max: number, min = 0): object => ({
   name,
-  selector: { number: { min: 0, max, step: 2, mode: "slider", unit_of_measurement: "px" } },
+  selector: { number: { min, max, step: 2, mode: "slider", unit_of_measurement: "px" } },
 });
 const TAB_NAMES_FIELD = { name: "tab_names", selector: { boolean: {} } };
 const SPACING_FIELDS = [
-  spacingField("top_spacing", 40),
-  spacingField("section_spacing", 40),
-  spacingField("popup_spacing", 120),
+  pixelField("top_spacing", 40),
+  pixelField("section_spacing", 40),
+  pixelField("popup_spacing", 120),
 ];
+const SIZE_FIELDS = [pixelField("button_size", 72, 24), pixelField("tab_size", 72, 24)];
 
 /**
  * One group of settings that exist globally and for each room. Fires
@@ -138,6 +139,9 @@ export class EditorShared extends LitElement {
       case "spacing":
         return html`${this.renderForm(SPACING_FIELDS)}
           <p>${texts.spacing_help}</p>`;
+      case "sizes":
+        return html`${this.renderForm(SIZE_FIELDS)}
+          <p>${texts.sizes_help}</p>`;
       case "climate_presets":
         return this.renderForm([
           {

@@ -9,6 +9,7 @@ CONF_DEV_SERVER: Final = "dev_server"
 CONF_ACTIONS: Final = "actions"
 CONF_AREA: Final = "area"
 CONF_BATTERY_BELOW: Final = "battery_below"
+CONF_BUTTON_SIZE: Final = "button_size"
 CONF_CAMERAS: Final = "cameras"
 CONF_CLIMATE: Final = "climate"
 CONF_CLOCK: Final = "clock"
@@ -45,6 +46,7 @@ CONF_STATUS: Final = "status"
 CONF_STATUS_IGNORED: Final = "status_ignored"
 CONF_TAB_NAME: Final = "tab_name"
 CONF_TAB_NAMES: Final = "tab_names"
+CONF_TAB_SIZE: Final = "tab_size"
 CONF_TEMPERATURE: Final = "temperature"
 CONF_TOP_SPACING: Final = "top_spacing"
 
@@ -102,6 +104,11 @@ DEFAULT_SECTION_SPACING: Final = 12
 DEFAULT_TOP_SPACING: Final = 4
 DEFAULT_POPUP_SPACING: Final = 24
 MAX_SPACING: Final = 120
+# Heights of the buttons next to headings, and of the tabs.
+DEFAULT_BUTTON_SIZE: Final = 32
+DEFAULT_TAB_SIZE: Final = 36
+MIN_SIZE: Final = 24
+MAX_SIZE: Final = 72
 
 STATIC_URL: Final = "/room_panels_static"
 WALL_URL: Final = "/wall"

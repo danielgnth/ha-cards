@@ -20,6 +20,8 @@ export const room = (overrides: Partial<Room> = {}): Room => ({
   section_spacing: 12,
   top_spacing: 4,
   popup_spacing: 24,
+  button_size: 32,
+  tab_size: 36,
   scenes: [],
   lighting: [],
   covers: [],

@@ -30,6 +30,7 @@ export class ButtonBar extends LitElement {
         min-width: 0;
         gap: 6px;
         overflow: hidden;
+        --height: var(--rp-button-height, 32px);
       }
       /* As high as every heading, so that it does not push the sections apart. */
       button {
@@ -40,16 +41,16 @@ export class ButtonBar extends LitElement {
         justify-content: center;
         gap: 6px;
         box-sizing: border-box;
-        min-width: 40px;
-        height: 32px;
-        padding: 0 12px;
+        min-width: calc(var(--height) * 1.25);
+        height: var(--height);
+        padding: 0 calc(var(--height) * 0.375);
         overflow: hidden;
-        border-radius: 16px;
+        border-radius: calc(var(--height) / 2);
         background: var(--rp-accent-surface);
         color: var(--rp-accent);
-        font-size: 13px;
+        font-size: calc(5px + var(--height) / 4);
         font-weight: 500;
-        --rp-icon-size: 16px;
+        --rp-icon-size: calc(var(--height) / 2);
         --rp-ripple-color: var(--rp-accent);
       }
       button:focus-visible {
