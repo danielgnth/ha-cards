@@ -188,6 +188,47 @@ async def test_hides_an_open_window_once_nobody_wants_to_know(
     assert await received(client) == []
 
 
+async def test_forgets_only_the_rooms_that_no_longer_want_to_know(
+    hass: HomeAssistant, client, configure, freezer
+) -> None:
+    kitchen = ar.async_get(hass).async_create("Kitchen")
+    window = (
+        er.async_get(hass)
+        .async_get_or_create("binary_sensor", "test", "1", suggested_object_id="window")
+        .entity_id
+    )
+    er.async_get(hass).async_update_entity(window, area_id=kitchen.id)
+    wanted = {"openings_after": 10}
+    await configure(living_room=wanted, bath=wanted, office=wanted, hall=wanted)
+    hass.states.async_set(window, "on", WINDOW)
+    await wait(hass, freezer, minutes=11)
+    center = hass.data[DATA_NOTIFICATIONS]
+    assert len(center.async_shown()) == 4
+    await configure(
+        living_room=wanted,
+        bath={},
+        office={**wanted, "openings_ignored": [window]},
+        hall={**wanted, "area": kitchen.id},
+    )
+    assert center.async_shown() == [("living_room", f"opening:{window}")]
+
+
+async def test_tells_nobody_about_what_they_may_not_see(
+    hass: HomeAssistant,
+    configure,
+    freezer,
+    notify,
+) -> None:
+    await configure(living_room={"openings_after": 10})
+    hass.states.async_set("binary_sensor.window", "on", WINDOW)
+    await wait(hass, freezer, minutes=11)
+    await notify(message="For everyone", camera="camera.door")
+    center = hass.data[DATA_NOTIFICATIONS]
+    assert len(center.async_payload("living_room", lambda _: True)) == 2
+    [shown] = center.async_payload("living_room", lambda _: False)
+    assert (shown["message"], shown["camera"]) == ("For everyone", None)
+
+
 async def test_a_window_that_is_closed_in_time_is_not_worth_it(
     hass: HomeAssistant, configure, freezer
 ) -> None:

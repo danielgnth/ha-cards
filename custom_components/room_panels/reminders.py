@@ -42,13 +42,14 @@ class Reminders:
         """Collect what the rooms want to know."""
         self._hass = hass
         self._center = hass.data[DATA_NOTIFICATIONS]
+        self._rooms = {room.slug: room for room in rooms}
         self._by_minutes: defaultdict[int, list[RoomConfig]] = defaultdict(list)
         self._by_doorbell: defaultdict[str, list[tuple[RoomConfig, RoomDoorbell]]] = (
             defaultdict(list)
         )
         self._timers: defaultdict[str, list[CALLBACK_TYPE]] = defaultdict(list)
         self._stop_listening: CALLBACK_TYPE | None = None
-        for room in rooms:
+        for room in self._rooms.values():
             if room.openings_after:
                 self._by_minutes[room.openings_after].append(room)
             for doorbell in room.doorbells:
@@ -70,12 +71,24 @@ class Reminders:
     @callback
     def _end_outdated(self) -> None:
         """Hide what was closed, or is no longer wanted, while nobody watched."""
-        for shown_id in self._center.async_shown_ids():
-            if not shown_id.startswith(_OPENING):
-                continue
-            state = self._hass.states.get(shown_id.removeprefix(_OPENING))
-            if not self._by_minutes or state is None or not is_open(state):
-                self._center.async_end(shown_id)
+        for slug, shown_id in self._center.async_shown():
+            if shown_id.startswith(_OPENING):
+                room = self._rooms.get(slug)
+                entity_id = shown_id.removeprefix(_OPENING)
+                if not room or not self._wants_to_know(room, entity_id):
+                    self._center.async_end(shown_id, slug)
+
+    def _wants_to_know(self, room: RoomConfig, entity_id: str) -> bool:
+        """Return if this is open, and somewhere else than in the room."""
+        state = self._hass.states.get(entity_id)
+        entry = er.async_get(self._hass).async_get(entity_id)
+        if state is None or not is_open(state) or (entry and entry.hidden):
+            return False
+        area = async_area_of(self._hass, entity_id)
+        # Whoever is there sees it anyway.
+        is_here = area is not None and area.id == room.area
+        is_ignored = entity_id in room.openings_ignored
+        return bool(room.openings_after) and not is_here and not is_ignored
 
     @callback
     def async_stop(self) -> None:
@@ -123,6 +136,7 @@ class Reminders:
                         speech=f"{message}.",
                         icon=doorbell.icon or "mdi:doorbell",
                         camera=doorbell.camera or camera,
+                        about=state.entity_id,
                     ),
                 )
             )
@@ -150,19 +164,15 @@ class Reminders:
     async def _remind(
         self, entity_id: str, rooms: list[RoomConfig], now: datetime
     ) -> None:
+        rooms = [room for room in rooms if self._wants_to_know(room, entity_id)]
         state = self._hass.states.get(entity_id)
-        entry = er.async_get(self._hass).async_get(entity_id)
-        if state is None or not is_open(state) or (entry and entry.hidden):
+        if state is None or not rooms:
             return
         area = async_area_of(self._hass, entity_id)
         since = dt_util.as_local(state.last_changed)
         minutes = round((now - state.last_changed).total_seconds() / 60)
         notices = []
         for room in rooms:
-            # Whoever is there sees it anyway.
-            is_here = area is not None and area.id == room.area
-            if is_here or entity_id in room.openings_ignored:
-                continue
             language = self._language(room)
             message = text(language, "open_since", time=f"{since:%H:%M}")
             notices.append(
@@ -176,6 +186,7 @@ class Reminders:
                             language, "open_for", name=state.name, minutes=minutes
                         ),
                         icon="mdi:window-open-variant",
+                        about=entity_id,
                     ),
                 )
             )

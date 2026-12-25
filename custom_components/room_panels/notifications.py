@@ -34,6 +34,8 @@ class Notification:
     color: str | None = None
     camera: str | None = None
     """Its picture is shown, and a tap opens the video."""
+    about: str | None = None
+    """The entity that it reveals something of. Only shown to who may read that."""
 
 
 @dataclass(slots=True)
@@ -122,16 +124,19 @@ class NotificationCenter:
                 async_dispatcher_send(self._hass, SIGNAL_NOTIFICATIONS_CHANGED, slug)
 
     @callback
-    def async_shown_ids(self) -> set[str]:
-        """Return the ids of everything that is shown somewhere."""
-        return {shown_id for shown in self._shown.values() for shown_id in shown}
+    def async_shown(self) -> list[tuple[str, str]]:
+        """Return the room and the id of everything that is shown."""
+        return [
+            (slug, shown_id) for slug in self._shown for shown_id in self._shown[slug]
+        ]
 
     @callback
-    def async_end(self, notification_id: str) -> None:
-        """Hide a notification everywhere, because its reason is gone."""
-        self.async_dismiss(notification_id)
-        for key in [key for key in self._occasions if key[1] == notification_id]:
-            del self._occasions[key]
+    def async_end(self, notification_id: str, slug: str | None = None) -> None:
+        """Hide a notification in one room or in all, because its reason is gone."""
+        self.async_dismiss(notification_id, None if slug is None else [slug])
+        for key in list(self._occasions):
+            if key[1] == notification_id and slug in (None, key[0]):
+                del self._occasions[key]
 
     def _remove(self, slug: str, notification_id: str) -> bool:
         shown = self._shown.get(slug, {}).pop(notification_id, None)
@@ -163,6 +168,7 @@ class NotificationCenter:
             }
             for shown in reversed(self._shown.get(slug, {}).values())
             for notification in (shown.notification,)
+            if notification.about is None or can_read(notification.about)
         ]
 
 
