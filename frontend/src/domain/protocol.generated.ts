@@ -170,6 +170,8 @@ export interface StatusItem {
   readonly area: string | null;
   /** The level of a battery, or the version of an update. */
   readonly value: number | string | null;
+  /** Nobody can tell, for example because a lock is offline. */
+  readonly unclear: boolean;
 }
 
 /** What needs attention. Sent again whenever it changes. */

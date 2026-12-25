@@ -173,6 +173,8 @@ class StatusItem(TypedDict):
     area: str | None
     value: float | str | None
     """The level of a battery, or the version of an update."""
+    unclear: bool
+    """Nobody can tell, for example because a lock is offline."""
 
 
 type HouseStatus = dict[StatusCheck, list[StatusItem]]

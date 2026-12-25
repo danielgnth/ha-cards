@@ -91,6 +91,9 @@ export class Status extends RoomElement {
         color: var(--color);
         font-weight: 500;
       }
+      .unclear {
+        color: var(--rp-text-muted);
+      }
     `,
   ];
 
@@ -155,10 +158,13 @@ export class Status extends RoomElement {
 
   private renderCheck(check: StatusCheck): TemplateResult {
     const { localize } = this.session;
-    const count = this.status?.[check]?.length;
+    const items = this.status?.[check] ?? [];
+    const count = items.filter(({ unclear }) => !unclear).length;
     const text = count
       ? `${count} ${localize.text(`status.${check}_some`)}`
-      : this.nothingIn(check);
+      : items.length > 0
+        ? `${items.length} ${localize.text("status.unclear")}`
+        : this.nothingIn(check);
     return html`
       <button
         class="card ${count ? "active" : ""}"
@@ -190,16 +196,17 @@ export class Status extends RoomElement {
     `;
   }
 
-  private renderItem({ name, area, value }: StatusItem): TemplateResult {
-    const shown =
-      typeof value === "number" ? this.session.localize.percent(Math.round(value)) : value;
+  private renderItem({ name, area, value, unclear }: StatusItem): TemplateResult {
+    const { localize } = this.session;
+    const level = typeof value === "number" ? localize.percent(Math.round(value)) : value;
+    const shown = unclear ? localize.text("state.unavailable") : level;
     return html`
       <li>
         <div class="item">
           <div>${name}</div>
           ${area ? html`<div class="area">${area}</div>` : nothing}
         </div>
-        ${shown ? html`<span class="value">${shown}</span>` : nothing}
+        ${shown ? html`<span class="value ${unclear ? "unclear" : ""}">${shown}</span>` : nothing}
       </li>
     `;
   }

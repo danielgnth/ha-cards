@@ -119,6 +119,26 @@ async def test_sends_only_changes_that_matter(
     assert (await client.receive_json())["event"]["status"]["openings"] == []
 
 
+async def test_only_calls_the_house_safe_if_that_is_sure(
+    hass: HomeAssistant, loaded, client
+) -> None:
+    garage = {"device_class": "garage"}
+    hass.states.async_set("lock.front", "unlocked")
+    hass.states.async_set("cover.garage", "open", garage)
+    assert len(await subscribe(client, ["locks", "openings"])) == 2
+
+    async def change(lock: str, cover: str) -> list[list[bool]]:
+        hass.states.async_set("lock.front", lock)
+        hass.states.async_set("cover.garage", cover, garage)
+        await settle(hass)
+        status = (await client.receive_json())["event"]["status"]
+        return [[i["unclear"] for i in status[c]] for c in ("locks", "openings")]
+
+    assert await change("unavailable", "unknown") == [[True], [True]]
+    assert await change("locking", "closing") == [[False], [False]]
+    assert await change("locked", "closed") == [[], []]
+
+
 async def test_acts_on_the_lights_and_covers_of_all_rooms(
     hass: HomeAssistant, loaded, client
 ) -> None:

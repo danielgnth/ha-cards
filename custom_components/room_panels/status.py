@@ -8,11 +8,15 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any, Final
 
+from homeassistant.components.lock import LockState
 from homeassistant.const import (
     ATTR_DEVICE_CLASS,
     EVENT_STATE_CHANGED,
+    STATE_CLOSED,
+    STATE_OFF,
     STATE_ON,
-    STATE_OPEN,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
 )
 from homeassistant.core import (
     CALLBACK_TYPE,
@@ -36,7 +40,6 @@ _BATTERY: Final = "battery"
 _OPENINGS: Final = {"door", "garage_door", "opening", "window"}
 _COVER_OPENINGS: Final = {"door", "garage", "gate", "window"}
 _ALARMS: Final = {"carbon_monoxide", "gas", "heat", "moisture", "smoke"}
-_UNLOCKED: Final = {"open", "opening", "unlocked", "unlocking", "jammed"}
 # Where the checks look, apart from the lights, which are those of the rooms.
 _DOMAINS: Final[dict[StatusCheck, tuple[str, ...]]] = {
     "batteries": ("binary_sensor", "sensor"),
@@ -51,21 +54,25 @@ _DELAY_SECONDS: Final = 0.5
 
 
 def _check(state: State, battery_below: int) -> StatusCheck | None:
-    """Return the check that this state belongs to, if it needs attention."""
+    """Return the check that this state belongs to, if it needs attention.
+
+    What protects the house does unless it is surely fine. A lock that is offline may be
+    open, and one that is still locking can get stuck.
+    """
     device_class = state.attributes.get(ATTR_DEVICE_CLASS)
     match state.domain:
         case "sensor" if device_class == _BATTERY:
             level = _level(state)
             return "batteries" if level is not None and level < battery_below else None
-        case "binary_sensor" if state.state == STATE_ON:
-            if device_class == _BATTERY:
-                return "batteries"
+        case "binary_sensor" if device_class == _BATTERY:
+            return "batteries" if state.state == STATE_ON else None
+        case "binary_sensor" if state.state != STATE_OFF:
             if device_class in _OPENINGS:
                 return "openings"
             return "alarms" if device_class in _ALARMS else None
-        case "cover" if state.state == STATE_OPEN and device_class in _COVER_OPENINGS:
-            return "openings"
-        case "lock" if state.state in _UNLOCKED:
+        case "cover" if state.state != STATE_CLOSED:
+            return "openings" if device_class in _COVER_OPENINGS else None
+        case "lock" if state.state != LockState.LOCKED:
             return "locks"
         case "update" if state.state == STATE_ON:
             return "updates"
@@ -80,7 +87,11 @@ def _domains(request: StatusRequest) -> frozenset[str]:
 
 def is_open(state: State) -> bool:
     """Return if this is an open window, door or garage."""
-    return _check(state, 0) == "openings"
+    return _check(state, 0) == "openings" and not _is_unclear(state)
+
+
+def _is_unclear(state: State) -> bool:
+    return state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN)
 
 
 def _level(state: State) -> float | None:
@@ -136,9 +147,10 @@ def async_house_status(
     return result
 
 
-def _order(item: StatusItem) -> tuple[float, str]:
+def _order(item: StatusItem) -> tuple[bool, float, str]:
     value = item["value"]
-    return (value if isinstance(value, float) else 0, item["name"].casefold())
+    level = value if isinstance(value, float) else 0
+    return (item["unclear"], level, item["name"].casefold())
 
 
 def _item(
@@ -158,6 +170,7 @@ def _item(
         "name": name,
         "area": area.name if area else None,
         "value": _value(state),
+        "unclear": _is_unclear(state),
     }
 
 
@@ -213,13 +226,14 @@ class StatusWatcher:
                 and data["entity_id"] in self._hass.data[DATA_REGISTRY].lights
                 and (old and old.state) != (new and new.state)
             )
-        below = self._request["battery_below"]
-        before = _check(old, below) if old else None
-        after = _check(new, below) if new else None
-        checks = self._request["checks"]
-        if before not in checks and after not in checks:
-            return False
-        return before != after or (old and _value(old)) != (new and _value(new))
+        return self._outcome(old) != self._outcome(new)
+
+    def _outcome(self, state: State | None) -> tuple[object, ...] | None:
+        """Return what a display would show of it, if anything."""
+        check = _check(state, self._request["battery_below"]) if state else None
+        if state is None or check not in self._request["checks"]:
+            return None
+        return (check, _value(state), _is_unclear(state))
 
     @callback
     def _schedule(self, _event: Event[Any] | None = None) -> None:
