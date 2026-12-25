@@ -108,15 +108,11 @@ export class NotificationCenter extends LitElement {
           (notification) => this.renderNotification(notification),
         )}
       </dialog>
-      ${
-        this.openCamera
-          ? html`<rp-camera-popup
-              .session=${this.session}
-              .camera=${this.openCamera}
-              @closed=${this.closeCamera}
-            ></rp-camera-popup>`
-          : nothing
-      }
+      <rp-camera-popup
+        .session=${this.session}
+        .camera=${this.openCamera}
+        @closed=${this.closeCamera}
+      ></rp-camera-popup>
     `;
   }
 

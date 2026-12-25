@@ -22,6 +22,8 @@ export class LazyPopup<T> implements ReactiveController, EventListenerObject {
   readonly #load: () => Promise<unknown>;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #isConnected = false;
+  /** Counts what was asked for, as it may change while the code loads. */
+  #requests = 0;
 
   constructor(host: ReactiveControllerHost, load: () => Promise<unknown>) {
     this.#host = host;
@@ -38,6 +40,7 @@ export class LazyPopup<T> implements ReactiveController, EventListenerObject {
 
   hostDisconnected(): void {
     this.#isConnected = false;
+    this.#requests++;
     clearTimeout(this.#timer);
     this.subject = undefined;
   }
@@ -47,16 +50,18 @@ export class LazyPopup<T> implements ReactiveController, EventListenerObject {
   }
 
   async open(subject: T): Promise<void> {
+    const request = ++this.#requests;
     try {
       await this.#load();
     } catch {
       // The files were replaced by an update. The page reloads itself for that.
       return;
     }
-    if (this.#isConnected) this.#set(subject);
+    if (this.#isConnected && request === this.#requests) this.#set(subject);
   }
 
   close(): void {
+    this.#requests++;
     this.#set(undefined);
   }
 
