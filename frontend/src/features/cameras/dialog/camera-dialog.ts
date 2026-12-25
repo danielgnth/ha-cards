@@ -3,6 +3,7 @@ import { customElement, property, query, state } from "lit/decorators.js";
 import { displayName, type RoomEntity } from "#domain";
 import { RoomElement } from "#session";
 import "#popup";
+import { cameraOpened } from "../open-cameras";
 import { cameraUrl } from "../url";
 import { startLiveStream } from "./live-stream";
 
@@ -45,7 +46,8 @@ export class CameraDialog extends RoomElement {
 
   @state() private mode: "video" | "pictures" = "video";
   @query("video") private readonly video?: HTMLVideoElement;
-  private stop?: () => void;
+  private stop?: (() => void) | undefined;
+  private forget?: (() => void) | undefined;
   /** With the token from the beginning, as a new one would start over. */
   private pictures?: string;
 
@@ -53,6 +55,8 @@ export class CameraDialog extends RoomElement {
     super.disconnectedCallback();
     this.stop?.();
     this.stop = undefined;
+    this.forget?.();
+    this.forget = undefined;
     // Removing the element is not enough for browsers to stop loading.
     this.renderRoot.querySelector("img")?.removeAttribute("src");
   }
@@ -63,6 +67,7 @@ export class CameraDialog extends RoomElement {
 
   protected override firstUpdated(changed: PropertyValues<this>): void {
     super.firstUpdated(changed);
+    this.forget = cameraOpened(this.camera.entity);
     if (!this.video) return;
     this.stop = startLiveStream(this.session.house, this.camera.entity, this.video, () => {
       this.mode = "pictures";

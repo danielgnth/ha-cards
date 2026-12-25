@@ -752,7 +752,12 @@ test("the doorbell shows the camera, on top of an open popup", async ({ page }, 
   await act(page, "input_button.press", { entity_id: "input_button.doorbell" });
   const bell = page.locator("rp-notification");
   await expect(bell).toContainText("Someone is at the door");
+  const isOnTop = (): Promise<boolean> =>
+    page
+      .locator("rp-notification-center dialog", { has: bell })
+      .evaluate((element) => element.matches(":modal"));
   // The popup does not cover it.
+  await expect.poll(isOnTop).toBe(true);
   await page.waitForTimeout(400);
   await page.screenshot({ path: testInfo.outputPath("doorbell-over-popup.png") });
   const picture = bell.locator("rp-camera-tile img");
@@ -762,12 +767,9 @@ test("the doorbell shows the camera, on top of an open popup", async ({ page }, 
   await page.screenshot({ path: testInfo.outputPath("doorbell.png") });
   await bell.locator(".content").tap();
   await expect(page.locator("rp-camera-dialog").getByRole("dialog")).toBeVisible();
+  expect(await isOnTop()).toBe(false);
   await page.waitForTimeout(400);
   await page.screenshot({ path: testInfo.outputPath("doorbell-video.png") });
-  const isOnTop = (): Promise<boolean> =>
-    page
-      .locator("rp-notification-center dialog", { has: bell })
-      .evaluate((element) => element.matches(":modal"));
   // Somebody rings again: a tap leads back to the video that is open already.
   await act(page, "input_button.press", { entity_id: "input_button.doorbell" });
   await expect.poll(isOnTop).toBe(true);
@@ -777,9 +779,7 @@ test("the doorbell shows the camera, on top of an open popup", async ({ page }, 
   await page.locator("rp-camera-dialog").getByRole("button", { name: "Close" }).tap();
   await expect(page.locator("rp-camera-dialog")).toHaveCount(0);
 
-  // Beside it, a tap leads back to the popup, until somebody rings again.
-  await page.touchscreen.tap(60, 400);
-  await expect.poll(isOnTop).toBe(false);
+  // Beside it, a tap leads back to the popup.
   await act(page, "input_button.press", { entity_id: "input_button.doorbell" });
   await expect.poll(isOnTop).toBe(true);
   await page.touchscreen.tap(60, 400);

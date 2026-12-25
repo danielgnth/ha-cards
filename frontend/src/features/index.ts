@@ -9,3 +9,5 @@ import "./notifications";
 import "./scenes";
 import "./status";
 import "./tabs";
+
+export { isCameraOpen } from "./cameras";

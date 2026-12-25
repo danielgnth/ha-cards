@@ -2,11 +2,11 @@ import { css, html, LitElement, nothing, type PropertyValues, type TemplateResul
 import { customElement, property, query, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import type { PanelNotification, Room, RoomEntity } from "#domain";
+import { isCameraOpen } from "#features";
 import { createRoomActions, type HomeAssistantGateway, type Unsubscribe } from "#gateway";
 import { localizerFor } from "#i18n";
 import { EntityStore, type RoomSession } from "#session";
 import { isModalOpen } from "#ui";
-import "#features";
 
 /**
  * What Home Assistant wants to tell this room, on top of everything else. Fires
@@ -221,10 +221,11 @@ export class NotificationCenter extends LitElement {
   }
 
   private showCamera(event: Event): void {
-    const camera = this.find(event)?.camera ?? undefined;
-    // Its video is open already, below what arrived since then.
-    if (camera && camera.entity === this.openCamera?.entity) this.placeAbovePage();
-    else this.openCamera = camera;
+    const camera = this.find(event)?.camera;
+    if (!camera) return;
+    // Below the video, which may run already, also if somebody opened it on the page.
+    this.placeAbovePage();
+    if (!isCameraOpen(camera.entity)) this.openCamera = camera;
   }
 
   private closeCamera(): void {

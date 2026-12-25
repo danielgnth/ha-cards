@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { PanelNotification } from "#domain";
 import type { HomeAssistantGateway } from "#gateway";
 import { Speaker } from "#room";
-import { room } from "./helpers";
+import { room, session } from "./helpers";
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -114,6 +114,29 @@ describe("notification center", () => {
       });
     };
     expect(await dialog(1)).not.toBe(await dialog(0));
+  });
+
+  test("does not open a video that somebody watches on the page already", async () => {
+    const camera = { entity: "camera.door", name: null, icon: null };
+    const page = document.createElement("rp-camera-popup");
+    page.session = session({}, {}, {}, { streamConfig: async () => Promise.reject() });
+    page.camera = camera;
+    document.body.append(page);
+    await vi.waitFor(() => {
+      const dialog = page.shadowRoot?.querySelector("rp-camera-dialog");
+      if (!dialog?.shadowRoot?.querySelector("rp-popup")) throw new Error("Not yet");
+    });
+    const { cards, center, receive } = await open();
+    await receive(notification({ camera }));
+    const popup = center.shadowRoot?.querySelector("rp-camera-popup");
+    cards()[0]?.dispatchEvent(new CustomEvent("notification-opened"));
+    await center.updateComplete;
+    expect(popup?.camera).toBeUndefined();
+
+    page.remove();
+    cards()[0]?.dispatchEvent(new CustomEvent("notification-opened"));
+    await center.updateComplete;
+    expect(popup?.camera).toEqual(camera);
   });
 
   test("starts over in another room", async () => {
