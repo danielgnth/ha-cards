@@ -103,6 +103,8 @@ class SharedConfig(TypedDict, total=False):
     doorbells: list[DraftDoorbell]
     announce: bool
     """Also speaks notifications."""
+    announce_volume: int
+    """In percent of what the display is set to. Other players have their own."""
     tts_engine: str
     """Without it, the integration chooses one."""
 
@@ -120,6 +122,7 @@ SHARED_GROUPS: Final = {
         "openings_ignored",
         "doorbells",
         "announce",
+        "announce_volume",
         "tts_engine",
     ),
 }

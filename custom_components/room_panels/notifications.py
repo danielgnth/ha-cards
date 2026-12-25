@@ -44,6 +44,7 @@ class _Shown:
     notification: Notification
     icon: str | None
     audio: str | None
+    volume: int
     shown_at: float
     occurrence: str = field(default_factory=lambda: uuid4().hex)
     cancel: CALLBACK_TYPE | None = None
@@ -104,7 +105,13 @@ class NotificationCenter:
                     spoken_on.add(room.media_player)
             self._show(
                 room.slug,
-                _Shown(notification, icons.get(notification.icon), audio, monotonic()),
+                _Shown(
+                    notification,
+                    icon=icons.get(notification.icon),
+                    audio=audio,
+                    volume=room.announce_volume,
+                    shown_at=monotonic(),
+                ),
                 duration,
             )
 
@@ -185,6 +192,7 @@ class NotificationCenter:
                 "audio": (
                     shown.audio if now - shown.shown_at < _SPOKEN_FOR_SECONDS else None
                 ),
+                "volume": shown.volume,
             }
             for shown in reversed(self._shown.get(slug, {}).values())
             for notification in (shown.notification,)

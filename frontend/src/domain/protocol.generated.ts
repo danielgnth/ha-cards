@@ -191,6 +191,8 @@ export interface PanelNotification {
   readonly camera: RoomEntity | null;
   /** Speech for the display to play. Only sent while the notification is new. */
   readonly audio: string | null;
+  /** Of the speech, in percent. */
+  readonly volume: number;
 }
 
 /** What a display without a login gets. */

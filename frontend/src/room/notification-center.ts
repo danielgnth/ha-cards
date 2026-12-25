@@ -7,10 +7,11 @@ import { createRoomActions, type HomeAssistantGateway, type Unsubscribe } from "
 import { localizerFor } from "#i18n";
 import { EntityStore, LiveElement, type RoomSession } from "#session";
 import { isModalOpen } from "#ui";
+import type { Announcement } from "./speaker";
 
 /**
  * What Home Assistant wants to tell this room, on top of everything else. Fires
- * `announcement` with the address of the speech, for whoever has a speaker.
+ * `announcement` with the speech, for whoever has a speaker.
  */
 @customElement("rp-notification-center")
 export class NotificationCenter extends LiveElement {
@@ -143,10 +144,14 @@ export class NotificationCenter extends LiveElement {
     const arrivals = notifications.filter(({ occurrence }) => !this.known.has(occurrence));
     this.known = new Set(notifications.map(({ occurrence }) => occurrence));
     this.hasArrival ||= arrivals.length > 0;
-    for (const { audio } of arrivals) {
+    for (const { audio, volume } of arrivals) {
       if (!audio) continue;
       this.dispatchEvent(
-        new CustomEvent("announcement", { bubbles: true, composed: true, detail: audio }),
+        new CustomEvent("announcement", {
+          bubbles: true,
+          composed: true,
+          detail: { url: audio, volume },
+        }),
       );
     }
   }
@@ -233,6 +238,6 @@ declare global {
     "rp-notification-center": NotificationCenter;
   }
   interface HTMLElementEventMap {
-    announcement: CustomEvent<string>;
+    announcement: CustomEvent<Announcement>;
   }
 }

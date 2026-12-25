@@ -1,3 +1,10 @@
+/** Something to say. */
+export interface Announcement {
+  readonly url: string;
+  /** In percent of what the display is set to. */
+  readonly volume: number;
+}
+
 /** A moment of nothing, as a WAV file. */
 const SILENCE =
   "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
@@ -10,7 +17,7 @@ const SILENCE =
  */
 export class Speaker {
   private readonly audio = new Audio();
-  private readonly waiting: string[] = [];
+  private readonly waiting: Announcement[] = [];
   private isPlaying = false;
 
   constructor() {
@@ -23,20 +30,21 @@ export class Speaker {
     window.addEventListener("click", () => this.unlock(), { once: true, capture: true });
   }
 
-  play(url: string): void {
-    this.waiting.push(url);
+  play(announcement: Announcement): void {
+    this.waiting.push(announcement);
     if (!this.isPlaying) this.playNext();
   }
 
   private unlock(): void {
-    if (!this.isPlaying) this.play(SILENCE);
+    if (!this.isPlaying) this.play({ url: SILENCE, volume: 0 });
   }
 
   private playNext(): void {
-    const url = this.waiting.shift();
-    if (!url) return;
+    const next = this.waiting.shift();
+    if (!next) return;
     this.isPlaying = true;
-    this.audio.src = url;
+    this.audio.src = next.url;
+    this.audio.volume = next.volume / 100;
     this.audio.play().catch(() => {
       // Nobody touched the page yet. It is shown anyway.
       if (this.audio.error) return;

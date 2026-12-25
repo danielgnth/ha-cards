@@ -218,7 +218,12 @@ export class EditorShared extends LitElement {
       ></rp-editor-items>
       ${this.renderFields([
         switchField("announce"),
-        ...(config.announce ? [entityField("tts_engine", { domain: "tts" })] : []),
+        ...(config.announce
+          ? [
+              sliderField("announce_volume", "%", [5, 100, 5]),
+              entityField("tts_engine", { domain: "tts" }),
+            ]
+          : []),
       ])}
       <p>${texts.notifications_help}</p>
     `;

@@ -262,6 +262,14 @@ test("sets up notifications and shows a test", async ({ page, context }, testInf
   await expect(card.getByText("Speak on this player")).toBeVisible();
   await editor(page).locator(".discard").click();
   await expect(card.locator("li")).toHaveCount(1);
+
+  // The volume only matters if something is spoken.
+  const sliders = card.getByRole("slider");
+  await expect(sliders).toHaveCount(1);
+  await card.locator("ha-switch").click();
+  await expect(sliders).toHaveCount(2);
+  await page.screenshot({ path: testInfo.outputPath("editor-volume.png"), fullPage: true });
+  await editor(page).locator(".discard").click();
 });
 
 test("creates and deletes a room", async ({ page }) => {

@@ -196,6 +196,8 @@ class PanelNotification(TypedDict):
     """Shown as a picture, and as a video after a tap."""
     audio: str | None
     """Speech for the display to play. Only sent while the notification is new."""
+    volume: int
+    """Of the speech, in percent."""
 
 
 class PairingRequest(TypedDict):

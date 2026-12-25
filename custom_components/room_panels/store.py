@@ -65,6 +65,7 @@ SHARED_FIELDS: dict[str, Any] = {
     "openings_ignored": [cv.entity_id],
     "doorbells": _items(*DOORBELL_DOMAINS, camera=cv.entity_domain("camera")),
     "announce": cv.boolean,
+    "announce_volume": _number(0, 100),
     "tts_engine": cv.entity_domain("tts"),
 }
 

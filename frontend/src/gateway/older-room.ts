@@ -1,4 +1,11 @@
-import type { Room, RoomClimate, RoomEntity, RoomHeating, RoomLighting } from "#domain";
+import type {
+  PanelNotification,
+  Room,
+  RoomClimate,
+  RoomEntity,
+  RoomHeating,
+  RoomLighting,
+} from "#domain";
 
 /** What an integration that was not restarted since an update does not send yet. */
 const NEW_FIELDS = {
@@ -30,6 +37,13 @@ export const completeRoom = (sent: SentRoom): Room => ({
   ...NEW_FIELDS,
   lighting: singleLighting(sent),
   heating: singleHeating(sent),
+  ...sent,
+});
+
+export type SentNotification = Omit<PanelNotification, "volume"> & Partial<PanelNotification>;
+
+export const completeNotification = (sent: SentNotification): PanelNotification => ({
+  volume: 100,
   ...sent,
 });
 

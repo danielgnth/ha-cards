@@ -10,6 +10,7 @@ import type {
 } from "#domain";
 import type { House, StreamMessage } from "#session";
 import { decodeEntitiesEvent, type EntitiesEvent } from "./entity-events";
+import { completeNotification, type SentNotification } from "./older-room";
 import { shareRooms } from "./shared-rooms";
 import { subscribePersistently, type Unsubscribe } from "./subscription";
 
@@ -72,10 +73,10 @@ export function createGateway(connection: Connection): HomeAssistantGateway {
     },
 
     watchNotifications: (slug, onNotifications) =>
-      subscribePersistently<{ notifications: readonly PanelNotification[] }>(
+      subscribePersistently<{ notifications: readonly SentNotification[] }>(
         connection,
         { type: "room_panels/subscribe_notifications", slug },
-        ({ notifications }) => onNotifications(notifications),
+        ({ notifications }) => onNotifications(notifications.map(completeNotification)),
       ),
 
     dismissNotification: (slug, notification) => {

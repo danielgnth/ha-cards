@@ -123,6 +123,7 @@ test("a room follows the global settings group by group", () => {
     openings_ignored: [],
     doorbells: [],
     announce: false,
+    announce_volume: 100,
     climate_presets: [],
     links: ["garden"],
     tab_names: true,

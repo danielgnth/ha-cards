@@ -18,6 +18,7 @@ const notification = (overrides: Partial<PanelNotification> = {}): PanelNotifica
   color: null,
   camera: null,
   audio: null,
+  volume: 100,
   ...overrides,
 });
 
@@ -36,7 +37,9 @@ describe("notification center", () => {
     center.gateway = gateway as unknown as HomeAssistantGateway;
     center.room = room();
     const announced: string[] = [];
-    center.addEventListener("announcement", ({ detail }) => announced.push(detail));
+    center.addEventListener("announcement", ({ detail }) =>
+      announced.push(`${detail.url} ${detail.volume}`),
+    );
     document.body.append(center);
     await center.updateComplete;
     const receive = async (...notifications: PanelNotification[]) => {
@@ -72,8 +75,8 @@ describe("notification center", () => {
     const { announced, receive } = await open();
     const spoken = notification({ audio: "/one.mp3" });
     await receive(spoken);
-    await receive(notification({ id: "b", audio: "/two.mp3" }), spoken);
-    expect(announced).toEqual(["/one.mp3", "/two.mp3"]);
+    await receive(notification({ id: "b", audio: "/two.mp3", volume: 40 }), spoken);
+    expect(announced).toEqual(["/one.mp3 100", "/two.mp3 40"]);
     // The same thing again, such as a second ring.
     await receive({ ...spoken, occurrence: "again", audio: "/three.mp3" });
     expect(announced).toHaveLength(3);
@@ -192,26 +195,27 @@ describe("speaker", () => {
 
   test("speaks one after the other", () => {
     const speaker = new Speaker();
-    speaker.play("/one.mp3");
-    speaker.play("/two.mp3");
-    expect(audio.src).toContain("/one.mp3");
+    speaker.play({ url: "/one.mp3", volume: 100 });
+    speaker.play({ url: "/two.mp3", volume: 40 });
+    expect([audio.src, audio.volume]).toEqual([expect.stringContaining("/one.mp3"), 1]);
     audio.dispatchEvent(new Event("ended"));
-    expect(audio.src).toContain("/two.mp3");
+    expect([audio.src, audio.volume]).toEqual([expect.stringContaining("/two.mp3"), 0.4]);
     audio.dispatchEvent(new Event("error"));
-    speaker.play("/three.mp3");
+    speaker.play({ url: "/three.mp3", volume: 100 });
     expect(audio.src).toContain("/three.mp3");
   });
 
   test("goes on if the browser refuses, and is allowed to after a touch", async () => {
     const speaker = new Speaker();
     vi.mocked(audio.play).mockRejectedValueOnce(new DOMException("", "NotAllowedError"));
-    speaker.play("/one.mp3");
+    speaker.play({ url: "/one.mp3", volume: 100 });
     await Promise.resolve();
     await Promise.resolve();
     window.dispatchEvent(new Event("click"));
     expect(audio.src).toContain("data:audio/wav");
     audio.dispatchEvent(new Event("ended"));
-    speaker.play("/two.mp3");
-    expect(audio.src).toContain("/two.mp3");
+    // The silence was not meant for what follows.
+    speaker.play({ url: "/two.mp3", volume: 40 });
+    expect([audio.src, audio.volume]).toEqual([expect.stringContaining("/two.mp3"), 0.4]);
   });
 });

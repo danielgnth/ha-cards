@@ -124,6 +124,7 @@ class RoomConfig(_Form):
     openings_ignored: tuple[str, ...] = ()
     doorbells: tuple[RoomDoorbell, ...] = ()
     announce: bool = False
+    announce_volume: int = 100
     tts_engine: str | None = None
     media_player: str | None = None
     links: tuple[str, ...] = ()

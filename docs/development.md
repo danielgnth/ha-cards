@@ -157,6 +157,7 @@ arrives, it opens as a modal of its own on top of that. `ui/modals.ts` counts th
 
 Home Assistant cannot play anything on a Shelly's speaker: its media player only takes numbers of files
 stored there. So `speech.py` sends the address of the speech, and `Speaker` plays it on the wall page.
+Its volume is a share of what the display is set to, which a page can neither read nor change.
 WebViews only allow that for an element that a touch has started once.
 
 ### Losing the connection

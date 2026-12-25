@@ -290,7 +290,8 @@ async def test_speaks_on_the_display_or_on_a_player(
 
     hass.config.components.add("tts")
     speaker = {"media_player": "media_player.kitchen", "announce": True}
-    await configure(living_room={"announce": True}, kitchen=speaker, bath=speaker)
+    spoken = {"announce": True, "announce_volume": 40}
+    await configure(living_room=spoken, kitchen=speaker, bath=speaker)
     calls = async_mock_service(hass, "tts", "speak")
     # The real one needs packages that Home Assistant only installs when it is used.
     with patch("homeassistant.components.tts", create=True) as tts:
@@ -298,7 +299,8 @@ async def test_speaks_on_the_display_or_on_a_player(
         create.return_value.url = "/api/tts_proxy/a.mp3"
         await notify(title="Oven", message="Done", id="oven")
         await hass.async_block_till_done()
-        assert (await received(client))[0]["audio"] == "/api/tts_proxy/a.mp3"
+        shown = (await received(client))[0]
+        assert (shown["audio"], shown["volume"]) == ("/api/tts_proxy/a.mp3", 40)
         create.return_value.async_set_message.assert_called_once_with("Oven. Done")
         # Both rooms have the same player.
         [call] = calls

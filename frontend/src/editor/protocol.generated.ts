@@ -106,6 +106,8 @@ export interface SharedConfig {
   readonly doorbells?: readonly DraftDoorbell[];
   /** Also speaks notifications. */
   readonly announce?: boolean;
+  /** In percent of what the display is set to. Other players have their own. */
+  readonly announce_volume?: number;
   /** Without it, the integration chooses one. */
   readonly tts_engine?: string;
 }
@@ -119,7 +121,7 @@ export const SHARED_GROUPS = {
   sizes: ["button_size", "tab_size"],
   climate_presets: ["climate_presets"],
   tabs: ["links", "tab_names"],
-  notifications: ["openings_after", "openings_ignored", "doorbells", "announce", "tts_engine"],
+  notifications: ["openings_after", "openings_ignored", "doorbells", "announce", "announce_volume", "tts_engine"],
 } as const;
 
 /** A room before the integration resolves it into what displays receive. */
@@ -198,6 +200,7 @@ export const DEFAULTS = {
     openings_ignored: [],
     doorbells: [],
     announce: false,
+    announce_volume: 100,
     links: [],
     tab_names: true,
   },
