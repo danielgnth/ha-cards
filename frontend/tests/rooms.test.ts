@@ -80,3 +80,49 @@ test("a card opens its room, and the room leads back and to the plan", async () 
     ["room-open", null],
   ]);
 });
+
+test("marks an active override in its color on the room status card", async () => {
+  const houseWithOverride: House = {
+    ...house,
+    schedules: [
+      {
+        id: "guests",
+        name: "Guests",
+        color: "#9966cc",
+        is_enabled: true,
+        condition: { kind: "manual", options: {} },
+        rows: {},
+      },
+      ...house.schedules,
+    ],
+  };
+  const rooms = document.createElement("rp-areas-rooms");
+  Object.assign(rooms, {
+    house: houseWithOverride,
+    areas: [area("hall", "up")],
+    floors,
+    states,
+    scheduleState: {
+      day: "2026-12-25",
+      layers: ["guests", "normal"],
+      today: [],
+      presets: [],
+      now: [
+        {
+          kind: "heating",
+          area: "hall",
+          value: "comfort",
+          reason: "schedule",
+          layer: "guests",
+          until: null,
+          temperature: 21,
+        },
+      ],
+    },
+  });
+  document.body.append(rooms);
+  await rooms.updateComplete;
+  const pill = rooms.shadowRoot?.querySelector<HTMLElement>('[data-area="hall"] .ov-pill');
+  expect(pill?.textContent?.trim()).toBe("Guests");
+  expect(pill?.getAttribute("style")).toContain("#9966cc");
+});

@@ -85,6 +85,45 @@ export const heldPreset = (
     preset
   ];
 
+export interface PresetOverrideInfo {
+  readonly layer: ScheduleLayer;
+  readonly temperature: number;
+}
+
+/** What a single override layer changes for `areaId` (area > groups > all areas). */
+export function layerPresetChangesForArea(
+  house: House,
+  layer: ScheduleLayer,
+  areaId: string,
+): Readonly<Partial<Record<string, number>>> {
+  const rows = layer.presets ?? [];
+  if (rows.length === 0) return {};
+  const groups = house.groups.filter((group) => group.areas.includes(areaId)).map(({ id }) => id);
+  const targets: readonly (string | null)[] = [areaId, ...groups, null];
+  let result: Temperatures = {};
+  for (const target of targets) {
+    const change = rows.find((row) => row.target === target);
+    if (change) result = { ...change.temperatures, ...result };
+  }
+  return result;
+}
+
+/** Which active override sets `preset` for `areaId`, if any (upper layer wins). */
+export function activePresetOverride(
+  house: House,
+  activeLayerIds: readonly string[],
+  areaId: string,
+  preset: string,
+): PresetOverrideInfo | undefined {
+  const active = new Set(activeLayerIds);
+  for (const layer of house.schedules) {
+    if (layer.condition === null || !active.has(layer.id)) continue;
+    const temperature = layerPresetChangesForArea(house, layer, areaId)[preset];
+    if (temperature !== undefined) return { layer, temperature };
+  }
+  return undefined;
+}
+
 /** Changes a temperature of an override, or takes it back. */
 export function withPresetChange(
   layer: ScheduleLayer,

@@ -93,19 +93,43 @@ export class AreasRooms extends LitElement {
       .heating {
         display: flex;
         align-items: center;
-        gap: 7px;
+        gap: 6px;
       }
-      .heating span {
+      .heating > span {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      .heating i {
+      .heating > i {
         flex: none;
         width: 8px;
         height: 8px;
         border-radius: 50%;
         background: var(--room-color, var(--ba-sub));
+      }
+      .ov-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 0 6px;
+        border: 1px solid var(--ov-color, var(--ba-pri));
+        border-radius: 9px;
+        color: var(--ba-fg);
+        font-size: 11px;
+        font-weight: 500;
+        line-height: 17px;
+        flex: none;
+        max-width: 120px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ov-pill em {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--ov-color, var(--ba-pri));
+        flex: none;
       }
       .facts {
         display: flex;
@@ -131,6 +155,7 @@ export class AreasRooms extends LitElement {
   @property({ attribute: false }) states: EntityStates = new Map();
   @property({ attribute: false }) panels: readonly RoomSummary[] = [];
   @property({ attribute: false }) scheduleState?: ScheduleState | undefined;
+  @property({ attribute: false }) savedManualLayerIds?: readonly string[] | undefined;
   @property({ attribute: false }) source?: AreasHass | undefined;
   @property({ attribute: false }) gateway?: HouseGateway | undefined;
   /** The area that is open. */
@@ -159,6 +184,7 @@ export class AreasRooms extends LitElement {
         .states=${this.states}
         .panels=${this.panels}
         .scheduleState=${this.scheduleState}
+        .savedManualLayerIds=${this.savedManualLayerIds}
         .source=${this.source}
         .gateway=${this.gateway}
         .dimension=${this.dimension}
@@ -191,7 +217,18 @@ export class AreasRooms extends LitElement {
         ${
           heating
             ? html`<div class="heating" style="--room-color:${heating.color}">
-                <i></i><span>${heating.value} · ${heating.problem?.text ?? heating.reason}</span>
+                <i></i>
+                ${
+                  !heating.problem && heating.override
+                    ? html`
+                        <span>${heating.value}</span>
+                        <span class="ov-pill" style="--ov-color:${heating.override.color}">
+                          <em></em>${heating.override.name}
+                        </span>
+                        ${heating.override.until ? html`<span>${heating.override.until}</span>` : nothing}
+                      `
+                    : html`<span>${heating.value} · ${heating.problem?.text ?? heating.reason}</span>`
+                }
               </div>`
             : nothing
         }

@@ -1,15 +1,24 @@
-import { mdiCalendarClockOutline, mdiChartTimelineVariant, mdiPencilOutline } from "@mdi/js";
+import {
+  mdiCalendarClockOutline,
+  mdiChartTimelineVariant,
+  mdiChevronDown,
+  mdiChevronRight,
+  mdiPencilOutline,
+} from "@mdi/js";
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { formatDegrees, heatingValueColor } from "#features/thermostat";
 import {
   type AreasHass,
   areasStyles,
+  errorCode,
   type HouseGateway,
   haTemperatureUnit,
 } from "#shared/areas-kit";
 import type {
   AreaInfo,
   House,
+  ScheduleDay,
   ScheduleDays,
   ScheduleKind,
   ScheduleLayer,
@@ -19,8 +28,8 @@ import type {
   ScheduleState,
 } from "#shared/domain";
 import { buttonReset } from "#shared/ui";
-import type { BarPartsChangeDetail, BarSelectDetail } from "./bar";
-import { collectTargetPresets, resolveHeatingBarColor } from "./heating";
+import type { BarOpenDetail, BarPartsChangeDetail, BarSelectDetail } from "./bar";
+import { collectTargetPresets, resolveHeatingBarColor, schedulePresetLabel } from "./heating";
 import {
   buildHistoryWindow,
   type DayTemperatureTrace,
@@ -48,7 +57,7 @@ import type {
 } from "./now-card";
 import type { SelectedSpan } from "./part-card";
 import type { PresetSet } from "./presets";
-import { pricedHouse } from "./pricing";
+import { layerPresetChangesForArea, pricedHouse } from "./pricing";
 import type { RowCopyDetail, RowWeekEditDetail } from "./row-group";
 import { formatScheduleText, type ScheduleTexts, scheduleTextsFor } from "./texts";
 import "./bar";
@@ -64,9 +73,9 @@ interface Selected extends SelectedSpan {
 }
 
 /**
- * All schedules of a single room, one below the other: what applies now, what presets mean, and
- * the week that each schedule has for it. Times that it shares with other rooms are only shown,
- * until somebody gives it some of its own.
+ * All schedules of a single room, one below the other: what applies now, what presets mean,
+ * what applies today from all schedules together, active overrides open right below, then the
+ * usual week, and inactive overrides quietly underneath.
  *
  * Fires the same events as `rp-areas-schedules`, but across shadow roots.
  */
@@ -86,7 +95,7 @@ export class RoomSchedule extends LitElement {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 4px 12px;
+        gap: 4px 10px;
       }
       .head h3 {
         margin: 0;
@@ -96,21 +105,83 @@ export class RoomSchedule extends LitElement {
       .head .lnk {
         margin-left: auto;
       }
+      .head-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: auto;
+      }
+      .head-right .lnk {
+        margin-left: 0;
+      }
       rp-room-presets {
         margin: 10px 0 18px;
       }
       rp-schedule-row-group {
         margin: -10px 0;
       }
+      .today-block {
+        padding: 4px 0 12px;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px 14px;
+        margin: 8px 0 0 calc(var(--sched-label-w) + 10px);
+        color: var(--ba-sub);
+        font-size: 12px;
+      }
+      .legend-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .legend-swatch {
+        width: 12px;
+        height: 4px;
+        border-radius: 2px;
+        flex: none;
+      }
       section {
         padding: 12px 0 14px;
         border-top: 1px solid var(--ba-line);
       }
       section:first-of-type {
-        margin-top: 10px;
+        margin-top: 6px;
       }
       section:last-of-type {
         padding-bottom: 0;
+      }
+      section.active-override {
+        border-left: 3px solid var(--layer-color, var(--ba-ok));
+        padding-left: 10px;
+      }
+      section.quiet {
+        padding: 8px 0 10px;
+      }
+      section.quiet .layer,
+      section.quiet .dot {
+        opacity: 0.72;
+      }
+      .toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 28px;
+        color: var(--ba-fg);
+        text-align: left;
+        --rp-icon-size: 18px;
+      }
+      .toggle rp-icon {
+        color: var(--ba-sub);
+      }
+      .dot {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        flex: none;
       }
       .layer {
         font-size: 14px;
@@ -127,6 +198,10 @@ export class RoomSchedule extends LitElement {
       .badge.off {
         background: var(--ba-soft);
         color: var(--ba-sub);
+      }
+      .badge.warn {
+        background: rgba(230, 154, 46, 0.16);
+        color: var(--ba-warn);
       }
       .origin {
         color: var(--ba-sub);
@@ -149,6 +224,35 @@ export class RoomSchedule extends LitElement {
       .shared {
         opacity: 0.7;
       }
+      .preset-changes {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin-top: 8px;
+        font-size: 12px;
+        color: var(--ba-sub);
+      }
+      section.quiet .preset-changes {
+        margin-top: 4px;
+        opacity: 0.8;
+      }
+      .preset-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 8px;
+        border-radius: 10px;
+        background: var(--ba-soft);
+        color: var(--ba-fg);
+        font-variant-numeric: tabular-nums;
+      }
+      .preset-pill i {
+        width: 7px;
+        height: 7px;
+        border-radius: 2px;
+        flex: none;
+      }
       rp-schedule-part-card {
         display: block;
         margin-top: 12px;
@@ -163,9 +267,16 @@ export class RoomSchedule extends LitElement {
   @property({ attribute: false }) source?: AreasHass | undefined;
   @property({ attribute: false }) gateway?: HouseGateway | undefined;
   @property({ attribute: false }) scheduleState?: ScheduleState | undefined;
+  @property({ attribute: false }) savedManualLayerIds?: readonly string[] | undefined;
+
   @state() private selected?: Selected | undefined;
   @state() private hasHistory = false;
   @state() private history?: readonly (DayTemperatureTrace | null)[] | undefined;
+  @state() private expandedLayers: ReadonlySet<string> = new Set();
+  @state() private pendingManual: ReadonlyMap<string, boolean> = new Map();
+  @state() private unsavedManualIds: ReadonlySet<string> = new Set();
+
+  private readonly pendingTimers = new Map<string, number>();
 
   private get language(): string {
     return this.source?.locale.language ?? "en";
@@ -183,15 +294,37 @@ export class RoomSchedule extends LitElement {
     return weekdayOfIsoDate(this.scheduleState?.day) ?? currentWeekday();
   }
 
-  /** The usual week first, then what differs from it, the most important one last. */
-  private get layers(): readonly ScheduleLayer[] {
-    return [...ensureNormalLayer(this.house, this.texts.sched_normal).schedules].reverse();
+  private get allLayers(): readonly ScheduleLayer[] {
+    return ensureNormalLayer(this.house, this.texts.sched_normal).schedules;
+  }
+
+  /** Active overrides first (open), then the usual week, then inactive overrides (quieter). */
+  private get orderedLayers(): readonly ScheduleLayer[] {
+    const all = this.allLayers;
+    const live = new Set(this.scheduleState?.layers ?? []);
+    const activeOverrides = all.filter((l) => l.condition !== null && live.has(l.id));
+    const normal = all.filter((l) => l.condition === null);
+    const inactiveOverrides = all.filter((l) => l.condition !== null && !live.has(l.id));
+    return [...activeOverrides, ...normal, ...inactiveOverrides];
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    for (const timer of this.pendingTimers.values()) window.clearTimeout(timer);
+    this.pendingTimers.clear();
   }
 
   protected override willUpdate(changed: Map<PropertyKey, unknown>): void {
+    if (changed.has("scheduleState") && this.pendingManual.size > 0) {
+      this.reconcilePendingManual();
+    }
+    if (changed.has("savedManualLayerIds") && this.unsavedManualIds.size > 0) {
+      this.unsavedManualIds = new Set();
+    }
     if (!changed.has("areaId")) return;
     this.selected = undefined;
     this.history = undefined;
+    this.expandedLayers = new Set();
     if (this.hasHistory) void this.loadHistory();
   }
 
@@ -211,8 +344,10 @@ export class RoomSchedule extends LitElement {
                   .house=${this.house}
                   .areaId=${this.areaId}
                   .known=${this.scheduleState?.presets ?? []}
+                  .activeLayerIds=${this.scheduleState?.layers ?? []}
                   .source=${this.source}
                   .texts=${texts}
+                  .language=${this.language}
                   @house-edit=${this.relayEdit}
                   @preset-set=${this.setPreset}
                 ></rp-room-presets>
@@ -226,7 +361,8 @@ export class RoomSchedule extends LitElement {
           </h3>
           ${isHeating && this.gateway?.fetchTemperatureHistory ? this.renderHistoryToggle() : nothing}
         </div>
-        ${this.layers.map((layer) => this.renderLayer(layer))}
+        ${this.renderToday()}
+        ${this.orderedLayers.map((layer) => this.renderLayer(layer))}
       </div>
     `;
   }
@@ -242,7 +378,7 @@ export class RoomSchedule extends LitElement {
         .items=${items}
         .today=${this.scheduleState?.today ?? []}
         .kind=${this.kind}
-        .layers=${this.layers}
+        .layers=${this.allLayers}
         .areas=${this.areas}
         .groups=${this.house.groups}
         .source=${this.source}
@@ -264,61 +400,248 @@ export class RoomSchedule extends LitElement {
     `;
   }
 
+  private renderToday(): TemplateResult | typeof nothing {
+    const todayDay = this.scheduleState?.today.find(
+      (entry): entry is ScheduleDay => entry.area === this.areaId && entry.kind === this.kind,
+    );
+    if (!todayDay || todayDay.segments.length === 0) return nothing;
+    const { texts } = this;
+    const all = this.allLayers;
+    const live = new Set(this.scheduleState?.layers ?? []);
+    const activeLayers = all.filter((l) => live.has(l.id));
+    const pricedNow = pricedHouse(this.house, this.scheduleState?.presets ?? [], activeLayers);
+    const layerColors = new Map(all.map((l) => [l.id, l.color ?? "#8d8d8d"]));
+    const now = new Date();
+    const nowMinute = now.getHours() * 60 + now.getMinutes();
+    const involvedIds = new Set(
+      todayDay.segments.map((seg) => seg.layer).filter((id): id is string => id !== null),
+    );
+    const involvedLayers = all.filter((l) => involvedIds.has(l.id));
+
+    return html`
+      <div class="today-block" data-today>
+        ${this.renderAxis()}
+        <rp-schedule-bar
+          .label=${texts.room_today}
+          .target=${this.areaId}
+          .kind=${this.kind}
+          .segments=${todayDay.segments}
+          .layerColors=${layerColors}
+          .colorForValue=${this.colorsOf(pricedNow)}
+          .historyTrace=${this.traceOf([this.today])}
+          .nowMinute=${nowMinute}
+          .texts=${texts}
+          .language=${this.language}
+          @bar-open=${this.openFromToday}
+        ></rp-schedule-bar>
+        ${
+          involvedLayers.length > 1
+            ? html`
+                <div class="legend">
+                  ${involvedLayers.map(
+                    (layer) => html`
+                      <span class="legend-item">
+                        <i class="legend-swatch" style="background:${layer.color ?? "#8d8d8d"}"></i>
+                        ${layer.name || texts.sched_normal}
+                      </span>
+                    `,
+                  )}
+                </div>
+              `
+            : nothing
+        }
+      </div>
+    `;
+  }
+
+  private presetChangesOf(layer: ScheduleLayer): Readonly<Partial<Record<string, number>>> {
+    if (this.kind !== "heating" || layer.condition === null) return {};
+    return layerPresetChangesForArea(this.house, layer, this.areaId);
+  }
+
+  private isLayerOpen(layer: ScheduleLayer, isQuiet: boolean): boolean {
+    return !isQuiet || this.expandedLayers.has(layer.id) || this.selected?.layer === layer.id;
+  }
+
   private renderLayer(layer: ScheduleLayer): TemplateResult {
     const row = rowFor(layer.rows[this.kind] ?? [], this.areaId, this.house.groups);
     const isLive = this.scheduleState?.layers.includes(layer.id) ?? false;
-    const now = new Date();
-    const minute = isLive ? now.getHours() * 60 + now.getMinutes() : undefined;
-    const priced = pricedHouse(this.house, this.scheduleState?.presets ?? [], [layer]);
+    const isOverride = layer.condition !== null;
+    const isQuiet = isOverride && !isLive;
+    const presetChanges = this.presetChangesOf(layer);
+    const sectionClass = isOverride ? (isLive ? "active-override" : "quiet") : "";
+    const accent = isOverride && isLive ? `--layer-color:${layer.color ?? "#7fc49a"}` : "";
     return html`
-      <section data-layer=${layer.id}>
+      <section class=${sectionClass} style=${accent} data-layer=${layer.id}>
         ${
-          row?.target === this.areaId
-            ? this.renderOwnWeek(layer, row, priced, minute)
-            : html`
-                <div class="head">${this.renderTitle(layer)} ${this.renderOwnButton(layer, row)}</div>
-                ${row ? this.renderSharedWeek(row, priced, minute) : nothing}
-              `
+          this.isLayerOpen(layer, isQuiet)
+            ? this.renderOpenLayer(layer, row, isLive, isQuiet, presetChanges)
+            : this.renderClosedLayer(layer, row, isLive, presetChanges)
         }
+        ${Object.keys(presetChanges).length > 0 ? this.renderPresetChanges(presetChanges) : nothing}
       </section>
     `;
   }
 
-  private renderTitle(layer: ScheduleLayer): TemplateResult {
+  private renderClosedLayer(
+    layer: ScheduleLayer,
+    row: ScheduleRow | undefined,
+    isLive: boolean,
+    presetChanges: Readonly<Partial<Record<string, number>>>,
+  ): TemplateResult {
+    const hasPresetChanges = Object.keys(presetChanges).length > 0;
+    const manual = this.renderManualSwitch(layer, isLive);
+    return html`
+      <div class="head">
+        ${this.renderTitle(layer, true, false)}
+        <span class="origin">${this.originText(layer, row, hasPresetChanges)}</span>
+        ${manual === nothing ? nothing : html`<span class="head-right">${manual}</span>`}
+      </div>
+    `;
+  }
+
+  private renderOpenLayer(
+    layer: ScheduleLayer,
+    row: ScheduleRow | undefined,
+    isLive: boolean,
+    isQuiet: boolean,
+    presetChanges: Readonly<Partial<Record<string, number>>>,
+  ): TemplateResult {
+    const hasPresetChanges = Object.keys(presetChanges).length > 0;
+    const now = new Date();
+    const minute = isLive ? now.getHours() * 60 + now.getMinutes() : undefined;
+    const priced = pricedHouse(this.house, this.scheduleState?.presets ?? [], [layer]);
+    if (row?.target === this.areaId) {
+      return this.renderOwnWeek(layer, row, priced, minute, isQuiet, isLive);
+    }
+    return html`
+      <div class="head">
+        ${this.renderTitle(layer, isQuiet, true)}
+        ${this.renderOwnButton(layer, row, hasPresetChanges, isLive)}
+      </div>
+      ${row ? this.renderSharedWeek(row, priced, minute) : nothing}
+    `;
+  }
+
+  private renderTitle(
+    layer: ScheduleLayer,
+    isCollapsible: boolean,
+    isOpen: boolean,
+  ): TemplateResult {
     const { texts } = this;
     const isLive = this.scheduleState?.layers.includes(layer.id) ?? false;
-    return html`
+    const dotColor = layer.condition === null ? "#8d8d8d" : (layer.color ?? "#7fc49a");
+    const namePart = html`
+      <i class="dot" style="background:${dotColor}"></i>
       <span class="layer">${layer.name}</span>
-      ${isLive ? html`<span class="badge">${texts.room_applies}</span>` : nothing}
+    `;
+    return html`
+      ${
+        isCollapsible
+          ? html`
+              <button
+                class="toggle"
+                aria-expanded=${isOpen}
+                data-layer=${layer.id}
+                @click=${this.toggleLayer}
+              >
+                <rp-icon .path=${isOpen ? mdiChevronDown : mdiChevronRight}></rp-icon>
+                ${namePart}
+              </button>
+            `
+          : namePart
+      }
+      ${isLive && layer.condition !== null ? html`<span class="badge">${texts.room_applies}</span>` : nothing}
       ${layer.is_enabled ? nothing : html`<span class="badge off">${texts.sched_disabled}</span>`}
     `;
   }
 
-  private renderOwnButton(layer: ScheduleLayer, row: ScheduleRow | undefined): TemplateResult {
+  private renderManualSwitch(
+    layer: ScheduleLayer,
+    isLive: boolean,
+  ): TemplateResult | typeof nothing {
+    if (layer.condition?.kind !== "manual" || !layer.is_enabled) return nothing;
+    const { texts } = this;
+    const isSaved =
+      !this.unsavedManualIds.has(layer.id) &&
+      (this.savedManualLayerIds === undefined || this.savedManualLayerIds.includes(layer.id));
+    if (!isSaved) {
+      return html`<span class="badge warn">${texts.sched_save_first}</span>`;
+    }
+    const isChecked = this.pendingManual.get(layer.id) ?? isLive;
+    return html`
+      <button
+        class="sw"
+        role="switch"
+        aria-label=${layer.name}
+        aria-checked=${isChecked}
+        data-manual-layer=${layer.id}
+        data-next-enabled=${String(!isChecked)}
+        @click=${this.toggleManual}
+      ></button>
+    `;
+  }
+
+  private originText(
+    layer: ScheduleLayer,
+    row: ScheduleRow | undefined,
+    hasPresetChanges: boolean,
+  ): string {
     const { texts } = this;
     const group = this.house.groups.find(({ id }) => id === row?.target);
-    const origin = group
-      ? formatScheduleText(texts.room_as_group, { group: group.name })
-      : row
-        ? texts.room_as_all
-        : layer.condition === null
-          ? texts.room_no_times
-          : texts.room_changes_nothing;
+    if (group) return formatScheduleText(texts.room_as_group, { group: group.name });
+    if (row) return texts.room_as_all;
+    if (layer.condition === null) return texts.room_no_times;
+    if (hasPresetChanges) return texts.room_changes_presets;
+    return texts.room_changes_nothing;
+  }
+
+  private renderOwnButton(
+    layer: ScheduleLayer,
+    row: ScheduleRow | undefined,
+    hasPresetChanges: boolean,
+    isLive: boolean,
+  ): TemplateResult {
+    const { texts } = this;
     const isLeftOut = layer.rows[this.kind]?.some(
       ({ target, except_areas }) => target === null && except_areas.includes(this.areaId),
     );
     return html`
-      <span class="origin">${origin}</span>
-      ${
-        !row && isLeftOut
-          ? html`<button class="lnk" data-layer=${layer.id} @click=${this.includeAgain}>
-              ${texts.room_as_all}
-            </button>`
-          : nothing
-      }
-      <button class="lnk" data-layer=${layer.id} @click=${this.addOwnTimes}>
-        <rp-icon .path=${mdiPencilOutline}></rp-icon>${texts.room_own_times}
-      </button>
+      <span class="origin">${this.originText(layer, row, hasPresetChanges)}</span>
+      <span class="head-right">
+        ${
+          !row && isLeftOut
+            ? html`<button class="lnk" data-layer=${layer.id} @click=${this.includeAgain}>
+                ${texts.room_as_all}
+              </button>`
+            : nothing
+        }
+        <button class="lnk" data-layer=${layer.id} @click=${this.addOwnTimes}>
+          <rp-icon .path=${mdiPencilOutline}></rp-icon>${texts.room_own_times}
+        </button>
+        ${this.renderManualSwitch(layer, isLive)}
+      </span>
+    `;
+  }
+
+  private renderPresetChanges(changes: Readonly<Partial<Record<string, number>>>): TemplateResult {
+    const { texts } = this;
+    const unit = haTemperatureUnit(this.source);
+    const entries = Object.entries(changes).filter(
+      (pair): pair is [string, number] => pair[1] !== undefined,
+    );
+    return html`
+      <div class="preset-changes">
+        <span>${texts.room_override_presets}</span>
+        ${entries.map(
+          ([preset, temp]) => html`
+            <span class="preset-pill">
+              <i style="background:${heatingValueColor(preset, temp, unit)}"></i>
+              ${schedulePresetLabel(preset, texts)} ${formatDegrees(temp, this.language)}
+            </span>
+          `,
+        )}
+      </div>
     `;
   }
 
@@ -365,12 +688,15 @@ export class RoomSchedule extends LitElement {
     row: ScheduleRow,
     priced: House,
     minute: number | undefined,
+    isCollapsible: boolean,
+    isLive: boolean,
   ): TemplateResult {
     const { texts, kind, areaId } = this;
     const selected = this.selected?.layer === layer.id ? this.selected : undefined;
     const others = scheduleTargetsForKind(this.house, this.areas, kind).filter(
       ({ id }) => id !== areaId,
     );
+    const manual = this.renderManualSwitch(layer, isLive);
     return html`
       <rp-schedule-row-group
         data-layer=${layer.id}
@@ -397,7 +723,10 @@ export class RoomSchedule extends LitElement {
         @row-week-edit=${this.editWeek}
         @row-copy=${this.copyWeek}
       >
-        <div class="head" slot="title">${this.renderTitle(layer)}</div>
+        <div class="head" slot="title">
+          ${this.renderTitle(layer, isCollapsible, true)}
+          ${manual === nothing ? nothing : html`<span class="head-right">${manual}</span>`}
+        </div>
         ${this.renderAxis()}
       </rp-schedule-row-group>
       ${
@@ -432,6 +761,76 @@ export class RoomSchedule extends LitElement {
 
   private traceOf(days: readonly number[]): DayTemperatureTrace | null {
     return this.hasHistory ? (traceForDayGroup(this.history, days, this.today) ?? null) : null;
+  }
+
+  private toggleLayer(event: Event): void {
+    const id = layerOf(event);
+    if (!id) return;
+    const next = new Set(this.expandedLayers);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    this.expandedLayers = next;
+  }
+
+  private openFromToday({ detail }: CustomEvent<BarOpenDetail>): void {
+    if (!detail.layer) return;
+    if (!this.expandedLayers.has(detail.layer)) {
+      this.expandedLayers = new Set([...this.expandedLayers, detail.layer]);
+    }
+    const target = this.renderRoot.querySelector(`section[data-layer="${detail.layer}"]`);
+    target?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  private reconcilePendingManual(): void {
+    const live = new Set(this.scheduleState?.layers ?? []);
+    const next = new Map(this.pendingManual);
+    let changed = false;
+    for (const [id, wanted] of next) {
+      if (live.has(id) === wanted) {
+        next.delete(id);
+        this.clearPendingTimer(id);
+        changed = true;
+      }
+    }
+    if (changed) this.pendingManual = next;
+  }
+
+  private clearPendingTimer(layerId: string): void {
+    const timer = this.pendingTimers.get(layerId);
+    if (timer !== undefined) {
+      window.clearTimeout(timer);
+      this.pendingTimers.delete(layerId);
+    }
+  }
+
+  private clearPendingManual(layerId: string): void {
+    this.clearPendingTimer(layerId);
+    if (!this.pendingManual.has(layerId)) return;
+    const next = new Map(this.pendingManual);
+    next.delete(layerId);
+    this.pendingManual = next;
+  }
+
+  private toggleManual(event: Event): void {
+    event.stopPropagation();
+    const el = event.currentTarget as HTMLElement;
+    const layerId = el.dataset["manualLayer"];
+    const enabled = el.dataset["nextEnabled"] === "true";
+    if (!layerId || !this.gateway?.activateSchedule) return;
+    this.clearPendingTimer(layerId);
+    const next = new Map(this.pendingManual);
+    next.set(layerId, enabled);
+    this.pendingManual = next;
+    this.pendingTimers.set(
+      layerId,
+      window.setTimeout(() => this.clearPendingManual(layerId), 2_500),
+    );
+    void this.gateway.activateSchedule(layerId, enabled).catch((error) => {
+      this.clearPendingManual(layerId);
+      if (errorCode(error) === "not_found") {
+        this.unsavedManualIds = new Set([...this.unsavedManualIds, layerId]);
+      }
+    });
   }
 
   private toggleHistory(): void {
@@ -471,6 +870,9 @@ export class RoomSchedule extends LitElement {
   private addOwnTimes(event: Event): void {
     const layer = layerOf(event);
     const presets = collectTargetPresets(this.house, this.areaId, this.source);
+    if (layer && !this.expandedLayers.has(layer)) {
+      this.expandedLayers = new Set([...this.expandedLayers, layer]);
+    }
     this.edit(withOwnRow(this.base, layer, this.kind, this.areaId, presets));
   }
 

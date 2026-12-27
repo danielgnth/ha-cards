@@ -1,6 +1,6 @@
 import { css, html, LitElement, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import { clampStepTemperature, heatingValueColor } from "#features/thermostat";
+import { clampStepTemperature, formatDegrees, heatingValueColor } from "#features/thermostat";
 import { type AreasHass, areasStyles, haTemperatureUnit } from "#shared/areas-kit";
 import type { House, PresetTemperatures } from "#shared/domain";
 import { buttonReset } from "#shared/ui";
@@ -11,7 +11,7 @@ import {
   setAreaPresetTemperature,
 } from "./heating";
 import type { PresetSet } from "./presets";
-import { heldPreset, presetSourceOf, usualPreset } from "./pricing";
+import { activePresetOverride, heldPreset, presetSourceOf, usualPreset } from "./pricing";
 import type { ScheduleTexts } from "./texts";
 
 /**
@@ -26,16 +26,17 @@ export class RoomPresets extends LitElement {
     css`
       :host {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
         gap: 8px;
       }
       label {
         display: grid;
-        gap: 2px;
+        gap: 3px;
         padding: 10px 12px;
         border: 1px solid var(--ba-line);
         border-radius: 10px;
         min-width: 0;
+        align-content: start;
       }
       label:focus-within {
         border-color: var(--ba-pri);
@@ -47,7 +48,7 @@ export class RoomPresets extends LitElement {
         font-size: 13px;
         font-weight: 500;
       }
-      i {
+      .name i {
         flex: none;
         width: 9px;
         height: 9px;
@@ -58,6 +59,10 @@ export class RoomPresets extends LitElement {
         align-items: baseline;
         font-size: 20px;
         font-weight: 500;
+        font-variant-numeric: tabular-nums;
+      }
+      .value.now {
+        font-weight: 600;
       }
       input {
         padding: 0;
@@ -82,14 +87,47 @@ export class RoomPresets extends LitElement {
         text-overflow: ellipsis;
         white-space: nowrap;
       }
+      .override-note {
+        display: flex;
+        align-items: flex-start;
+        gap: 5px;
+        color: var(--ba-sub);
+        font-size: 11px;
+        line-height: 1.35;
+      }
+      .ov-dot {
+        flex: none;
+        width: 7px;
+        height: 7px;
+        margin-top: 4px;
+        border-radius: 50%;
+      }
+      .usual-inline {
+        display: inline-flex;
+        align-items: baseline;
+        color: var(--ba-fg);
+        font-variant-numeric: tabular-nums;
+      }
+      .usual-inline input {
+        border-bottom: 1px dashed var(--ba-line);
+        text-align: right;
+      }
+      .usual-inline input:focus {
+        border-bottom-color: var(--ba-pri);
+      }
+      .usual-inline input:disabled {
+        border-bottom-color: transparent;
+      }
     `,
   ];
 
   @property({ attribute: false }) house!: House;
   @property({ attribute: false }) areaId = "";
   @property({ attribute: false }) known: readonly PresetTemperatures[] = [];
+  @property({ attribute: false }) activeLayerIds: readonly string[] = [];
   @property({ attribute: false }) source?: AreasHass | undefined;
   @property({ attribute: false }) texts!: ScheduleTexts;
+  @property({ type: String }) language = "en";
 
   protected override render(): TemplateResult {
     const there = collectTargetPresets(this.house, this.areaId, this.source);
@@ -102,11 +140,35 @@ export class RoomPresets extends LitElement {
     const { house, known, areaId, texts } = this;
     const { own, inherited } = usualPreset(house, known, areaId, preset);
     const origin = presetSourceOf(known, areaId);
-    const color = heatingValueColor(
-      preset,
-      own ?? inherited ?? null,
-      haTemperatureUnit(this.source),
-    );
+    const entry = known.find((row) => row.area === areaId);
+    const serverNow = entry?.now[preset];
+    const baseline = entry?.usual[preset] ?? own ?? inherited;
+    const isOverridden =
+      serverNow !== undefined && baseline !== undefined && Math.abs(serverNow - baseline) >= 0.01;
+    const shownTemp = isOverridden ? serverNow : (own ?? inherited ?? null);
+    const color = heatingValueColor(preset, shownTemp, haTemperatureUnit(this.source));
+    const input = this.renderInput(preset, own, inherited, origin === "central");
+
+    if (isOverridden) {
+      const override = activePresetOverride(house, this.activeLayerIds, areaId, preset);
+      const ovColor = override?.layer.color ?? "var(--ba-pri)";
+      const nowText = formatDegrees(serverNow, this.language);
+      const prefix = override ? `${override.layer.name}: ${nowText}` : nowText;
+      return html`
+        <label class="overridden" style="border-color:${ovColor}">
+          <span class="name"><i style="background:${color}"></i>${schedulePresetLabel(preset, texts)}</span>
+          <span class="value now">${nowText}</span>
+          <span class="override-note">
+            <i class="ov-dot" style="background:${ovColor}"></i>
+            <span>
+              ${prefix}, ${texts.room_preset_usually}
+              <span class="usual-inline">${input}°</span>
+            </span>
+          </span>
+        </label>
+      `;
+    }
+
     const from =
       origin === "versatile"
         ? texts.room_preset_versatile
@@ -118,23 +180,33 @@ export class RoomPresets extends LitElement {
     return html`
       <label>
         <span class="name"><i style="background:${color}"></i>${schedulePresetLabel(preset, texts)}</span>
-        <span class="value">
-          <input
-            type="number"
-            inputmode="decimal"
-            min="5"
-            max="35"
-            step="0.5"
-            placeholder=${inherited ?? "–"}
-            ?disabled=${origin === "central"}
-            data-preset=${preset}
-            style="width:${String(own ?? inherited ?? "–").length + 0.4}ch"
-            .value=${own === undefined ? "" : String(own)}
-            @change=${this.change}
-          />°
-        </span>
+        <span class="value">${input}°</span>
         <small>${from}</small>
       </label>
+    `;
+  }
+
+  private renderInput(
+    preset: string,
+    own: number | undefined,
+    inherited: number | undefined,
+    isDisabled: boolean,
+  ): TemplateResult {
+    return html`
+      <input
+        type="number"
+        inputmode="decimal"
+        min="5"
+        max="35"
+        step="0.5"
+        aria-label=${`${schedulePresetLabel(preset, this.texts)} (${this.texts.room_preset_usually})`}
+        placeholder=${inherited ?? "–"}
+        ?disabled=${isDisabled}
+        data-preset=${preset}
+        style="width:${String(own ?? inherited ?? "–").length + 0.5}ch"
+        .value=${own === undefined ? "" : String(own)}
+        @change=${this.change}
+      />
     `;
   }
 

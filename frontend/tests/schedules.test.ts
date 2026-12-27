@@ -1039,19 +1039,32 @@ describe("the schedules of one room", () => {
     expect(layerRow(first, "normal", "guest")?.week.length).toBeGreaterThan(0);
   });
 
-  async function open(areaId: string, state?: Partial<ScheduleState>) {
+  async function open(
+    areaId: string,
+    state?: Partial<ScheduleState>,
+    options: { house?: House; kind?: "heating" | "shutters"; savedManualLayerIds?: string[] } = {},
+  ) {
     const el = document.createElement("rp-room-schedule");
     const gateway = {
       pauseThermostat: vi.fn(async () => undefined),
       setPresetTemperature: vi.fn(async () => undefined),
+      activateSchedule: vi.fn(async () => undefined),
     } as unknown as HouseGateway;
     Object.assign(el, {
-      ...{ house: makeScheduleHouse(), areas: AREAS, areaId, source: makeHass(), gateway },
+      ...{
+        house: options.house ?? makeScheduleHouse(),
+        areas: AREAS,
+        areaId,
+        kind: options.kind ?? "heating",
+        source: makeHass(),
+        gateway,
+        savedManualLayerIds: options.savedManualLayerIds,
+      },
       scheduleState: {
         ...{ day: "2026-12-25", layers: ["normal"], today: [], presets: [] },
         now: [
           {
-            ...{ kind: "heating", area: areaId, value: "eco", reason: "schedule" },
+            ...{ kind: options.kind ?? "heating", area: areaId, value: "eco", reason: "schedule" },
             ...{ layer: "normal", until: null, temperature: 17 },
           },
         ],
@@ -1068,11 +1081,12 @@ describe("the schedules of one room", () => {
   test("shows what it shares, and lets it have its own", async () => {
     const { el, root, edits, gateway } = await open("living");
     const sections = [...root.querySelectorAll<HTMLElement>("section")];
-    // The usual week comes first.
-    expect(sections.map(({ dataset }) => dataset["layer"])).toEqual(["normal", "winter", "guests"]);
+    // With no active override, the usual week comes first, then inactive overrides quietly below.
+    expect(sections.map(({ dataset }) => dataset["layer"])).toEqual(["normal", "guests", "winter"]);
     expect(sections[0]?.textContent).toContain("As in all rooms");
     expect(sections[0]?.querySelectorAll("rp-schedule-bar")).toHaveLength(2);
-    expect(sections[2]?.textContent).toContain("Changes nothing");
+    expect(sections[1]?.classList.contains("quiet")).toBe(true);
+    expect(sections[1]?.textContent).toContain("Changes nothing");
     expect(root.querySelector("rp-schedule-row-group")).toBeNull();
 
     must(sections[0]?.querySelector<HTMLElement>("button.lnk")).click();
@@ -1084,6 +1098,125 @@ describe("the schedules of one room", () => {
     await card.updateComplete;
     must(card.shadowRoot?.querySelector<HTMLElement>("[data-pause]")).click();
     expect(gateway.pauseThermostat).toHaveBeenCalledWith("climate.living", true);
+  });
+
+  test("shows Today bar with legend, puts active overrides first and open, lists preset changes, and switches manual overrides", async () => {
+    const base = makeScheduleHouse();
+    const christmas: ScheduleLayer = {
+      id: "christmas",
+      name: "Christmas",
+      color: "#e07878",
+      is_enabled: true,
+      condition: { kind: "manual", options: {} },
+      presets: [{ target: null, temperatures: { comfort: 22.5 } }],
+      rows: {
+        heating: [
+          {
+            target: "living",
+            except_areas: [],
+            week: [
+              {
+                days: [0, 1, 2, 3, 4, 5, 6],
+                parts: [{ begin: { at: 1200 }, end: { at: 1440 }, value: "comfort" }],
+              },
+            ],
+          },
+        ],
+      },
+    };
+    const house = { ...base, schedules: [christmas, ...base.schedules] };
+    const { el, root, edits, gateway } = await open(
+      "living",
+      {
+        layers: ["christmas", "normal"],
+        today: [
+          {
+            kind: "heating",
+            area: "living",
+            segments: [
+              { begin: 0, end: 1200, value: "eco", layer: "normal", row: null },
+              { begin: 1200, end: 1440, value: "comfort", layer: "christmas", row: "living" },
+            ],
+          },
+        ],
+        presets: [
+          {
+            area: "living",
+            source: "house",
+            usual: { comfort: 21.5, eco: 17 },
+            now: { comfort: 22.5, eco: 17 },
+          },
+        ],
+      },
+      { house, savedManualLayerIds: ["christmas"] },
+    );
+
+    // Today bar appears first with a legend naming both involved schedules.
+    const todayBlock = must(root.querySelector("[data-today]"));
+    const todayBar = must(todayBlock.querySelector("rp-schedule-bar"));
+    expect(todayBar.label).toBe("Today");
+    expect(todayBlock.querySelector(".legend")?.textContent).toContain("Christmas");
+    expect(todayBlock.querySelector(".legend")?.textContent).toContain("Normal");
+
+    // Active override comes directly after Today and is open; inactive overrides are quiet below Normal.
+    const sections = [...root.querySelectorAll<HTMLElement>("section")];
+    expect(sections.map(({ dataset }) => dataset["layer"])).toEqual([
+      "christmas",
+      "normal",
+      "guests",
+      "winter",
+    ]);
+    expect(sections[0]?.classList.contains("active-override")).toBe(true);
+    expect(sections[0]?.textContent).toContain("Applies now");
+    expect(sections[0]?.querySelector("rp-schedule-row-group")).not.toBeNull();
+    expect(sections[0]?.textContent).toContain("Comfort 22.5°");
+    expect(sections[2]?.classList.contains("quiet")).toBe(true);
+    expect(sections[2]?.querySelector("rp-schedule-bar")).toBeNull();
+
+    // Expanding an inactive override reveals its bars.
+    must(sections[3]?.querySelector<HTMLButtonElement>("button.toggle")).click();
+    await el.updateComplete;
+    expect(sections[3]?.querySelectorAll("rp-schedule-bar").length).toBeGreaterThan(0);
+
+    // Manual switch in room schedule activates/deactivates directly.
+    const sw = must(sections[0]?.querySelector<HTMLButtonElement>('button[role="switch"]'));
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+    sw.click();
+    expect(gateway.activateSchedule).toHaveBeenCalledWith("christmas", false);
+
+    // Room presets tile shows current 22.5° prominently with "Christmas: 22.5°, usually" and edits usual value.
+    const tiles = must(root.querySelector("rp-room-presets"));
+    await tiles.updateComplete;
+    const tile = must(tiles.shadowRoot?.querySelector("label.overridden"));
+    expect(tile.querySelector(".value.now")?.textContent?.trim()).toBe("22.5°");
+    expect(tile.textContent).toContain("Christmas: 22.5°, usually");
+    const input = must(tile.querySelector<HTMLInputElement>('input[data-preset="comfort"]'));
+    input.value = "21";
+    input.dispatchEvent(new Event("change"));
+    expect(edits[0]?.areas["living"]?.heating?.presets?.["comfort"]).toBe(21);
+  });
+
+  test("shows Today bar for shutters as well", async () => {
+    const { root } = await open(
+      "living",
+      {
+        layers: ["winter", "normal"],
+        today: [
+          {
+            kind: "shutters",
+            area: "living",
+            segments: [
+              { begin: 0, end: 480, value: "0", layer: "normal", row: null },
+              { begin: 480, end: 1200, value: "100", layer: "winter", row: null },
+            ],
+          },
+        ],
+      },
+      { kind: "shutters" },
+    );
+    const todayBlock = must(root.querySelector("[data-today]"));
+    expect(must(todayBlock.querySelector("rp-schedule-bar")).label).toBe("Today");
+    expect(todayBlock.querySelector(".legend")?.textContent).toContain("Winter");
   });
 
   test("presets change where they are kept", async () => {

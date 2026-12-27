@@ -152,6 +152,7 @@ export class AreasRoom extends LitElement {
   @property({ attribute: false }) states: EntityStates = new Map();
   @property({ attribute: false }) panels: readonly RoomSummary[] = [];
   @property({ attribute: false }) scheduleState?: ScheduleState | undefined;
+  @property({ attribute: false }) savedManualLayerIds?: readonly string[] | undefined;
   @property({ attribute: false }) source?: AreasHass | undefined;
   @property({ attribute: false }) gateway?: HouseGateway | undefined;
   @property({ attribute: false }) dimension: "2d" | "3d" = "2d";
@@ -235,6 +236,7 @@ export class AreasRoom extends LitElement {
             .areaId=${area.id}
             .kind=${kind}
             .scheduleState=${this.scheduleState}
+            .savedManualLayerIds=${this.savedManualLayerIds}
             .source=${this.source}
             .gateway=${this.gateway}
           ></rp-room-schedule>

@@ -701,6 +701,7 @@ export class RoomPanelsAreas extends LitElement {
         .states=${this.relevantStates}
         .panels=${this.panels}
         .scheduleState=${this.scheduleState}
+        .savedManualLayerIds=${this.savedManualLayerIds()}
         .source=${this.source}
         .gateway=${this.activeGateway}
         .roomId=${roomId}
