@@ -16,7 +16,7 @@ from homeassistant.helpers.storage import STORAGE_DIR
 from .drawing_import.reading import async_read_plan
 from .house.model import ScheduleKind
 from .house.store import checked_house
-from .manager import DATA_AREAS, ConflictError
+from .manager import DATA_AREAS, UNCHANGED, ConflictError
 from .map_import.places import Middle
 from .map_import.survey import NothingFoundError, async_survey
 from .schedules.chauffage import convert, load
@@ -37,7 +37,6 @@ def async_register_areas(hass: HomeAssistant) -> None:
         handle_survey,
         handle_read_plan,
         handle_surroundings,
-        handle_save_surroundings,
         handle_preset,
         handle_hold,
         handle_release,
@@ -71,6 +70,8 @@ def handle_subscribe(
         probatio.Required("type"): "room_panels/areas/save",
         probatio.Required("house"): object,
         probatio.Required("revision"): int,
+        # Only if it has changed.
+        probatio.Optional("surroundings"): object,
     }
 )
 @ws.require_admin
@@ -80,7 +81,9 @@ def handle_save(
 ) -> None:
     """Save only if the editor still has the current revision."""
     try:
-        revision = hass.data[DATA_AREAS].save(msg["house"], msg["revision"])
+        revision, surroundings = hass.data[DATA_AREAS].save(
+            msg["house"], msg["revision"], msg.get("surroundings", UNCHANGED)
+        )
     except ConflictError:
         connection.send_error(
             msg["id"], "conflict", "The house has changed. Reload before saving."
@@ -88,7 +91,8 @@ def handle_save(
     except probatio.Invalid as err:
         connection.send_error(msg["id"], "invalid", str(err))
     else:
-        connection.send_result(msg["id"], {"revision": revision})
+        result = {"revision": revision, "surroundings": surroundings}
+        connection.send_result(msg["id"], result)
 
 
 @ws.websocket_command(
@@ -272,26 +276,6 @@ def handle_surroundings(
 ) -> None:
     """Send what is around the house, or nothing."""
     connection.send_result(msg["id"], hass.data[DATA_AREAS].surroundings.value)
-
-
-@ws.websocket_command(
-    {
-        probatio.Required("type"): "room_panels/areas/surroundings/save",
-        probatio.Required("surroundings"): object,
-    }
-)
-@ws.require_admin
-@ws.async_response
-async def handle_save_surroundings(
-    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
-) -> None:
-    """Replace what is around the house, or forget it."""
-    try:
-        await hass.data[DATA_AREAS].surroundings.async_save(msg["surroundings"])
-    except probatio.Invalid as err:
-        connection.send_error(msg["id"], "invalid", str(err))
-    else:
-        connection.send_result(msg["id"])
 
 
 def _thermostat(command: str, **options: Any) -> dict[Any, Any]:

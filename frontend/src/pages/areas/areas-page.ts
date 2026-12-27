@@ -72,7 +72,8 @@ type SectionTab = "plan" | "schedules" | "plugins";
 type ViewDimension = "2d" | "3d";
 
 interface Notice {
-  readonly kind: "ok" | "err";
+  /** What is saved is only said until something changes. */
+  readonly kind: "saved" | "ok" | "err";
   readonly text: string;
 }
 
@@ -575,7 +576,7 @@ export class RoomPanelsAreas extends LitElement {
   /** Said where one has just pressed the button, so that nothing on the page moves. */
   private renderState(): TemplateResult | typeof nothing {
     const { notice, store, texts } = this;
-    if (notice?.kind === "ok")
+    if (notice?.kind === "ok" || (notice?.kind === "saved" && !store?.hasChanges))
       return html`<span class="done" role="status"><rp-icon .path=${mdiCheck}></rp-icon>${notice.text}</span>`;
     return store?.hasChanges ? html`<span class="unsaved-dot">${texts.unsaved}</span>` : nothing;
   }
@@ -848,6 +849,7 @@ export class RoomPanelsAreas extends LitElement {
     const { store } = this;
     const house = store?.house;
     if (!store || !house) return;
+    this.notice = undefined;
     const building = detail.building ?? house.buildings[0]?.id ?? "";
     const center = buildingCenter(house, building) ?? { x: 0, y: 0 };
     const plot = turnPlot({ house, surroundings: store.surroundings }, detail.degrees, center);
@@ -1339,7 +1341,7 @@ export class RoomPanelsAreas extends LitElement {
     void this.attempt(async () => {
       const ok = await this.store?.save(overwrite);
       if (ok && !this.store?.hasChanges) {
-        const notice: Notice = { kind: "ok", text: this.texts.saved };
+        const notice: Notice = { kind: "saved", text: this.texts.saved };
         this.notice = notice;
         window.setTimeout(() => {
           if (this.notice === notice) this.notice = undefined;

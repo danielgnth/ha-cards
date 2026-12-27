@@ -399,7 +399,8 @@ async def test_commands(hass, hass_ws_client, manager):
         "house": {**empty_house(), "alarm": "alarm_control_panel.home"},
     }
     await client.send_json_auto_id(save)
-    assert (await client.receive_json())["result"] == {"revision": manager.revision}
+    result = (await client.receive_json())["result"]
+    assert result == {"revision": manager.revision, "surroundings": 0}
     assert (await subscriber.receive_json())["event"]["revision"] == manager.revision
     await client.send_json_auto_id(save)
     assert (await client.receive_json())["error"]["code"] == "conflict"

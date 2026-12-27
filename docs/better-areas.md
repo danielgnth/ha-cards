@@ -163,7 +163,8 @@ Do not use basemap.de 3D for this. Its license only allows to show the buildings
 
 Somebody's own buildings are drawn as if by hand (`features/map-import/survey.ts`): straight outer walls, floors, and of all roofs that
 we can draw, the one that is closest to the real one. Rooms are on no map. Everything else around the house is stored on its
-own in `.storage/room_panels.surroundings`, with its sources, and can be removed or asked for again.
+own in `.storage/room_panels.surroundings`, with its sources, and can be removed or asked for again. It only fits
+the house it was drawn with, so both are saved in one step and share a revision.
 
 ### From a drawing
 

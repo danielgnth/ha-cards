@@ -158,6 +158,7 @@ function makeSnapshot(revision = 1, house = makeHouse()): HouseSnapshot {
     ],
     has_occupancy: true,
     revision,
+    surroundings: 0,
   };
 }
 
@@ -478,7 +479,7 @@ describe("room-panels-areas", () => {
     must(root.querySelector<HTMLButtonElement>('[role="alert"] .btn-primary')).click();
     await new Promise((r) => setTimeout(r, 0));
     await page.updateComplete;
-    expect(gateway.save).toHaveBeenCalledWith(expect.anything(), 2);
+    expect(gateway.save).toHaveBeenCalledWith(expect.anything(), 2, undefined);
   });
 
   test("toggles plugins on the Plugins tab and supports German texts", async () => {

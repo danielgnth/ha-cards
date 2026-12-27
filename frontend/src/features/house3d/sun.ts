@@ -82,11 +82,16 @@ export function sunAt(time: number, latitude: number, longitude: number): SunPla
 
 const STEPS_PER_HOUR = 6;
 
-/** Where the sun is throughout the day that begins at `midnight`. */
-export function dayOfSun(midnight: number, latitude: number, longitude: number): SunPlace[] {
-  const step = 3_600_000 / STEPS_PER_HOUR;
-  return Array.from({ length: 24 * STEPS_PER_HOUR + 1 }, (_, i) =>
-    sunAt(midnight + i * step, latitude, longitude),
+/** Where the sun is throughout a day, from one midnight to the next. */
+export function dayOfSun(
+  from: number,
+  to: number,
+  latitude: number,
+  longitude: number,
+): SunPlace[] {
+  const steps = Math.max(1, Math.round(((to - from) / 3_600_000) * STEPS_PER_HOUR));
+  return Array.from({ length: steps + 1 }, (_, i) =>
+    sunAt(from + ((to - from) * i) / steps, latitude, longitude),
   );
 }
 

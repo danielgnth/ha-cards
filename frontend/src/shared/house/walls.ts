@@ -885,11 +885,14 @@ export function moveBuildingPlans(house: House, buildingId: string, dx: number, 
 
 /** Where the middle of a building is, on its own plans. */
 function middleOf(house: House, building: string): PlanPoint | undefined {
-  const bounds = polygonBounds(
-    house.plans
-      .filter((p) => p.building === building)
-      .flatMap((p) => p.walls.flatMap((w) => [w.begin, w.end])),
-  );
+  const plans = house.plans.filter((p) => p.building === building);
+  const walls = plans.flatMap((p) => p.walls.flatMap((w) => [w.begin, w.end]));
+  // Before there are any walls, whatever else has been placed.
+  const others = plans.flatMap((p) => [
+    ...p.rooms.flatMap(({ outline }) => outline),
+    ...[...p.items, ...p.objects, ...p.roofs].map(({ x, y }) => ({ x, y })),
+  ]);
+  const bounds = polygonBounds(walls.length > 0 ? walls : others);
   return bounds ? { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 } : undefined;
 }
 

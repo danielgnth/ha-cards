@@ -18,7 +18,7 @@ import type {
 } from "#shared/domain";
 import { ITEM_SIZES, OBJECT_SIZES, OPENING_SIZES } from "./catalog";
 import { syncOpeningsForPlan } from "./edit-geometry";
-import { makeId, updateAreaSettings, updatePlan } from "./edits";
+import { dropLight, makeId, updateAreaSettings, updatePlan } from "./edits";
 import { syncRooms } from "./faces";
 import { roomAt, roundMm } from "./geometry";
 import { DEFAULT_LIGHT_ANGLE, DEFAULT_LIGHT_DIRECTION } from "./lighting";
@@ -467,7 +467,7 @@ export function updatePlanItem(
   itemId: string,
   patch: Partial<PlanItem>,
 ): House {
-  return updatePlan(house, planId, (plan) => ({
+  const next = updatePlan(house, planId, (plan) => ({
     ...plan,
     items: (plan.items ?? []).map((item) => {
       if (item.id !== itemId) return item;
@@ -482,6 +482,23 @@ export function updatePlanItem(
       return next;
     }),
   }));
+  const isMoved = patch.x !== undefined || patch.y !== undefined;
+  return isMoved ? followLamp(house, next, planId, itemId) : next;
+}
+
+/** A light belongs to the area its lamps are in, so it changes with a lamp that is moved. */
+function followLamp(before: House, after: House, planId: string, itemId: string): House {
+  const places = [before, after].map((house) => {
+    const plan = house.plans.find(({ id }) => id === planId);
+    const item = plan?.items.find(({ id }) => id === itemId);
+    return plan && item ? { item, area: roomAt(plan, [item.x, item.y])?.area } : undefined;
+  });
+  const [from, to] = places;
+  if (to?.item.kind !== "light" || !to.item.entity || !to.area || from?.area === to.area)
+    return after;
+  const { entity } = to.item;
+  const { house } = linkItemEntityToArea(after, to.area, "light", entity);
+  return from?.area ? dropLight(house, from.area, entity) : house;
 }
 
 export function duplicatePlanItem(
@@ -491,7 +508,7 @@ export function duplicatePlanItem(
 ): { readonly house: House; readonly item: PlanItem } | null {
   const plan = house.plans.find((p) => p.id === planId);
   const src = plan?.items.find((i) => i.id === itemId);
-  if (!src) return null;
+  if (!plan || !src) return null;
   const copy: PlanItem = {
     ...src,
     id: makeId("item"),
@@ -500,8 +517,12 @@ export function duplicatePlanItem(
     x: roundMm(src.x + 0.5),
     y: roundMm(src.y + 0.5),
   };
+  const next = updatePlan(house, planId, (p) => ({ ...p, items: [...(p.items ?? []), copy] }));
+  // It may already be in the next room.
+  const area = copy.entity ? roomAt(plan, [copy.x, copy.y])?.area : undefined;
   return {
-    house: updatePlan(house, planId, (p) => ({ ...p, items: [...(p.items ?? []), copy] })),
+    house:
+      area && copy.entity ? linkItemEntityToArea(next, area, "light", copy.entity).house : next,
     item: copy,
   };
 }

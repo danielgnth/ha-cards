@@ -533,8 +533,10 @@ export interface HouseSnapshot {
   readonly hints: readonly HouseHint[];
   /** Whether this version of Home Assistant stores the occupancy of an area. */
   readonly has_occupancy: boolean;
-  /** Saving needs the one that was changed, so nobody overwrites somebody else. It depends on the content alone, so it also means something after a restart. */
+  /** Saving needs the one that was changed, so nobody overwrites somebody else. It depends on the content alone, so it also means something after a restart. What is around the house counts as well. */
   readonly revision: number;
+  /** The revision of what is around the house, which is asked for on its own. */
+  readonly surroundings: number;
 }
 
 /** A time of a day with what applies then. */

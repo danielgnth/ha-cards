@@ -199,7 +199,7 @@ export class Model {
         const sphere = mesh.geometry.boundingSphere;
         return sphere ? [{ mesh, sphere, material, pale }] : [];
       });
-      group.add(...this.neighbours.map(({ mesh }) => mesh));
+      for (const { mesh } of this.neighbours) group.add(mesh);
     }
     return group;
   }

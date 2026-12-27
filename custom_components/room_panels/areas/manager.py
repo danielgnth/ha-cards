@@ -3,7 +3,7 @@
 from collections.abc import Callable, Iterable
 from dataclasses import replace
 import json
-from typing import Any
+from typing import Any, Final
 from zlib import crc32
 
 import probatio
@@ -23,7 +23,7 @@ from .house.model import AreaInfo, AreaSettings, House, HouseSnapshot
 from .house.references import hints, renamed
 from .house.store import HouseStore, checked_house
 from .house.suggestions import async_suggest_area
-from .map_import.surroundings import SurroundingsStore
+from .map_import.surroundings import SurroundingsStore, checked_surroundings
 from .plugins.base import Plugins, Summary, Target
 from .plugins.heating import HeatingSchedule
 from .plugins.lights import Lights
@@ -31,6 +31,8 @@ from .plugins.openings import Openings
 from .plugins.presence import Presence, with_trackers
 from .plugins.schedules import Schedules
 from .schedules.runner import Runner
+
+UNCHANGED: Final = object()
 
 
 class ConflictError(Exception):
@@ -95,8 +97,9 @@ class AreaManager:
 
     @property
     def revision(self) -> int:
-        """Return a number that belongs to the content of the house."""
-        return crc32(json.dumps(self._store.house, sort_keys=True).encode())
+        """Return a number that belongs to the house and what is around it."""
+        house = json.dumps(self._store.house, sort_keys=True)
+        return crc32(house.encode(), self.surroundings.revision)
 
     def listen(self, listener: CALLBACK_TYPE) -> CALLBACK_TYPE:
         """Listen until unsubscribed."""
@@ -110,6 +113,7 @@ class AreaManager:
         return {
             "house": house,
             "revision": self.revision,
+            "surroundings": self.surroundings.revision,
             "has_occupancy": hasattr(ar.AreaEntry, "occupancy_entity_id"),
             "areas": areas,
             "floors": [
@@ -136,8 +140,13 @@ class AreaManager:
         """Return a first house to start from. It is not stored."""
         return async_draft_house(self._hass)
 
-    def save(self, data: object, revision: int) -> int:
-        """Check and replace the house atomically."""
+    def save(
+        self, data: object, revision: int, around: object = UNCHANGED
+    ) -> tuple[int, int]:
+        """Check and replace the house, and what is around it, or neither of them.
+
+        Returns the new revisions of both.
+        """
         if isinstance(revision, bool):
             msg = "Expected a numeric revision"
             raise probatio.Invalid(msg)
@@ -148,8 +157,11 @@ class AreaManager:
         if any(registry.async_get_area(group["id"]) for group in house["groups"]):
             msg = "Group id already used by an area"
             raise probatio.Invalid(msg)
+        if around is not UNCHANGED:
+            checked = None if around is None else checked_surroundings(around)
+            self.surroundings.save(checked)
         self._replace(house)
-        return self.revision
+        return self.revision, self.surroundings.revision
 
     def _replace(self, house: House) -> None:
         self._store.save(house)

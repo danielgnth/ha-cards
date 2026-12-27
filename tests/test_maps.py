@@ -2,6 +2,7 @@
 
 import asyncio
 from base64 import b64encode
+from datetime import timedelta
 import gc
 from io import BytesIO
 import math
@@ -12,7 +13,9 @@ import weakref
 from PIL import Image, TiffImagePlugin
 import probatio
 import pytest
+from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+from custom_components.room_panels.areas.manager import DATA_AREAS
 from custom_components.room_panels.areas.map_import import survey as maps
 from custom_components.room_panels.areas.map_import.buildings import (
     mapped,
@@ -33,6 +36,7 @@ from custom_components.room_panels.areas.map_import.surroundings import (
 )
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 
 PLACE = Middle(52.5163, 13.3777)
 LEFT, TOP = 389000.0, 5820000.0
@@ -363,25 +367,57 @@ AROUND = {
 }
 
 
-async def test_keeps_the_surroundings_on_their_own(hass, loaded, hass_ws_client):
+async def test_saves_the_house_and_its_surroundings_together(
+    hass, loaded, hass_ws_client
+):
     client = await hass_ws_client(hass)
+    manager = hass.data[DATA_AREAS]
 
-    async def send(command: str = "", **options):
+    async def send(command: str, **options):
         await client.send_json_auto_id(
-            {"type": f"room_panels/areas/surroundings{command}", **options}
+            {"type": f"room_panels/areas/{command}", **options}
         )
         return await client.receive_json()
 
-    assert (await send())["result"] is None
-    assert (await send("/save", surroundings=AROUND))["success"]
-    assert (await send())["result"] == AROUND
+    async def save(north: int, **options):
+        house = {**manager.snapshot()["house"], "north": north}
+        return await send("save", house=house, revision=manager.revision, **options)
+
+    assert (await send("surroundings"))["result"] is None
+    assert manager.snapshot()["surroundings"] == 0
+    first = (await save(10, surroundings=AROUND))["result"]
+    assert (await send("surroundings"))["result"] == AROUND
+    snapshot = manager.snapshot()
+    assert first == {
+        "revision": snapshot["revision"],
+        "surroundings": snapshot["surroundings"],
+    }
+    assert first["surroundings"]
+    # Without a word about them, they stay as they are.
+    second = (await save(20))["result"]
+    assert second["surroundings"] == first["surroundings"]
+    # Neither of them is stored if one is wrong.
+    broken = {**AROUND, "grids": [{**AROUND["grids"][0], "heights": [1, 2, 3]}]}
+    assert (await save(30, surroundings=broken))["error"]["code"] == "invalid"
+    assert manager.snapshot()["house"]["north"] == 20
+    assert manager.surroundings.value == AROUND
+    # Another tab with the old surroundings must not save either.
+    moved = {**AROUND, "x": 5.0}
+    third = (await save(20, surroundings=moved))["result"]
+    assert third["revision"] != second["revision"]
+    assert (await save(20, surroundings=None))["result"]["surroundings"] == 0
+    assert (await send("surroundings"))["result"] is None
+
+
+async def test_writes_the_surroundings(hass, hass_storage):
+    store = SurroundingsStore(hass)
+    store.save(checked_surroundings(AROUND))
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=6))
+    await hass.async_block_till_done(wait_background_tasks=True)
     again = SurroundingsStore(hass)
     await again.async_load()
     assert again.value == AROUND
-    broken = {**AROUND, "grids": [{**AROUND["grids"][0], "heights": [1, 2, 3]}]}
-    assert (await send("/save", surroundings=broken))["error"]["code"] == "invalid"
-    assert (await send("/save", surroundings=None))["success"]
-    assert (await send())["result"] is None
+    assert again.revision == store.revision
 
 
 async def test_forgets_broken_surroundings(hass, hass_storage):

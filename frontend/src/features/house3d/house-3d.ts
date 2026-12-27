@@ -173,6 +173,7 @@ export class House3d extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.sizes.disconnect();
+    this.drop();
     cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.picture?.model?.dispose();
@@ -211,6 +212,7 @@ export class House3d extends LitElement {
             @pointermove=${this.pull}
             @pointerup=${this.release}
             @pointercancel=${this.release}
+            @lostpointercapture=${this.release}
             @webglcontextrestored=${this.recover}
           ></canvas>`,
         )}
@@ -382,7 +384,11 @@ export class House3d extends LitElement {
   }
 
   private release(event: PointerEvent): void {
-    if (this.puller !== event.pointerId) return;
+    if (this.puller === event.pointerId) this.drop();
+  }
+
+  private drop(): void {
+    if (this.puller === undefined) return;
     this.puller = undefined;
     this.dispatchEvent(new CustomEvent("roof-drop"));
   }

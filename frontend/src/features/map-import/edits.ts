@@ -2,6 +2,7 @@ import type {
   Building,
   FloorInfo,
   House,
+  PlanPoint,
   Surroundings,
   Survey,
   SurveyedBuilding,
@@ -13,6 +14,8 @@ import {
   makeId,
   moveBuildingPlans,
   removeBuilding,
+  turnOfBuilding,
+  turnPlot,
 } from "#shared/house";
 import { drawnFrom, groundAt, placedAround, surroundingsFrom } from "./survey";
 
@@ -61,6 +64,8 @@ export function drawFromMap(
   // The garden stays where it is around the house, and that will stand along the grid.
   const straight = before ? alignPlot({ house, surroundings: null }, before.id).house : house;
   const target = before && buildingCenter(straight, before.id);
+  // Which side of the house the garden is on. The grid alone looks the same after a quarter turn.
+  const north = before && placedAround(straight, before.id, main.surveyed)?.north;
   let next = straight.buildings.reduce((rest, { id }) => removeBuilding(rest, id), straight);
   next = { ...next, plans: next.plans.filter(({ building }) => building === null), north: 0 };
   const zero = groundAt(main.surveyed, survey.grids);
@@ -89,18 +94,33 @@ export function drawFromMap(
       ],
     };
   }
-  const first = next.buildings[0];
-  const center = first && buildingCenter(next, first.id);
-  const place = {
-    x: Math.round(((target?.x ?? 0) - (center?.x ?? 0)) * 10) / 10,
-    y: Math.round(((target?.y ?? 0) - (center?.y ?? 0)) * 10) / 10,
-  };
-  for (const { id } of next.buildings) next = moveBuildingPlans(next, id, place.x, place.y);
-  next = ensureOutdoorsPlan(next, names.outdoors).house;
   const own = choices.map(({ surveyed }) => surveyed);
-  const surroundings = surroundingsFrom(survey, own, zero, place);
-  const plot = first ? alignPlot({ house: next, surroundings }, first.id, false) : undefined;
-  return { house: plot?.house ?? next, surroundings: plot?.surroundings ?? surroundings };
+  return settled(next, target, north, names, (place) => surroundingsFrom(survey, own, zero, place));
+}
+
+/** Brings what was drawn to where the house has been, and turns it as it was, or along the grid. */
+function settled(
+  drawn: House,
+  target: PlanPoint | undefined,
+  north: number | undefined,
+  names: MapNames,
+  surroundingsAt: (place: PlanPoint) => Surroundings,
+): MapResult {
+  const id = drawn.buildings[0]?.id ?? "";
+  const center = buildingCenter(drawn, id) ?? { x: 0, y: 0 };
+  const place = {
+    x: Math.round(((target?.x ?? 0) - center.x) * 10) / 10,
+    y: Math.round(((target?.y ?? 0) - center.y) * 10) / 10,
+  };
+  let house = drawn;
+  for (const building of drawn.buildings)
+    house = moveBuildingPlans(house, building.id, place.x, place.y);
+  house = ensureOutdoorsPlan(house, names.outdoors).house;
+  const surroundings = surroundingsAt(place);
+  const degrees = north ?? -(turnOfBuilding(house, id) ?? 0);
+  const middle = buildingCenter(house, id) ?? place;
+  const plot = turnPlot({ house, surroundings }, degrees, middle, false);
+  return { house: plot.house, surroundings: plot.surroundings ?? surroundings };
 }
 
 /** Leaves everything as it is drawn, and puts the ground and the neighbours around it. */

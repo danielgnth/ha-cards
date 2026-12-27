@@ -24,7 +24,12 @@ export interface AreaRegistryUpdate {
 /** What the Better Areas page needs from Home Assistant and the integration. */
 export interface HouseGateway {
   subscribe(onSnapshot: (snapshot: HouseSnapshot) => void): Promise<() => void>;
-  save(house: House, revision: number): Promise<{ readonly revision: number }>;
+  /** Stores both or neither. `surroundings` is left out if it has not changed. */
+  save(
+    house: House,
+    revision: number,
+    surroundings?: Surroundings | null,
+  ): Promise<{ readonly revision: number; readonly surroundings?: number }>;
   suggest(area: string): Promise<AreaSettings>;
   draft(): Promise<House>;
   updateArea(areaId: string, changes: AreaRegistryUpdate): Promise<void>;
@@ -45,14 +50,13 @@ export interface HouseGateway {
   holdThermostat?(entityId: string, hold: ThermostatHoldDetail): Promise<void>;
   releaseThermostat?(entityId: string): Promise<void>;
   pauseThermostat?(entityId: string, isPaused: boolean): Promise<void>;
-  /** Asks maps about a place, which tells their owners where it is. */
   /** Stores a picture in Home Assistant, and returns its id. */
   uploadPicture?(picture: Blob): Promise<string>;
   /** Lets an AI of Home Assistant read a floor plan that has been uploaded. */
   readPlan?(image: string, reader: string): Promise<PlanReading>;
+  /** Asks maps about a place, which tells their owners where it is. */
   surveyPlace?(latitude: number, longitude: number): Promise<Survey>;
   surroundings?(): Promise<Surroundings | null>;
-  saveSurroundings?(surroundings: Surroundings | null): Promise<void>;
   fetchTemperatureHistory?(
     entityIds: readonly string[],
     startIso: string,
@@ -73,11 +77,12 @@ export function createHouseGateway(
         void unsubscribe();
       };
     },
-    save: (house, revision) =>
-      connection.sendMessagePromise<{ readonly revision: number }>({
+    save: (house, revision, surroundings) =>
+      connection.sendMessagePromise<{ readonly revision: number; readonly surroundings: number }>({
         type: "room_panels/areas/save",
         house,
         revision,
+        ...(surroundings !== undefined && { surroundings }),
       }),
     suggest: (area) =>
       connection.sendMessagePromise<AreaSettings>({
@@ -197,12 +202,6 @@ export function createHouseGateway(
       connection.sendMessagePromise<Surroundings | null>({
         type: "room_panels/areas/surroundings",
       }),
-    saveSurroundings: async (surroundings) => {
-      await connection.sendMessagePromise({
-        type: "room_panels/areas/surroundings/save",
-        surroundings,
-      });
-    },
     fetchTemperatureHistory: (entityIds, startIso, endIso) =>
       connection.sendMessagePromise<TemperatureHistoryRaw>({
         type: "history/history_during_period",

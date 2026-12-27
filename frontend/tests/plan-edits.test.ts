@@ -273,6 +273,18 @@ describe("what is placed", () => {
     expect(lampsOf(house, "switch.lamps")).toHaveLength(2);
     const moved = moveLightArea(house, "switch.lamps", "hall", first.item.id);
     expect(areasOf(moved).sort()).toEqual(["hall", "kitchen"]);
+    // Pulled next to the other one, the first room has none of them any more.
+    const pulled = updatePlanItem(house, id, first.item.id, { x: 2, y: 4 });
+    expect(areasOf(pulled)).toEqual(["kitchen"]);
+    expect(areasOf(updatePlanItem(pulled, id, first.item.id, { x: 7 })).sort()).toEqual([
+      "kitchen",
+      "living",
+    ]);
+    // A copy may be in the next room at once.
+    const beside = updatePlanItem(pulled, id, first.item.id, { x: 3.8, y: 4 });
+    const copied = must(duplicatePlanItem(beside, id, first.item.id));
+    expect(copied.item.x).toBeGreaterThan(4);
+    expect(areasOf(copied.house).sort()).toEqual(["kitchen", "living"]);
   });
 
   test("a balcony has railings where it is free, changes its size and follows its wall", () => {
@@ -493,6 +505,29 @@ describe("the direction of the grid", () => {
       expect(tree.x).toBeCloseTo(must(trees(sampleHouse)[i]).x, 2);
       expect(tree.angle).toBe(must(trees(sampleHouse)[i]).angle);
     });
+  });
+
+  test("furniture before there are walls turns as well, and lamps stay within what one can set", () => {
+    const { house, plan } = addBuilding(EMPTY, "House", "house", "Ground floor");
+    let filled = addItemToPlan(house, plan.id, "light", 4, 2).house;
+    filled = addItemToPlan(filled, plan.id, "light", 8, 2).house;
+    const turned = turnPlot({ house: filled, surroundings: null }, 90, { x: 0, y: 0 }).house;
+    const at = onLot(turned).plans[0]?.items.map(({ x, y }) => [x, y]);
+    expect(at).toEqual([
+      [expect.closeTo(-2), expect.closeTo(4)],
+      [expect.closeTo(-2), expect.closeTo(8)],
+    ]);
+    const lit = {
+      ...sampleHouse,
+      plans: sampleHouse.plans.map((p) =>
+        p.building === null
+          ? { ...p, items: p.items.map((i) => ({ ...i, shape: "beam" as const, direction: 0 })) }
+          : p,
+      ),
+    };
+    const { house: tilted } = turnPlot({ house: lit, surroundings: null }, -10, { x: 0, y: 0 });
+    const garden = tilted.plans.find((p) => p.building === null);
+    expect(garden?.items.map(({ direction }) => direction)).toEqual([-10, -10]);
   });
 
   test("knows how far a building is off, and puts it straight", () => {

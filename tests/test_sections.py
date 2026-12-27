@@ -169,6 +169,35 @@ async def test_lamps_on_one_switch_are_one_light(hass, house):
     assert entities.count("switch.lamps") == 2
 
 
+async def test_without_presence_no_detector_is_sent(hass, house):
+    snapshot = house.snapshot()["house"]
+    yard = next(p for p in snapshot["plans"] if p["building"] is None)
+    radar = {
+        "id": "radar",
+        "kind": "presence",
+        "entity": "binary_sensor.radar",
+        "x": 90,
+        "y": 90,
+        "targets": [{"x": "sensor.x", "y": "sensor.y"}],
+    }
+    plans = [
+        {**p, "items": [*p["items"], radar]} if p is yard else p
+        for p in snapshot["plans"]
+    ]
+    plan = section("plan", plan="", outdoors=True)
+    config = clean_config({"sections": [plan]})
+
+    def kinds(plugins: list[str]) -> set[str]:
+        changed = {**snapshot, "plans": plans, "plugins": plugins}
+        house.save(changed, house.revision)
+        room = Bindings(hass).bind(RoomConfig.from_config("example", "E", config))
+        shown = next(s for s in room.sections if s.kind == "plan")
+        return {i["kind"] for p in shown.content["house"]["plans"] for i in p["items"]}
+
+    assert "presence" in kinds([*{*snapshot["plugins"], "presence"}])
+    assert "presence" not in kinds([p for p in snapshot["plugins"] if p != "presence"])
+
+
 async def test_area_items_and_permissions(hass, house):
     registry = er.async_get(hass)
     scene = registry.async_get_or_create("scene", "test", "evening")

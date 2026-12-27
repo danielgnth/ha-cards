@@ -43,6 +43,9 @@ export function onLot<T extends PlanHouse>(house: T): T {
   return lot;
 }
 
+/** From -180 to 179 degrees, as one can set it. */
+const signed = (degrees: number): number => ((((degrees + 180) % 360) + 360) % 360) - 180;
+
 /** Everything on a plan, turned clockwise. `move` does it for a point. */
 export function turnPlan(plan: Plan, degrees: number, move: Move): Plan {
   const box = <T extends PlanPoint & { readonly angle: number }>(part: T): T => ({
@@ -57,7 +60,7 @@ export function turnPlan(plan: Plan, degrees: number, move: Move): Plan {
     items: plan.items.map((i) => ({
       ...i,
       ...move(i),
-      ...(i.direction !== undefined && { direction: (i.direction + degrees) % 360 }),
+      ...(i.direction !== undefined && { direction: signed(i.direction + degrees) }),
     })),
     objects: plan.objects.map(box),
     roofs: plan.roofs.map(box),

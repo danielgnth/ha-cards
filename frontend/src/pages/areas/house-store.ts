@@ -53,6 +53,11 @@ export class HouseStore {
   private storedAround: Surroundings | null = null;
   /** Not saved yet. Nothing if it is what is stored. */
   private around: Surroundings | null | undefined;
+  /** Which version of what is around the house `storedAround` is. */
+  private aroundRevision = 0;
+  /** Waits for what is around it, as the two only fit together. */
+  private pending?: HouseSnapshot | undefined;
+  private isFetching = false;
   private transactionBase?: House;
   private transactionRevision?: number;
   private conflict = false;
@@ -137,10 +142,6 @@ export class HouseStore {
       return;
     }
     this.unsubscribe = unsubscribe;
-    const stored = await this.gateway.surroundings?.().catch(() => undefined);
-    if (stored === undefined || token !== this.connectToken || this.saving) return;
-    this.storedAround = stored;
-    this.notify();
   }
 
   disconnect(): void {
@@ -149,8 +150,50 @@ export class HouseStore {
     this.unsubscribe = undefined;
   }
 
-  /** Accepts a snapshot pushed from the server. */
+  /** Accepts a snapshot pushed from the server, once it is known what is around that house. */
   receive(snapshot: HouseSnapshot): void {
+    const isNew = (snapshot.surroundings ?? 0) !== this.aroundRevision;
+    if (this.saving || (isNew && this.gateway.surroundings)) {
+      this.pending = snapshot;
+      if (!this.saving) void this.fetchAround();
+      return;
+    }
+    this.pending = undefined;
+    this.apply(snapshot);
+  }
+
+  /** Whatever is sent after a snapshot is at least as new, so the latest one fits. */
+  private async fetchAround(): Promise<void> {
+    const { gateway, connectToken } = this;
+    if (this.isFetching) return;
+    this.isFetching = true;
+    const stored = await gateway.surroundings?.().catch(() => undefined);
+    this.isFetching = false;
+    const { pending } = this;
+    if (!pending || this.saving) return;
+    if (connectToken !== this.connectToken) {
+      void this.fetchAround();
+      return;
+    }
+    this.pending = undefined;
+    // If it cannot be had, the house is still worth showing.
+    if (stored !== undefined) this.storeAround(stored, pending.surroundings ?? 0);
+    this.apply(pending);
+  }
+
+  /** Earlier steps, and what is not saved yet, still mean what was stored before. */
+  private storeAround(next: Surroundings | null, revision: number): void {
+    const before = this.storedAround;
+    const named = (step: Step): Step =>
+      step.around === undefined ? { ...step, around: before } : step;
+    this.undoStack = this.undoStack.map(named);
+    this.redoStack = this.redoStack.map(named);
+    if (this.draft !== undefined && this.around === undefined) this.around = before;
+    this.storedAround = next;
+    this.aroundRevision = revision;
+  }
+
+  private apply(snapshot: HouseSnapshot): void {
     const previous = this.snapshot;
     this.snapshot = snapshot;
     if (this.draft !== undefined) {
@@ -251,11 +294,7 @@ export class HouseStore {
   }
 
   discard(): void {
-    this.draft = undefined;
-    this.around = undefined;
-    this.baseRevision = undefined;
-    this.undoStack = [];
-    this.redoStack = [];
+    this.clearDraft();
     this.transactionBase = undefined;
     this.transactionRevision = undefined;
     this.conflict = false;
@@ -265,28 +304,28 @@ export class HouseStore {
   /** Saves the draft using the revision it was based on (or the latest revision if overwriting). */
   async save(overwrite = false): Promise<boolean> {
     if (this.saving || !this.draft || !this.snapshot) return false;
-    const submitted = this.draft;
+    const { draft: submitted, around } = this;
     const revision = overwrite
       ? this.snapshot.revision
       : (this.baseRevision ?? this.snapshot.revision);
     this.saving = true;
     this.notify();
     try {
-      const result = await this.gateway.save(submitted, revision);
+      const result = await this.gateway.save(submitted, revision, around);
+      const surroundings = result.surroundings ?? this.aroundRevision;
       this.snapshot = {
         ...this.snapshot,
         house: submitted,
         revision: result.revision,
+        surroundings,
       };
-      // Until everything is stored, it can be saved again.
-      this.baseRevision = result.revision;
       this.conflict = false;
-      await this.saveAround();
-      if (this.draft === submitted) {
-        this.draft = undefined;
-        this.baseRevision = undefined;
-        this.undoStack = [];
-        this.redoStack = [];
+      if (around !== undefined) this.storeAround(around, surroundings);
+      if (this.draft === submitted) this.clearDraft();
+      else {
+        // Somebody went on in the meantime, from what is stored now.
+        this.baseRevision = result.revision;
+        if (this.around === around) this.around = undefined;
       }
       return true;
     } catch (error) {
@@ -296,21 +335,17 @@ export class HouseStore {
       throw error;
     } finally {
       this.saving = false;
+      if (this.pending) this.receive(this.pending);
       this.notify();
     }
   }
 
-  private async saveAround(): Promise<void> {
-    const { around, storedAround: before } = this;
-    if (around === undefined) return;
-    await this.gateway.saveSurroundings?.(around);
-    // Earlier steps still mean what was stored before.
-    const named = (step: Step): Step =>
-      step.around === undefined ? { ...step, around: before } : step;
-    this.undoStack = this.undoStack.map(named);
-    this.redoStack = this.redoStack.map(named);
-    this.storedAround = around;
-    if (this.around === around) this.around = undefined;
+  private clearDraft(): void {
+    this.draft = undefined;
+    this.around = undefined;
+    this.baseRevision = undefined;
+    this.undoStack = [];
+    this.redoStack = [];
   }
 
   /** Requests suggested settings for an area and merges them into the draft. */

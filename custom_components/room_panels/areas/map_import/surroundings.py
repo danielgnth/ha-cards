@@ -1,8 +1,10 @@
 """Keeps what maps know about the place, apart from the house itself."""
 
+import json
 import logging
 import math
 from typing import Any, Final, cast
+from zlib import crc32
 
 import probatio as p
 
@@ -76,17 +78,29 @@ class SurroundingsStore:
         """Open the versioned store."""
         self._store = Store[Any](hass, VERSION, KEY)
         self.value: Surroundings | None = None
+        self._revision = 0
 
     async def async_load(self) -> None:
         """Read what is stored, if anything."""
         if (data := await self._store.async_load()) is None:
             return
         try:
-            self.value = checked_surroundings(data)
+            self._set(checked_surroundings(data))
         except p.Invalid as err:
             _LOGGER.warning("The surroundings of the house cannot be read: %s", err)
 
-    async def async_save(self, data: object) -> None:
-        """Check and replace it, or forget it."""
-        self.value = None if data is None else checked_surroundings(data)
-        await self._store.async_save(self.value)
+    @property
+    def revision(self) -> int:
+        """Return a number that belongs to the content, 0 if there is none."""
+        return self._revision
+
+    def save(self, value: Surroundings | None) -> None:
+        """Replace it with something checked, or forget it. Written with the house."""
+        self._set(value)
+        self._store.async_delay_save(lambda: self.value, 5)
+
+    def _set(self, value: Surroundings | None) -> None:
+        self.value = value
+        self._revision = (
+            crc32(json.dumps(value, sort_keys=True).encode()) if value else 0
+        )

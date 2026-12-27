@@ -5,6 +5,7 @@ import { buildingRoofs, footprintOf, lightReachOutline, type RoofShape } from "#
 import { badgesOf } from "../src/features/house3d/badges";
 import { buildOpenings, buildPlan, elevationOf, wallShape } from "../src/features/house3d/building";
 import { poseOf, subjectOf, Viewpoint } from "../src/features/house3d/camera";
+import { homeTime, midnightOf, timeAt } from "../src/features/house3d/house-view";
 import { type Shapes, triangles } from "../src/features/house3d/shapes";
 import { sunOf } from "../src/features/house3d/sun";
 import { sampleHouse } from "./sample-house";
@@ -161,6 +162,24 @@ describe("the camera", () => {
     expect(view.towards.y).toBeGreaterThan(0);
     view.stayAbove(() => 40);
     expect(view.camera.position.y).toBe(41);
+  });
+});
+
+describe("time at home", () => {
+  it.each([
+    ["Europe/Berlin", "2026-03-29", "2026-03-29T10:00:00Z", 23],
+    ["Europe/Berlin", "2026-10-25", "2026-10-25T11:00:00Z", 25],
+    ["Europe/Berlin", "2026-06-21", "2026-06-21T10:00:00Z", 24],
+    ["Australia/Sydney", "2026-10-04", "2026-10-04T01:00:00Z", 23],
+    ["America/New_York", "2026-11-01", "2026-11-01T17:00:00Z", 25],
+    ["Pacific/Honolulu", "2026-01-01", "2026-01-01T22:00:00Z", 24],
+  ])("noon in %s on %s", (zone, day, noon, hours) => {
+    expect(timeAt(day, 12 * 60, zone)).toBe(Date.parse(noon));
+    expect(homeTime(midnightOf(day, zone), zone)).toEqual({ day, minutes: 0 });
+    const next = new Date(Date.parse(`${day}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    expect((midnightOf(next, zone) - midnightOf(day, zone)) / 3_600_000).toBe(hours);
+    // A time between two minutes stays there, or the sun would jerk while time goes on.
+    expect(timeAt(day, 720.5, zone) - timeAt(day, 720, zone)).toBe(30_000);
   });
 });
 

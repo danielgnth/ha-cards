@@ -667,7 +667,10 @@ class HouseSnapshot(TypedDict):
     revision: int
     """Saving needs the one that was changed, so nobody overwrites somebody else.
 
-    It depends on the content alone, so it also means something after a restart."""
+    It depends on the content alone, so it also means something after a restart. What
+    is around the house counts as well."""
+    surroundings: int
+    """The revision of what is around the house, which is asked for on its own."""
 
 
 class ScheduleSegment(TypedDict):

@@ -429,7 +429,7 @@ export class AreasDetailPanel extends LitElement {
                     ${
                       isPlaced
                         ? html`
-                            <button class="lnk" data-light=${light.entity} @click=${this.showLight}>
+                            <button class="lnk" data-light=${light.entity} data-area=${areaId} @click=${this.showLight}>
                               ${texts.show}
                             </button>
                           `
@@ -736,12 +736,17 @@ export class AreasDetailPanel extends LitElement {
   }
 
   private showLight(event: Event): void {
-    const entity = (event.currentTarget as HTMLElement).dataset["light"];
-    if (entity) {
-      this.dispatchEvent(
-        new CustomEvent<FloorplanSelection>("select-item", { detail: { kind: "light", entity } }),
-      );
-    }
+    const { light: entity, area } = (event.currentTarget as HTMLElement).dataset;
+    if (!entity) return;
+    // Lamps in other rooms may be on the same switch.
+    const lamp = this.house.plans
+      .flatMap((plan) => plan.items.map((item) => ({ item, plan })))
+      .filter(({ item }) => item.kind === "light" && item.entity === entity)
+      .find(({ item, plan }) => roomAt(plan, [item.x, item.y])?.area === area);
+    const detail: FloorplanSelection = lamp
+      ? { kind: "item", id: lamp.item.id }
+      : { kind: "light", entity };
+    this.dispatchEvent(new CustomEvent<FloorplanSelection>("select-item", { detail }));
   }
 
   private showOpening(event: Event): void {

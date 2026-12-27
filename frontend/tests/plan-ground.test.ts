@@ -137,8 +137,9 @@ describe("the sun", () => {
     expect(winter.elevation).toBeCloseTo(14.0, 0);
   });
   test("goes its way through a day, low in winter and high in summer", () => {
+    const start = (day: string): number => Date.parse(`${day}T00:00:00+01:00`);
     const highest = (day: string): number =>
-      Math.max(...dayOfSun(Date.parse(`${day}T00:00:00+01:00`), ...berlin).map((s) => s.elevation));
+      Math.max(...dayOfSun(start(day), start(day) + 86_400_000, ...berlin).map((s) => s.elevation));
     expect(highest("2026-12-21")).toBeCloseTo(14.0, 0);
     expect(highest("2026-06-21")).toBeCloseTo(60.9, 0);
   });

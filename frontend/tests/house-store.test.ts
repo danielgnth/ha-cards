@@ -111,6 +111,7 @@ function sampleSnapshot(revision = 1, house = sampleHouse()): HouseSnapshot {
     hints: [],
     has_occupancy: true,
     revision,
+    surroundings: 0,
   };
 }
 
@@ -187,7 +188,7 @@ describe("HouseStore", () => {
     store.updateTransaction(dragged);
     expect(store.hasConflict).toBe(true);
     await expect(store.save()).rejects.toEqual({ code: "conflict" });
-    expect(save).toHaveBeenCalledWith(dragged, 1);
+    expect(save).toHaveBeenCalledWith(dragged, 1, undefined);
   });
 
   test("tracks edits, undo stack, drag transactions, and discard", async () => {
@@ -254,7 +255,7 @@ describe("HouseStore", () => {
 
     // Overwrite saves using the latest revision (2 -> 3).
     await store.save(true);
-    expect(gateway.save).toHaveBeenCalledWith(expect.anything(), 2);
+    expect(gateway.save).toHaveBeenCalledWith(expect.anything(), 2, undefined);
     expect(store.hasConflict).toBe(false);
     expect(store.hasChanges).toBe(false);
     expect(store.currentSnapshot?.revision).toBe(3);
@@ -426,30 +427,55 @@ describe("what is around the house", () => {
     neighbours: [],
     sources: [name],
   });
-  const open = async (stored: Surroundings | null = null) => {
-    const { gateway } = fakeGateway();
+  /** What Home Assistant does: stores both or neither, and tells everybody. */
+  const server = (stored: Surroundings | null = null) => {
+    const state = { house: sampleHouse(), around: stored, revision: 1, count: stored ? 1 : 0 };
     const saved: (Surroundings | null)[] = [];
-    let isBroken = false;
-    Object.assign(gateway, {
-      surroundings: async () => stored,
-      saveSurroundings: async (next: Surroundings | null) => {
-        if (isBroken) throw new Error("Gone");
-        saved.push(next);
-      },
+    const listeners = new Set<(snapshot: HouseSnapshot) => void>();
+    const control = { isBroken: false, hold: undefined as Promise<void> | undefined };
+    const snapshot = (): HouseSnapshot => ({
+      ...sampleSnapshot(state.revision),
+      house: state.house,
+      surroundings: state.count,
     });
-    const store = new HouseStore(gateway);
-    await store.connect();
-    store.receive(sampleSnapshot(1));
-    const change = (name: string, next?: Surroundings | null) =>
-      store.edit({ ...must(store.house), alarm: `alarm_control_panel.${name}` }, next);
-    return {
-      store,
-      saved,
-      change,
-      setBroken: (value: boolean) => {
-        isBroken = value;
+    const gateway: HouseGateway = {
+      ...fakeGateway().gateway,
+      subscribe: async (listener) => {
+        listeners.add(listener);
+        listener(snapshot());
+        return () => listeners.delete(listener);
+      },
+      surroundings: async () => state.around,
+      save: async (house, revision, next) => {
+        if (control.isBroken) throw new Error("Gone");
+        if (revision !== state.revision) throw Object.assign(new Error(), { code: "conflict" });
+        state.house = house;
+        state.revision++;
+        if (next !== undefined) {
+          saved.push(next);
+          state.around = next;
+          state.count++;
+        }
+        const result = { revision: state.revision, surroundings: state.count };
+        for (const listener of listeners) listener(snapshot());
+        await control.hold;
+        return result;
       },
     };
+    return { state, saved, control, gateway };
+  };
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
+  const tab = async (gateway: HouseGateway) => {
+    const store = new HouseStore(gateway);
+    await store.connect();
+    await settled();
+    const change = (name: string, next?: Surroundings | null) =>
+      store.edit({ ...must(store.house), alarm: `alarm_control_panel.${name}` }, next);
+    return { store, change };
+  };
+  const open = async (stored: Surroundings | null = null) => {
+    const home = server(stored);
+    return { ...home, ...(await tab(home.gateway)) };
   };
   const nameOf = (store: HouseStore) => store.surroundings?.sources[0];
 
@@ -487,17 +513,66 @@ describe("what is around the house", () => {
     expect(store.surroundings).toBeNull();
   });
 
-  test("can be saved again if only the house was stored", async () => {
-    const { store, saved, change, setBroken } = await open();
+  test("is not stored without the house, and can be saved again", async () => {
+    const { store, saved, change, control } = await open();
     change("map", around("new"));
-    setBroken(true);
+    control.isBroken = true;
     await expect(store.save()).rejects.toThrow();
     expect(store.hasChanges).toBe(true);
     expect(nameOf(store)).toBe("new");
-    setBroken(false);
+    control.isBroken = false;
     await store.save();
     expect(saved).toEqual([around("new")]);
     expect(store.hasChanges).toBe(false);
     expect(nameOf(store)).toBe("new");
+  });
+
+  test("comes together with a house that was saved in another tab", async () => {
+    const home = server(around("0"));
+    const [one, two] = [await tab(home.gateway), await tab(home.gateway)];
+    one.change("15", around("15"));
+    await one.store.save();
+    await settled();
+    expect(two.store.house?.alarm).toBe("alarm_control_panel.15");
+    expect(nameOf(two.store)).toBe("15");
+    two.change("30", around("30"));
+    await two.store.save();
+    await settled();
+    expect(home.state.around?.sources).toEqual(["30"]);
+    expect(nameOf(one.store)).toBe("30");
+    expect(one.store.hasChanges).toBe(false);
+  });
+
+  test("stays with a draft when another tab saves something else", async () => {
+    const home = server(around("0"));
+    const [one, two] = [await tab(home.gateway), await tab(home.gateway)];
+    two.change("mine");
+    one.change("theirs", around("theirs"));
+    await one.store.save();
+    await settled();
+    expect(two.store.hasConflict).toBe(true);
+    expect(nameOf(two.store)).toBe("0");
+    await two.store.save(true);
+    expect(home.state.house.alarm).toBe("alarm_control_panel.mine");
+    expect(home.state.around?.sources).toEqual(["0"]);
+  });
+
+  test("a change while saving is not stored with the house from before", async () => {
+    const { store, state, change, control } = await open(around("0"));
+    let release: () => void = () => undefined;
+    control.hold = new Promise((resolve) => {
+      release = resolve;
+    });
+    change("30", around("30"));
+    const saving = store.save();
+    change("60", around("60"));
+    release();
+    await saving;
+    expect([state.house.alarm, state.around?.sources[0]]).toEqual(["alarm_control_panel.30", "30"]);
+    expect(nameOf(store)).toBe("60");
+    store.discard();
+    await settled();
+    expect([store.house?.alarm, nameOf(store)]).toEqual(["alarm_control_panel.30", "30"]);
+    expect(store.hasConflict).toBe(false);
   });
 });

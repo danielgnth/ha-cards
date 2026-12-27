@@ -19,6 +19,9 @@ from .drafts import SectionSource
 from .models import RoomConfig, RoomItem, SectionConfig
 from .suggestions import sources, summary_entity
 
+# Displays only show them with the plugin, so they must not get their states either.
+_DETECTORS = frozenset({"motion", "presence", "bluetooth"})
+
 
 def _plan(
     hass: HomeAssistant, snapshot: HouseSnapshot, s: SectionConfig
@@ -45,6 +48,7 @@ def _plan(
         if i["entity"]
         and i["entity"] not in s.hidden
         and (i["kind"] != "light" or "lights" in plugins)
+        and (i["kind"] not in _DETECTORS or "presence" in plugins)
         # Without a choice of areas, everything is shown, also what is in none.
         and (not s.areas or host(plan, i["x"], i["y"]) in rooms)
     ]

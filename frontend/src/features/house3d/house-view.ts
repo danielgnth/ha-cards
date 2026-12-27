@@ -60,12 +60,28 @@ export function homeTime(
   };
 }
 
+/** How long after the beginning of a day a time is, in minutes on the clock at home. */
+function minutesInto(day: string, time: number, timeZone?: string): number {
+  const there = homeTime(time, timeZone);
+  if (there.day === day) return there.minutes;
+  return there.minutes + (there.day > day ? DAY : -DAY);
+}
+
 /** When a day begins at home. */
 export function midnightOf(day: string, timeZone?: string): number {
   const utc = Date.parse(`${day}T00:00:00Z`);
-  const there = homeTime(utc, timeZone);
-  // West of Greenwich, it is still the evening before.
-  return utc - (there.day < day ? there.minutes - DAY : there.minutes) * 60_000;
+  const first = utc - minutesInto(day, utc, timeZone) * 60_000;
+  // The clock may have been changed in between.
+  return first - minutesInto(day, first, timeZone) * 60_000;
+}
+
+/** When a clock at home shows a time, also on days on which it is put forward or back. */
+export function timeAt(day: string, minutes: number, timeZone?: string): number {
+  const guess = midnightOf(day, timeZone) + minutes * 60_000;
+  const off = minutesInto(day, guess, timeZone) - Math.floor(minutes);
+  const time = guess - off * 60_000;
+  // Some times are left out when it is put forward.
+  return minutesInto(day, time, timeZone) === Math.floor(minutes) ? time : guess;
 }
 
 /** The house in 3D, with what is around it and the time of the day. */
@@ -186,10 +202,19 @@ export class AreasHouseView extends LitElement {
     return midnightOf(this.day ?? this.now.day, this.source?.config?.time_zone);
   }
 
+  /** Not always a day later. */
+  private get nextMidnight(): number {
+    const noon = Date.parse(`${this.day ?? this.now.day}T12:00:00Z`);
+    const next = new Date(noon + DAY * 60_000).toISOString().slice(0, 10);
+    return midnightOf(next, this.source?.config?.time_zone);
+  }
+
   private get sun(): SunPlace | undefined {
     const { place, minutes } = this;
     if (!place) return undefined;
-    return sunAt(minutes === undefined ? Date.now() : this.midnight + minutes * 60_000, ...place);
+    const { day = this.now.day } = this;
+    const zone = this.source?.config?.time_zone;
+    return sunAt(minutes === undefined ? Date.now() : timeAt(day, minutes, zone), ...place);
   }
 
   /** Stays the same all day, as the way of the sun is drawn again whenever it changes. */
@@ -197,7 +222,8 @@ export class AreasHouseView extends LitElement {
     const { place, midnight } = this;
     if (!place) return [];
     const key = [midnight, ...place].join();
-    if (this.sunWay?.key !== key) this.sunWay = { key, way: dayOfSun(midnight, ...place) };
+    if (this.sunWay?.key !== key)
+      this.sunWay = { key, way: dayOfSun(midnight, this.nextMidnight, ...place) };
     return this.sunWay.way;
   }
 

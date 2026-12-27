@@ -299,6 +299,20 @@ export const lampsOf = (house: House, entity: string): PlanItem[] =>
     items.filter((item) => item.kind === "light" && item.entity === entity),
   );
 
+/** Takes a light out of an area, unless one of its lamps still hangs there. */
+export function dropLight(house: House, areaId: string, entity: string): House {
+  const isThere = house.plans.some((plan) =>
+    plan.items.some(
+      (i) => i.kind === "light" && i.entity === entity && roomAt(plan, [i.x, i.y])?.area === areaId,
+    ),
+  );
+  const { lights } = house.areas[areaId] ?? {};
+  if (isThere || !lights?.some((light) => light.entity === entity)) return house;
+  return updateAreaSettings(house, areaId, {
+    lights: lights.filter((light) => light.entity !== entity),
+  });
+}
+
 /**
  * Moves a light in `house.areas` to `toAreaId`. It stays in areas where another lamp than `itemId`
  * hangs on the same switch.

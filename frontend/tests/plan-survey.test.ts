@@ -11,6 +11,7 @@ import {
   groundOf,
   onLot,
   turner,
+  turnOfBuilding,
   turnPlot,
 } from "../src/shared/house";
 import { sampleHouse } from "./sample-house";
@@ -53,6 +54,17 @@ const choice = (surveyed: SurveyedBuilding) =>
   ({ surveyed, name: "Home", kind: "house", floors: 2, hasCellar: true }) as const;
 const blank = { walls: [], rooms: [] } as unknown as Plan;
 const empty: House = { ...sampleHouse, plans: [], buildings: [], openings: [], north: 0 };
+
+const gardenOf = (house: House): Plan => {
+  const plan = house.plans.find(({ building }) => building === null);
+  if (!plan) throw new Error("No garden");
+  return plan;
+};
+const middleOf = (house: House): PlanPoint => {
+  const center = buildingCenter(house, house.buildings[0]?.id ?? "");
+  if (!center) throw new Error("Nowhere");
+  return center;
+};
 
 describe("drawing from a map", () => {
   test("guesses the size", () => {
@@ -143,6 +155,33 @@ describe("drawing from a map", () => {
     expect((plant?.x ?? 0) - (center?.x ?? 0)).toBeCloseTo(9, 1);
     expect((plant?.y ?? 0) - (center?.y ?? 0)).toBeCloseTo(0, 1);
   });
+
+  test.each([60, 90, -75, 180])(
+    "a garden stays on its side of the house, turned by %i",
+    (degrees) => {
+      const real = gable(30);
+      const import30 = (into: House): House => {
+        const result = drawFromMap(into, surveyOf(real), [choice(real)], names, []);
+        if (!result) throw new Error("Nothing drawn");
+        return result.house;
+      };
+      const first = import30(empty);
+      const { x, y } = middleOf(first);
+      const tree = { ...{ id: "tree", kind: "tree" as const, width: 2, depth: 2 }, angle: 0 };
+      const garden = { ...gardenOf(first), objects: [{ ...tree, x: x + 9, y }] };
+      const planted = { ...first, plans: [...first.plans.filter((p) => p.building), garden] };
+      const { house } = turnPlot({ house: planted, surroundings: null }, degrees, { x: 1, y: 2 });
+      const again = import30(house);
+      const middle = middleOf(again);
+      const [plant] = gardenOf(again).objects;
+      if (!plant) throw new Error("Gone");
+      // Seen from north, it is where it was.
+      const seen = turner(first.north - again.north, middle)(plant);
+      expect(seen.x - middle.x).toBeCloseTo(9, 1);
+      expect(seen.y - middle.y).toBeCloseTo(0, 1);
+      expect(turnOfBuilding(again, again.buildings[0]?.id ?? "") || 0).toBe(0);
+    },
+  );
 
   test("a garage lower down stays lower", () => {
     const low = gable(0, 30);
