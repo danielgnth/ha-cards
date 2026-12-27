@@ -15,7 +15,7 @@ from .protocol import Section
 
 def summary_entity(hass: HomeAssistant, key: str, metric: str) -> str | None:
     """Follow entity renames of Better Areas summaries."""
-    domain = "binary_sensor" if metric in ("occupied", "in_use") else "sensor"
+    domain = "binary_sensor" if metric == "occupied" else "sensor"
     return er.async_get(hass).async_get_entity_id(
         domain, DOMAIN, f"area_{key}_{metric}"
     )
@@ -69,8 +69,10 @@ def sources(hass: HomeAssistant, snapshot: HouseSnapshot) -> Sources:
             {
                 "id": plan["id"],
                 "name": plan["name"],
-                "areas": list(dict.fromkeys(r["area"] for r in plan["rooms"])),
-                "outdoors": any(r["is_outdoors"] for r in plan["rooms"]),
+                "areas": list(
+                    dict.fromkeys(r["area"] for r in plan["rooms"] if r["area"])
+                ),
+                "outdoors": plan["building"] is None,
             }
             for plan in house["plans"]
         ],

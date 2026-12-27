@@ -6,7 +6,9 @@ import {
   houseLightOutline,
   type Opening,
   type Plan,
+  type PlanHouse,
   type PlanItem,
+  type PlanPoint,
   type Point,
 } from "#domain";
 
@@ -29,8 +31,15 @@ export const placeBox = ({ x, y, width, height }: Box, bounds: Box): string =>
 export const polygon = (points: readonly Point[], bounds: Box): string =>
   `polygon(${points.map(([x, y]) => `${across(x, bounds)} ${down(y, bounds)}`).join()})`;
 
-export const radius = (cells: number, bounds: Box): string =>
-  `${percent(cells / bounds.width)} ${percent(cells / bounds.height)}`;
+/** CSS clip-path polygon relative to a room's own bounding box. */
+export const localClipPolygon = (outline: readonly PlanPoint[], box: Box): string => {
+  const w = box.width || 1;
+  const h = box.height || 1;
+  return `polygon(${outline.map((p) => `${percent((p.x - box.x) / w)} ${percent((p.y - box.y) / h)}`).join()})`;
+};
+
+export const radius = (metres: number, bounds: Box): string =>
+  `${percent(metres / bounds.width)} ${percent(metres / bounds.height)}`;
 
 export interface LightGlow {
   readonly reach: string;
@@ -46,6 +55,7 @@ export function houseGlowOf(
   plan: Plan,
   openings: readonly Opening[],
   bounds: Box,
+  house?: PlanHouse,
 ): LightGlow {
   const reach = item.reach ?? DEFAULT_LIGHT_REACH;
   const angle = item.angle ?? DEFAULT_LIGHT_ANGLE;
@@ -58,7 +68,7 @@ export function houseGlowOf(
   const cssDirection = direction + 90;
   return {
     reach:
-      `clip-path:${polygon(houseLightOutline(item, plan, openings, bounds), bounds)};` +
+      `clip-path:${polygon(houseLightOutline(item, plan, openings, bounds, house), bounds)};` +
       `-webkit-mask-image:radial-gradient(ellipse ${radius(reach, bounds)} ${at},${fade})`,
     sides: isBeam
       ? `-webkit-mask-image:conic-gradient(from ${cssDirection - angle / 2}deg ${at},${sides},transparent ${angle}deg)`

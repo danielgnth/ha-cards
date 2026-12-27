@@ -119,7 +119,7 @@ def test_uses_the_preset_that_a_thermostat_has_for_it(house) -> None:
     office["weeks"]["normal"][0] = [["00:00", None, {"hvac_mode": "off"}], *OFFICE[1:]]
     result = convert(data, house)
     monday = applied(result["schedules"][-1:], "office")[0]
-    assert monday == [(480, 1020, "warm"), (1020, 1440, "eco")]
+    assert monday == [(0, 480, "off"), (480, 1020, "warm"), (1020, 1440, "eco")]
     assert result["has_rules"]
 
 
@@ -151,3 +151,21 @@ def test_a_heated_group_does_not_take_the_week_from_its_areas(house) -> None:
         assert all(days)
     assert applied(normal, "ground") == [[]] * 7
     assert result["missing"] == ["climate.unknown"]
+
+
+def test_temperature_import(house):
+    data = stored(
+        presets=[{"id": "eco", "temperature": 17.5}],
+        options={
+            "override_duration": 90,
+            "manual_override_end": "next_slot_within_duration",
+        },
+    )
+    office = data["thermostats"]["climate.office"]
+    office["mapping"] = {"comfort": {"temperature": 21.5}}
+    office["preset_temperatures"] = {"eco": 16}
+    imported = convert(data, house)
+    assert imported["by_hand"] == {"minutes": 90, "end": "earlier"}
+    assert imported["area_presets"] == {"office": {"eco": 16, "comfort": 21.5}}
+    assert imported["presets"] == {"eco": 17.5}
+    assert applied(imported["schedules"][-1:], "office")[0][1] == (480, 1020, "21.5")

@@ -19,6 +19,7 @@ import {
   type EntityStates,
   type House,
   type HouseHint,
+  isIndoorRoom,
   type Opening,
   type PlanViewTarget,
   roomAt,
@@ -36,7 +37,7 @@ import { areasStyles } from "./styles";
 import { type AreasTexts, formatText, openingDisplayName } from "./texts";
 
 /**
- * Displays the list of areas and groups for the current view alongside the "To sort out" hints card.
+ * Displays the list of areas and groups for the current live view alongside the "To sort out" hints card.
  */
 @customElement("rp-areas-overview")
 export class AreasOverviewPanel extends LitElement {
@@ -95,7 +96,8 @@ export class AreasOverviewPanel extends LitElement {
     const ordered: AreaInfo[] = [];
     const seen = new Set<string>();
     for (const room of plan.rooms) {
-      if (room.is_outdoors !== wantOutdoors) continue;
+      if (!wantOutdoors && !isIndoorRoom(room)) continue;
+      if (!room.area) continue;
       const area = byId.get(room.area);
       if (!area || seen.has(area.id)) continue;
       seen.add(area.id);
@@ -109,16 +111,20 @@ export class AreasOverviewPanel extends LitElement {
     readonly openings: readonly Opening[];
   } {
     const placedAreaIds = new Set<string>();
-    const placedRoomIds = new Set<string>();
+    const placedWallKeys = new Set<string>();
     for (const plan of this.house.plans) {
       for (const room of plan.rooms) {
-        placedAreaIds.add(room.area);
-        placedRoomIds.add(room.id);
+        if (room.area) placedAreaIds.add(room.area);
+      }
+      for (const wall of plan.walls ?? []) {
+        placedWallKeys.add(`${plan.id}:${wall.id}`);
       }
     }
     return {
       areas: this.areas.filter((a) => !placedAreaIds.has(a.id)),
-      openings: this.house.openings.filter((o) => !o.place || !placedRoomIds.has(o.place.room)),
+      openings: this.house.openings.filter(
+        (o) => !o.place || !placedWallKeys.has(`${o.place.plan}:${o.place.wall}`),
+      ),
     };
   }
 
@@ -196,7 +202,7 @@ export class AreasOverviewPanel extends LitElement {
         : opening.kind === "garage"
           ? mdiGarage
           : mdiWindowClosedVariant;
-    const canPlace = this.house.plans.some((p) => p.rooms.length > 0);
+    const canPlace = this.house.plans.some((p) => (p.walls ?? []).length > 0);
     return html`
       <div class="row">
         <button class="unplaced-main row-btn" data-opening=${opening.id} @click=${this.pickOpening}>
@@ -308,6 +314,7 @@ export class AreasOverviewPanel extends LitElement {
     const ids = new Set((this.house.areas[areaId]?.lights ?? []).map((l) => l.entity));
     for (const plan of this.house.plans) {
       for (const item of plan.items) {
+        if (item.kind !== "light" || !item.entity) continue;
         if (roomAt(plan, [item.x, item.y])?.area === areaId) {
           ids.add(item.entity);
         }

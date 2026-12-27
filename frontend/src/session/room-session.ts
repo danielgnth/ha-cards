@@ -1,4 +1,11 @@
-import type { CoverCommand, HouseStatus, HueSaturation, Room, StatusRequest } from "#domain";
+import type {
+  CoverCommand,
+  HouseStatus,
+  HueSaturation,
+  Room,
+  StatusRequest,
+  ThermostatSchedule,
+} from "#domain";
 import type { Localizer } from "#i18n";
 import type { EntityReader } from "./entity-store";
 
@@ -24,6 +31,14 @@ export type StreamMessage =
   | { readonly type: "candidate"; readonly candidate: RTCIceCandidateInit }
   | { readonly type: "error"; readonly message: string };
 
+/** Command payload to set or extend a manual hold on a scheduled thermostat. */
+export interface ThermostatHoldCommand {
+  readonly value?: string;
+  readonly until?: string;
+  readonly minutes?: number;
+  readonly end?: "next";
+}
+
 /** What features can ask for besides the states of the room. */
 export interface House {
   /** Returns how to stop. */
@@ -40,6 +55,15 @@ export interface House {
     onMessage: (message: StreamMessage) => void,
   ): () => void;
   sendCandidate(entityId: string, sessionId: string, candidate: RTCIceCandidateInit): void;
+  /** Watches a thermostat's schedule while its popup is open. Pushes `null` when unscheduled or unsupported. */
+  watchThermostatSchedule?(
+    entityId: string,
+    onSchedule: (schedule: ThermostatSchedule | null) => void,
+  ): () => void;
+  /** Sets or extends a temporary manual hold on a thermostat. */
+  holdThermostat?(entityId: string, hold: ThermostatHoldCommand): Promise<boolean>;
+  /** Ends a manual hold and returns the thermostat to its schedule. */
+  releaseThermostat?(entityId: string): Promise<boolean>;
 }
 
 /** The single object features receive. They know nothing about Home Assistant itself. */

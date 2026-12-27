@@ -6,63 +6,44 @@ from dataclasses import replace
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
-from .areas.house import AreaSettings, HouseSnapshot, Plan, PlanItem, PlanRoom
+from .areas.geometry import borders, host
+from .areas.house import AreaSettings, House, HouseSnapshot, Opening, Plan
 from .areas.manager import DATA_AREAS
 from .drafts import SectionSource
 from .models import RoomConfig, RoomItem, SectionConfig
 from .suggestions import sources, summary_entity
 
 
-def _host(plan: Plan, item: PlanItem) -> PlanRoom | None:
-    """Match roomAt, including overlapping outdoor rectangles."""
-    host = None
-    for room in plan["rooms"]:
-        if (
-            room["x"] <= item["x"] <= room["x"] + room["width"]
-            and room["y"] <= item["y"] <= room["y"] + room["height"]
-            and (
-                not room["is_outdoors"]
-                or not host
-                or (
-                    host["is_outdoors"]
-                    and room["width"] * room["height"] <= host["width"] * host["height"]
-                )
-            )
-        ):
-            host = room
-    return host
-
-
 def _plan(
     hass: HomeAssistant, snapshot: HouseSnapshot, s: SectionConfig
 ) -> SectionConfig | None:
     house = snapshot["house"]
-    plan = next((p for p in house["plans"] if p["id"] == s.plan), None)
+    plan = next(
+        (
+            p
+            for p in house["plans"]
+            if (p["building"] is None if s.outdoors else p["id"] == s.plan)
+        ),
+        None,
+    )
     if not plan:
         return None
-    rooms = [
-        r
-        for r in plan["rooms"]
-        if (r["area"] in s.areas if s.areas else r["is_outdoors"] == s.outdoors)
-    ]
-    if not rooms:
+    rooms = [r for r in plan["rooms"] if not s.areas or r["area"] in s.areas]
+    if s.areas and not rooms:
         return None
-    outdoors = all(r["is_outdoors"] for r in rooms)
-    ids = {r["id"] for r in rooms}
+    outdoors = plan["building"] is None
     plugins = house["plugins"]
     items = [
         i
         for i in plan["items"]
-        if "lights" in plugins
+        if i["entity"]
         and i["entity"] not in s.hidden
-        and _host(plan, i) in rooms
+        and (i["kind"] != "light" or "lights" in plugins)
+        and host(plan, i["x"], i["y"]) in rooms
     ]
-    lights = {i["entity"] for i in items}
-    openings = [
-        o
-        for o in house["openings"]
-        if "openings" in plugins and "place" in o and o["place"]["room"] in ids
-    ]
+    lights = {i["entity"] for i in items if i["kind"] == "light"}
+    plans: list[Plan] = [{**plan, "rooms": rooms, "items": items}]
+    openings = _openings(house, plans)
     alarm = (
         house["alarm"]
         if "alarm" in plugins and any(o.get("is_alarmed") for o in openings)
@@ -86,8 +67,10 @@ def _plan(
                 light for light in source.get("lights", []) if light["entity"] in lights
             ]
         }
-        if "heating" in plugins and "heating" in source:
-            settings[key]["heating"] = source["heating"]
+        if "heating" in plugins and (
+            entity := source.get("heating", {}).get("climate")
+        ):
+            settings[key]["heating"] = {"climate": entity}
     metadata = {
         light["entity"]: RoomItem.from_form(light)
         for value in settings.values()
@@ -95,7 +78,11 @@ def _plan(
     }
     return replace(
         s,
-        items=tuple(metadata.get(i["entity"], RoomItem(i["entity"])) for i in items),
+        items=tuple(
+            metadata.get(i["entity"], RoomItem(i["entity"]))
+            for i in items
+            if i["entity"] and i["kind"] == "light"
+        ),
         cover_targets=tuple(
             dict.fromkeys(o["shutter"] for o in openings if "shutter" in o)
         ),
@@ -105,11 +92,15 @@ def _plan(
             "house": {
                 "plugins": plugins,
                 "areas": settings,
-                "plans": [{**plan, "rooms": rooms, "items": items}],
+                "plans": plans,
+                "buildings": [
+                    b
+                    for b in house["buildings"]
+                    if any(p["building"] == b["id"] for p in plans)
+                ],
+                "trackers": house["trackers"] if "presence" in plugins else [],
                 "openings": openings,
                 "alarm": alarm,
-                "groups": [],
-                "schedules": [],
             },
         },
     )
@@ -218,7 +209,7 @@ def condition_entity(hass: HomeAssistant, s: SectionConfig) -> str | None:
         return "sun.sun"
     if s.when == "state":
         return s.entity
-    if s.when in ("occupied", "in_use") and s.condition_area:
+    if s.when == "occupied" and s.condition_area:
         return summary_entity(hass, s.condition_area, s.when)
     return None
 
@@ -260,3 +251,31 @@ def visible_room(
     return replace(
         room, sections=tuple(s for s in room.sections if shown(hass, s, can_read))
     ).visible_to(can_read)
+
+
+def _openings(house: House, plans: list[Plan]) -> list[Opening]:
+    plan = plans[0]
+    outdoors = plan["building"] is None
+    rooms = plan["rooms"]
+    plugins = house["plugins"]
+    openings: list[Opening] = []
+    if outdoors:
+        plans.extend(
+            Plan(**{**p, "rooms": [], "items": [], "objects": []})
+            for p in house["plans"]
+            if p["building"] and p["level"] == 0
+        )
+    silhouettes = {p["id"] for p in plans[1:]}
+    for opening in house["openings"]:
+        if "openings" not in plugins or not (place := opening.get("place")):
+            continue
+        if borders(plan, rooms, place):
+            openings.append(opening)
+        elif place["plan"] in silhouettes:
+            outline = opening.copy()
+            outline.pop("contact", None)
+            outline.pop("shutter", None)
+            outline.pop("is_alarmed", None)
+            outline["area"] = None
+            openings.append(outline)
+    return openings

@@ -75,6 +75,9 @@ script:
 
 template:
   - sensor:
+      - name: Watch area
+        default_entity_id: sensor.watch_area
+        state: "Living room"
       - name: Room temperature
         default_entity_id: sensor.room_temperature
         device_class: temperature
@@ -96,6 +99,17 @@ template:
         unit_of_measurement: "%"
         state: "92"
   - binary_sensor:
+      - name: Hall motion
+        default_entity_id: binary_sensor.hall_motion
+        device_class: motion
+        state: "{{ is_state('input_boolean.guests', 'on') }}"
+      - name: Study radar
+        default_entity_id: binary_sensor.study_radar
+        device_class: occupancy
+        state: "{{ is_state('input_boolean.desk', 'on') }}"
+      - name: Bluetooth receiver
+        default_entity_id: binary_sensor.bluetooth_receiver
+        state: "on"
       - name: Kitchen window
         default_entity_id: binary_sensor.kitchen_window
         device_class: window

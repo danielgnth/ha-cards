@@ -5,10 +5,9 @@ import type { RoomDraft, SharedConfig } from "./protocol.generated";
 import type { Defaults, Group } from "./shared-config";
 import { cardStyles } from "./styles";
 import type { EditorTexts } from "./texts";
+import "./layout";
 import "./shared-fields";
 
-/** Next to each other as in a room. */
-const LAYOUT: readonly Group[] = ["spacing", "sizes", "clock"];
 const CARDS: readonly Group[] = ["climate_presets", "tabs", "notifications"];
 
 /** The settings for all rooms. Fires `defaults-changed` with all of them. */
@@ -40,7 +39,7 @@ export class EditorGlobal extends LitElement {
       </ha-card>
       <ha-card>
         <h2>${texts.layout}</h2>
-        ${LAYOUT.map((group) => this.renderGroup(group))}
+        <rp-editor-layout .texts=${texts} .values=${this.defaults} @shared-changed=${this.change}></rp-editor-layout>
       </ha-card>
       ${CARDS.map((group) => html`<ha-card>${this.renderGroup(group, true)}</ha-card>`)}
     `;

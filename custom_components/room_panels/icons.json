@@ -1,10 +1,8 @@
 {
   "entity": {
     "switch": {
+      "heating_schedule": { "default": "mdi:radiator" },
       "schedule": { "default": "mdi:calendar-clock" }
-    },
-    "binary_sensor": {
-      "in_use": { "default": "mdi:home-account" }
     },
     "sensor": {
       "lights_on": { "default": "mdi:lightbulb-group" },

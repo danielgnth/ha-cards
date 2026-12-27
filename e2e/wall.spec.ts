@@ -36,6 +36,48 @@ test("shows the configured room", async ({ page }) => {
   await expect(page.locator('[data-reading="humidity"]')).toHaveText("44%");
 });
 
+test("keeps the original columns and spans both with a full-width section", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 960, height: 480 });
+  const scenes = page.locator("rp-scenes");
+  const lights = page.locator("rp-lights");
+  const covers = page.locator("rp-covers");
+  const box = (locator: Locator) =>
+    locator.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    });
+  const original = async () => Promise.all([box(scenes), box(lights), box(covers)]);
+  const before = await original();
+  expect(before[0]).toMatchObject({ x: 8, y: 44, width: 464 });
+  expect(before[2]).toMatchObject({ x: 488, y: 44, width: 464 });
+  const editor = await context.newPage();
+  await editor.goto("/room-panels");
+  await editor.locator('.room[data-key="living_room"]').click();
+  const row = editor.locator('rp-editor-section[data-kind="scenes"]');
+  const save = editor.locator("room-panels-editor .save");
+  await row.locator("summary").click();
+  await row.getByRole("radio", { name: "Full, at the top" }).click();
+  await save.click();
+  try {
+    await expect.poll(async () => (await box(scenes)).width).toBe(944);
+    const top = await box(scenes);
+    expect((await box(lights)).y).toBe(top.y + top.height + 12);
+    expect((await box(covers)).y).toBe((await box(lights)).y);
+    await page.setViewportSize({ width: 480, height: 480 });
+    expect((await box(scenes)).width).toBe(464);
+    expect((await box(covers)).y).toBeGreaterThan((await box(lights)).y);
+  } finally {
+    await page.setViewportSize({ width: 960, height: 480 });
+    await row.locator("summary").click();
+    await row.getByRole("radio", { name: "One column" }).click();
+    await save.click();
+    await expect.poll(original).toEqual(before);
+  }
+});
+
 test("receives only the entities of the room", async ({ page }) => {
   const frames = recordFrames(page);
   await page.reload();
@@ -175,6 +217,38 @@ for (const [width, height] of [
     await page.mouse.move(...at(0.047, 0.5), { steps: 8 });
     await page.mouse.up();
     await expect(popup.locator(".target")).toHaveAttribute("aria-label", /^1[12]\.\d °C$/);
+  });
+}
+
+for (const [width, height] of [
+  [480, 480],
+  [720, 1280],
+  [1280, 800],
+] as const) {
+  test(`extends and ends a change by hand at ${width}x${height}, without the popup moving`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.locator("rp-climate").getByRole("button", { name: "Heating" }).tap();
+    const popup = page.locator("rp-climate-dialog");
+    const schedule = popup.locator("rp-thermostat-schedule");
+    const end = schedule.getByRole("button", { name: "Back to schedule" });
+    // Whatever an earlier test has set.
+    if (await end.isVisible()) await end.tap();
+    await expect(end).toHaveCount(0);
+    await page.waitForTimeout(500);
+    const plus = popup.getByRole("button", { name: "Raise temperature" });
+    const before = await plus.boundingBox();
+    await plus.tap();
+    await expect(end).toBeVisible();
+    expect(await plus.boundingBox()).toEqual(before);
+
+    const status = schedule.locator(".status");
+    const first = await status.textContent();
+    await schedule.getByRole("button", { name: "+1 h" }).tap();
+    await expect(status).not.toHaveText(first ?? "");
+    await end.tap();
+    await expect(end).toHaveCount(0);
   });
 }
 

@@ -10,15 +10,17 @@ interface Template extends Node {
   readonly quasi: { readonly quasis: readonly Node[] };
 }
 
-/** Only what is safe without parsing: spaces inside of values and selectors can matter. */
+/**
+ * Only what is safe without parsing: spaces inside of values and selectors can matter. So can those
+ * at both ends, as a value may follow: `calc(100vw - ${edge}px)`.
+ */
 const minifyStyles = (styles: string): string =>
   styles
     .replaceAll(/\/\*[\s\S]*?\*\//g, "")
     .replaceAll(/\s+/g, " ")
     .replaceAll(/ ?([{};,]) ?/g, "$1")
     .replaceAll(";}", "}")
-    .replaceAll(/([{;][\w-]+): /g, "$1:")
-    .trim();
+    .replaceAll(/([{;][\w-]+): /g, "$1:");
 
 /** Browsers treat a line break with indentation like a single space as well. */
 const minifyMarkup = (markup: string): string => markup.replaceAll(/\s*\n\s*/g, " ");

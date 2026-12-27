@@ -1,32 +1,67 @@
-import { mdiClockOutline, mdiHome, mdiLeaf } from "@mdi/js";
+import {
+  mdiAlertCircleOutline,
+  mdiClockOutline,
+  mdiHome,
+  mdiPauseCircleOutline,
+  mdiWindowOpenVariant,
+} from "@mdi/js";
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import type {
   AreaGroup,
   AreaInfo,
-  AreaUse,
   House,
+  ScheduleDay,
   ScheduleKind,
   ScheduleLayer,
   ScheduleNow,
 } from "#domain";
 import { resolveIcon } from "#floorplan";
-import { buttonReset } from "#ui";
-import type { AreasHass } from "./hass";
-import { updateAreaSettings } from "./house-edits";
 import {
-  collectTargetPresets,
-  formatShortDateTime,
-  presetLabel,
-  targetDisplayName,
-  valueColor,
-  valueLabel,
-} from "./schedule-logic";
+  formatHeatingValue,
+  formatProblemText,
+  heatingValueColor,
+  type ThermostatHoldDetail,
+  thermostatTextsFor,
+} from "#thermostat";
+import { buttonReset } from "#ui";
+import { type AreasHass, haTemperatureUnit } from "./hass";
+import {
+  detectClimateProblem,
+  findNextChangeTime,
+  resolveAreaPresetTemperature,
+} from "./schedule-heating";
+import { formatShortDateTime, targetDisplayName, valueColor, valueLabel } from "./schedule-logic";
+import { formatScheduleText, type ScheduleTexts } from "./schedule-texts";
 import { areasStyles } from "./styles";
-import { type AreasTexts, formatText } from "./texts";
+
+export interface ScheduleNowHoldDetail {
+  readonly entityId: string;
+  readonly area: string;
+  readonly hold: ThermostatHoldDetail;
+}
+
+export interface ScheduleNowPauseDetail {
+  readonly entityId: string;
+  readonly area: string;
+  readonly is_paused: boolean;
+}
+
+export interface ScheduleNowResumeDetail {
+  readonly kind: ScheduleKind;
+  readonly area: string;
+  readonly entityId?: string;
+}
+
+const EXTEND_BUTTONS: readonly (readonly [minutes: number, label: string])[] = [
+  [30, "+30 min"],
+  [60, "+1 h"],
+  [120, "+2 h"],
+];
 
 /**
- * Displays "Right now, and why" from `ScheduleNow[]` (with an "End" action for manual holds).
+ * Displays "Right now, and why" from `ScheduleNow[]` with manual-hold extend & release controls,
+ * paused status, and plain-word thermostat problems.
  */
 @customElement("rp-schedule-now-card")
 export class ScheduleNowCard extends LitElement {
@@ -38,17 +73,100 @@ export class ScheduleNowCard extends LitElement {
         display: block;
         min-width: 0;
       }
+      .item {
+        padding: 10px 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .item + .item {
+        border-top: 1px solid var(--ba-line);
+      }
+      .item-head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+      .item-head > .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .item-head strong {
+        display: block;
+        font-weight: 500;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .item-head small {
+        display: block;
+        color: var(--ba-sub);
+        font-size: 12px;
+      }
+      .problem-line {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-left: 32px;
+        padding: 4px 9px;
+        border-radius: 7px;
+        border: 1px solid rgba(230, 154, 46, 0.35);
+        background: rgba(230, 154, 46, 0.1);
+        color: var(--ba-fg);
+        font-size: 12px;
+        align-self: flex-start;
+        --rp-icon-size: 15px;
+      }
+      .problem-line rp-icon {
+        color: var(--ba-warn);
+        flex: none;
+      }
+      .hold-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-left: 32px;
+      }
+      .act-pill {
+        display: inline-flex;
+        align-items: center;
+        height: 30px;
+        padding: 0 11px;
+        border-radius: 15px;
+        border: 1px solid var(--ba-line);
+        background: var(--ba-soft);
+        color: var(--ba-fg);
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .act-pill.danger {
+        border-color: rgba(219, 68, 55, 0.45);
+        color: var(--ba-danger);
+        background: rgba(219, 68, 55, 0.08);
+      }
+      @media (max-width: 520px) {
+        .problem-line,
+        .hold-actions {
+          margin-left: 0;
+        }
+      }
     `,
   ];
 
+  @property({ attribute: false }) house?: House;
   @property({ attribute: false }) items: readonly ScheduleNow[] = [];
+  @property({ attribute: false }) today: readonly ScheduleDay[] = [];
   @property({ attribute: false }) kind: ScheduleKind = "heating";
   @property({ attribute: false }) layers: readonly ScheduleLayer[] = [];
   @property({ attribute: false }) areas: readonly AreaInfo[] = [];
   @property({ attribute: false }) groups: readonly AreaGroup[] = [];
-  @property({ attribute: false }) texts!: AreasTexts;
+  @property({ attribute: false }) source?: AreasHass;
+  @property({ attribute: false }) texts!: ScheduleTexts;
   @property({ type: String }) language = "en";
   @property({ type: Boolean }) isTrial = false;
+  @property({ attribute: false }) now?: Date;
 
   protected override render(): TemplateResult {
     const { texts } = this;
@@ -66,63 +184,201 @@ export class ScheduleNowCard extends LitElement {
   }
 
   private renderItem(item: ScheduleNow): TemplateResult {
-    const { texts } = this;
-    const area = this.areas.find((a) => a.id === item.area);
-    const group = this.groups.find((g) => g.id === item.area);
+    const now = this.now ?? new Date();
+    const { texts, language } = this;
     const name = targetDisplayName(item.area, this.areas, this.groups, texts);
-    const icon = resolveIcon(area?.icon ?? group?.icon, mdiHome);
-    const formattedVal = item.value !== null ? valueLabel(item.kind, item.value, texts) : "—";
-    const color =
-      item.reason === "by_hand"
-        ? "#b07fd0"
-        : item.value !== null
-          ? valueColor(item.kind, item.value)
-          : "";
-    const reasonText = this.formatReason(item);
+    const icon = this.itemIcon(item);
+    const climateId = this.climateForArea(item.area);
+    const tTexts = thermostatTextsFor(language);
+    const { formattedVal, color } = this.itemAppearance(item, tTexts);
+    const reasonText = this.formatReason(item, now);
+    const detected =
+      item.kind === "heating" && climateId
+        ? detectClimateProblem(this.source?.states[climateId])
+        : null;
+    const problemText = detected
+      ? formatProblemText(detected.problem, detected.until, tTexts, now)
+      : null;
 
     return html`
-      <div class="row" style=${color ? `--row-color:${color}` : ""}>
-        <rp-icon class="row-icon" .path=${icon}></rp-icon>
-        <div class="grow">
-          <strong>${name}: ${formattedVal}</strong>
-          <small>${reasonText}</small>
+      <div class="item">
+        <div class="item-head" style=${color ? `--row-color:${color}` : ""}>
+          <rp-icon class="row-icon" .path=${icon}></rp-icon>
+          <div class="grow">
+            <strong>${name}: ${formattedVal}</strong>
+            <small>${reasonText}</small>
+          </div>
+          ${this.renderPauseResume(item, climateId)}
         </div>
-        ${
-          item.reason === "by_hand" && !this.isTrial
-            ? html`
-                <button
-                  class="lnk"
-                  data-kind=${item.kind}
-                  data-area=${item.area}
-                  @click=${this.onResume}
-                >
-                  ${texts.sched_now_end}
-                </button>
-              `
-            : nothing
-        }
+        ${problemText && detected ? this.renderProblem(detected.problem, problemText) : nothing}
+        ${item.reason === "by_hand" && !this.isTrial ? this.renderHoldActions(item, climateId, now) : nothing}
       </div>
     `;
   }
 
-  private formatReason(item: ScheduleNow): string {
+  private itemIcon(item: ScheduleNow): string {
+    if (item.reason === "paused") return mdiPauseCircleOutline;
+    const area = this.areas.find((a) => a.id === item.area);
+    const group = this.groups.find((g) => g.id === item.area);
+    return resolveIcon(area?.icon ?? group?.icon, mdiHome);
+  }
+
+  private itemAppearance(
+    item: ScheduleNow,
+    tTexts: ReturnType<typeof thermostatTextsFor>,
+  ): { readonly formattedVal: string; readonly color: string } {
+    const { texts, language } = this;
+    const unit = haTemperatureUnit(this.source);
+    const temp =
+      item.temperature ??
+      (item.kind === "heating" && item.value && this.house
+        ? resolveAreaPresetTemperature(this.house, item.area, item.value, this.source)
+        : null);
+    const formattedVal =
+      item.value === null
+        ? "—"
+        : item.kind === "heating"
+          ? formatHeatingValue(item.value, temp, tTexts, language)
+          : valueLabel(item.kind, item.value, texts, language);
+    if (item.reason === "paused") return { formattedVal, color: "var(--ba-sub)" };
+    if (item.reason === "by_hand") return { formattedVal, color: "var(--ba-pri)" };
+    if (item.value === null) return { formattedVal, color: "" };
+    const color =
+      item.kind === "heating"
+        ? heatingValueColor(item.value, temp, unit)
+        : valueColor(item.kind, item.value);
+    return { formattedVal, color };
+  }
+
+  private renderPauseResume(
+    item: ScheduleNow,
+    climateId: string | undefined,
+  ): TemplateResult | typeof nothing {
+    if (item.reason !== "paused" || !climateId || this.isTrial) return nothing;
+    return html`
+      <button
+        class="lnk"
+        data-entity=${climateId}
+        data-area=${item.area}
+        @click=${this.onResumePause}
+      >
+        ${this.texts.sched_now_resume_pause}
+      </button>
+    `;
+  }
+
+  private renderProblem(problem: string, text: string): TemplateResult {
+    return html`
+      <div class="problem-line" role="status">
+        <rp-icon .path=${problem === "window_open" ? mdiWindowOpenVariant : mdiAlertCircleOutline}></rp-icon>
+        <span>${text}</span>
+      </div>
+    `;
+  }
+
+  private renderHoldActions(
+    item: ScheduleNow,
+    climateId: string | undefined,
+    now: Date,
+  ): TemplateResult {
     const { texts } = this;
-    const until = item.until ? formatUntil(item.until, this.language) : "";
-    if (item.reason === "not_in_use") {
-      return until
-        ? formatText(texts.sched_now_not_in_use_until, { time: until })
-        : texts.sched_now_not_in_use;
+    const day = this.today.find((d) => d.kind === item.kind && d.area === item.area);
+    const nextChange = findNextChangeTime(day?.segments, now);
+    const untilTime = item.until ? formatUntil(item.until, this.language, now) : "";
+    const showNext = Boolean(nextChange && nextChange.label !== untilTime && climateId);
+
+    return html`
+      <div class="hold-actions">
+        ${
+          climateId
+            ? EXTEND_BUTTONS.map(
+                ([minutes, label]) => html`
+                  <button
+                    class="act-pill"
+                    data-entity=${climateId}
+                    data-area=${item.area}
+                    data-minutes=${minutes}
+                    @click=${this.onExtendHold}
+                  >
+                    ${label}
+                  </button>
+                `,
+              )
+            : nothing
+        }
+        ${
+          showNext && nextChange && climateId
+            ? html`
+                <button
+                  class="act-pill"
+                  data-entity=${climateId}
+                  data-area=${item.area}
+                  data-end="next"
+                  @click=${this.onHoldNext}
+                >
+                  ${formatScheduleText(texts.sched_now_until_next, { time: nextChange.label })}
+                </button>
+              `
+            : nothing
+        }
+        <button
+          class="act-pill danger"
+          data-kind=${item.kind}
+          data-area=${item.area}
+          data-entity=${climateId ?? ""}
+          @click=${this.onResume}
+        >
+          ${texts.sched_now_back}
+        </button>
+      </div>
+    `;
+  }
+
+  private climateForArea(areaId: string): string | undefined {
+    return this.house?.areas[areaId]?.heating?.climate;
+  }
+
+  private formatReason(item: ScheduleNow, now: Date): string {
+    const { texts } = this;
+    const until = item.until ? formatUntil(item.until, this.language, now) : "";
+    if (item.reason === "paused") {
+      return texts.sched_now_paused;
     }
     if (item.reason === "by_hand") {
       return until
-        ? formatText(texts.sched_now_by_hand_until, { time: until })
+        ? formatScheduleText(texts.sched_now_by_hand_until, { time: until })
         : texts.sched_now_by_hand;
     }
     const layer = this.layers.find((l) => l.id === item.layer);
     const layerName = layer ? layer.name : texts.sched_normal;
     return until
-      ? `${layerName}, ${formatText(texts.sched_now_until, { time: until })}`
+      ? `${layerName}, ${formatScheduleText(texts.sched_now_until, { time: until })}`
       : layerName;
+  }
+
+  private onExtendHold(event: Event): void {
+    const el = event.currentTarget as HTMLElement;
+    const entityId = el.dataset["entity"];
+    const area = el.dataset["area"];
+    const minutes = Number(el.dataset["minutes"]);
+    if (!entityId || !area || !Number.isFinite(minutes)) return;
+    this.dispatchEvent(
+      new CustomEvent<ScheduleNowHoldDetail>("schedule-hold", {
+        detail: { entityId, area, hold: { minutes } },
+      }),
+    );
+  }
+
+  private onHoldNext(event: Event): void {
+    const el = event.currentTarget as HTMLElement;
+    const entityId = el.dataset["entity"];
+    const area = el.dataset["area"];
+    if (!entityId || !area) return;
+    this.dispatchEvent(
+      new CustomEvent<ScheduleNowHoldDetail>("schedule-hold", {
+        detail: { entityId, area, hold: { end: "next" } },
+      }),
+    );
   }
 
   private onResume(event: Event): void {
@@ -130,195 +386,32 @@ export class ScheduleNowCard extends LitElement {
     const el = event.currentTarget as HTMLElement;
     const kind = el.dataset["kind"] as ScheduleKind | undefined;
     const area = el.dataset["area"];
+    const entityId = el.dataset["entity"] || undefined;
     if (!kind || !area) return;
-    this.dispatchEvent(new CustomEvent("schedule-resume", { detail: { kind, area } }));
+    this.dispatchEvent(
+      new CustomEvent<ScheduleNowResumeDetail>("schedule-resume", {
+        detail: { kind, area, ...(entityId ? { entityId } : {}) },
+      }),
+    );
+  }
+
+  private onResumePause(event: Event): void {
+    if (this.isTrial) return;
+    const el = event.currentTarget as HTMLElement;
+    const entityId = el.dataset["entity"];
+    const area = el.dataset["area"];
+    if (!entityId || !area) return;
+    this.dispatchEvent(
+      new CustomEvent<ScheduleNowPauseDetail>("schedule-pause", {
+        detail: { entityId, area, is_paused: false },
+      }),
+    );
   }
 }
 
-/**
- * Editable "While not in use" card reachable from the "In use" schedule.
- * Lets users configure heating preset and shutter position for each area or group.
- */
-@customElement("rp-schedule-in-use-card")
-export class ScheduleInUseCard extends LitElement {
-  static override styles = [
-    buttonReset,
-    areasStyles,
-    css`
-      :host {
-        display: block;
-        min-width: 0;
-      }
-      .use-row {
-        flex-wrap: wrap;
-        padding: 6px 0;
-      }
-      .use-controls {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px 12px;
-        align-items: center;
-      }
-      .use-item {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        font-size: 12px;
-        color: var(--ba-sub);
-      }
-      select.field.use-select {
-        width: auto;
-        min-width: 118px;
-        height: 32px;
-        font-size: 12px;
-      }
-    `,
-  ];
-
-  @property({ attribute: false }) house!: House;
-  @property({ attribute: false }) areas: readonly AreaInfo[] = [];
-  @property({ attribute: false }) groups: readonly AreaGroup[] = [];
-  @property({ attribute: false }) texts!: AreasTexts;
-  @property({ attribute: false }) source?: AreasHass;
-
-  protected override render(): TemplateResult {
-    const { house, texts } = this;
-    const targets = [
-      ...this.groups.map((g) => ({ id: g.id, name: g.name, icon: g.icon })),
-      ...this.areas.map((a) => ({ id: a.id, name: a.name, icon: a.icon })),
-    ];
-    const hasHeating = house.plugins.includes("heating");
-    const hasOpenings = house.plugins.includes("openings");
-
-    return html`
-      <div class="card">
-        <h3><rp-icon .path=${mdiLeaf}></rp-icon>${texts.in_use_title}</h3>
-        <p class="note" style="margin:0 0 8px">${texts.sched_in_use_settings_note}</p>
-        ${targets.map((target) => this.renderTargetRow(target, hasHeating, hasOpenings))}
-      </div>
-    `;
-  }
-
-  private renderTargetRow(
-    target: { readonly id: string; readonly name: string; readonly icon: string | null },
-    hasHeating: boolean,
-    hasOpenings: boolean,
-  ): TemplateResult {
-    const { house, texts } = this;
-    const use = house.areas[target.id]?.in_use ?? {};
-    const presets = hasHeating
-      ? collectTargetPresets(house, target.id, this.source, use.heating ? [use.heating] : [])
-      : [];
-    const customShutter =
-      use.shutters !== undefined &&
-      use.shutters !== 0 &&
-      use.shutters !== 50 &&
-      use.shutters !== 100;
-    return html`
-      <div class="row use-row">
-        <rp-icon class="row-icon" .path=${resolveIcon(target.icon, mdiHome)}></rp-icon>
-        <div class="grow">
-          <strong>${target.name}</strong>
-        </div>
-        <div class="use-controls">
-          ${
-            hasHeating
-              ? html`
-                  <label class="use-item">
-                    <span>${texts.heating}</span>
-                    <select
-                      class="field use-select"
-                      aria-label=${`${target.name} ${texts.in_use_heating}`}
-                      data-target=${target.id}
-                      .value=${use.heating ?? ""}
-                      @change=${this.onHeatingChange}
-                    >
-                      <option value="">${texts.in_use_keep}</option>
-                      ${presets.map(
-                        (p) => html`
-                          <option value=${p} ?selected=${use.heating === p}>
-                            ${presetLabel(p, texts)}
-                          </option>
-                        `,
-                      )}
-                    </select>
-                  </label>
-                `
-              : nothing
-          }
-          ${
-            hasOpenings
-              ? html`
-                  <label class="use-item">
-                    <span>${texts.sched_kind_shutters}</span>
-                    <select
-                      class="field use-select"
-                      aria-label=${`${target.name} ${texts.in_use_shutters}`}
-                      data-target=${target.id}
-                      .value=${use.shutters !== undefined ? String(use.shutters) : ""}
-                      @change=${this.onShuttersChange}
-                    >
-                      <option value="">${texts.in_use_keep}</option>
-                      <option value="0" ?selected=${use.shutters === 0}>
-                        ${texts.sched_shutter_closed}
-                      </option>
-                      <option value="50" ?selected=${use.shutters === 50}>50%</option>
-                      <option value="100" ?selected=${use.shutters === 100}>
-                        ${texts.sched_shutter_open}
-                      </option>
-                      ${
-                        customShutter
-                          ? html`<option value=${use.shutters} ?selected=${true}>${use.shutters}%</option>`
-                          : nothing
-                      }
-                    </select>
-                  </label>
-                `
-              : nothing
-          }
-        </div>
-      </div>
-    `;
-  }
-
-  private emitUse(targetId: string, nextUse: AreaUse): void {
-    const cleaned =
-      nextUse.heating === undefined && nextUse.shutters === undefined ? undefined : nextUse;
-    const nextHouse = updateAreaSettings(this.house, targetId, { in_use: cleaned });
-    this.dispatchEvent(new CustomEvent<House>("house-edit", { detail: nextHouse }));
-  }
-
-  private onHeatingChange(event: Event): void {
-    const select = event.currentTarget as HTMLSelectElement;
-    const targetId = select.dataset["target"];
-    if (!targetId) return;
-    const prev = this.house.areas[targetId]?.in_use ?? {};
-    const heating = select.value || undefined;
-    const next: AreaUse = {
-      ...(heating !== undefined ? { heating } : {}),
-      ...(prev.shutters !== undefined ? { shutters: prev.shutters } : {}),
-    };
-    this.emitUse(targetId, next);
-  }
-
-  private onShuttersChange(event: Event): void {
-    const select = event.currentTarget as HTMLSelectElement;
-    const targetId = select.dataset["target"];
-    if (!targetId) return;
-    const prev = this.house.areas[targetId]?.in_use ?? {};
-    const shutters = select.value === "" ? undefined : Number(select.value);
-    const next: AreaUse = {
-      ...(prev.heating !== undefined ? { heating: prev.heating } : {}),
-      ...(shutters !== undefined ? { shutters } : {}),
-    };
-    this.emitUse(targetId, next);
-  }
-}
-
-function formatUntil(iso: string, language: string): string {
+function formatUntil(iso: string, language: string, now: Date): string {
   const parsed = new Date(iso);
   if (Number.isNaN(parsed.getTime())) return iso;
-  const now = new Date();
   const sameDay =
     parsed.getFullYear() === now.getFullYear() &&
     parsed.getMonth() === now.getMonth() &&
@@ -332,6 +425,5 @@ function formatUntil(iso: string, language: string): string {
 declare global {
   interface HTMLElementTagNameMap {
     "rp-schedule-now-card": ScheduleNowCard;
-    "rp-schedule-in-use-card": ScheduleInUseCard;
   }
 }

@@ -72,12 +72,11 @@ export interface DraftDoorbell extends _Item {
   readonly camera?: string;
 }
 
-export type Visibility = "always" | "occupied" | "in_use" | "dark" | "time" | "state";
+export type Visibility = "always" | "occupied" | "dark" | "time" | "state";
 
 export const VISIBILITIES = [
   "always",
   "occupied",
-  "in_use",
   "dark",
   "time",
   "state",

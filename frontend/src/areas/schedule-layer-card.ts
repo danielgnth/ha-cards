@@ -5,12 +5,12 @@ import type { AreaGroup, AreaInfo, House, ScheduleCondition, ScheduleLayer } fro
 import { buttonReset } from "#ui";
 import { type AreasHass, listDomainEntities } from "./hass";
 import { LAYER_COLORS } from "./schedule-logic";
+import { formatScheduleText, type ScheduleTexts } from "./schedule-texts";
 import { areasStyles } from "./styles";
-import { type AreasTexts, formatText } from "./texts";
 
 type ConditionGroup = "dates" | "season" | "calendar" | "manual" | "if" | "unknown";
 
-const IF_KINDS = new Set(["state", "occupied", "unoccupied", "in_use", "nobody_home"]);
+const IF_KINDS = new Set(["state", "occupied", "unoccupied", "nobody_home"]);
 const MONTHS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const DAYS_IN_MONTH = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
@@ -93,7 +93,7 @@ export class ScheduleLayerCard extends LitElement {
   @property({ type: Number }) overrideCount = 0;
   @property({ attribute: false }) areas: readonly AreaInfo[] = [];
   @property({ attribute: false }) groups: readonly AreaGroup[] = [];
-  @property({ attribute: false }) texts!: AreasTexts;
+  @property({ attribute: false }) texts!: ScheduleTexts;
   @property({ attribute: false }) source?: AreasHass;
 
   @state() private confirmingRemove = false;
@@ -125,7 +125,7 @@ export class ScheduleLayerCard extends LitElement {
       <div class="card">
         <h3>
           <i class="dot" style="background:${color}"></i>
-          ${formatText(texts.sched_when_applies, { name: layer.name })}
+          ${formatScheduleText(texts.sched_when_applies, { name: layer.name })}
         </h3>
         <div class="chips cond-chips">
           ${(["dates", "season", "calendar", "manual", "if"] as const).map(
@@ -209,7 +209,7 @@ export class ScheduleLayerCard extends LitElement {
           this.confirmingRemove
             ? html`
                 <div class="banner warn-box confirm-box" role="alert">
-                  <span>${formatText(texts.sched_remove_layer_confirm, { name: layer.name })}</span>
+                  <span>${formatScheduleText(texts.sched_remove_layer_confirm, { name: layer.name })}</span>
                   <div class="banner-actions">
                     <button class="btn-ghost" @click=${this.cancelRemove}>${texts.cancel}</button>
                     <button class="btn-danger" @click=${this.confirmRemove}>
@@ -233,7 +233,7 @@ export class ScheduleLayerCard extends LitElement {
     if (group === "if") return this.renderIfEditor(cond);
     return html`
       <div>
-        <strong>${formatText(texts.sched_cond_unknown, { kind: cond.kind })}</strong>
+        <strong>${formatScheduleText(texts.sched_cond_unknown, { kind: cond.kind })}</strong>
         ${Object.entries(cond.options).map(
           ([k, v]) => html`
             <div class="row">
@@ -386,9 +386,6 @@ export class ScheduleLayerCard extends LitElement {
             ["unoccupied", texts.sched_if_unoccupied],
           ] as const)
         : []),
-      ...(this.house.plugins.includes("in_use") || kind === "in_use"
-        ? ([["in_use", texts.sched_if_in_use]] as const)
-        : []),
       ["nobody_home", texts.sched_if_nobody_home],
     ];
     const allEntities = this.source
@@ -471,7 +468,7 @@ export class ScheduleLayerCard extends LitElement {
                 />
               </div>
             `
-          : kind === "occupied" || kind === "unoccupied" || kind === "in_use"
+          : kind === "occupied" || kind === "unoccupied"
             ? html`
                 <div class="row">
                   <div class="grow">${texts.sched_if_area}</div>
@@ -555,7 +552,6 @@ export class ScheduleLayerCard extends LitElement {
     if (!target || (this.layer.condition && conditionGroup(this.layer.condition.kind) === target)) {
       return;
     }
-    const firstArea = this.areas[0]?.id ?? "";
     const firstCalendar = listDomainEntities(this.source, ["calendar"])[0]?.id ?? "";
     const now = new Date();
     const todayStr = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
@@ -572,9 +568,7 @@ export class ScheduleLayerCard extends LitElement {
     } else if (target === "manual") {
       condition = { kind: "manual", options: {} };
     } else {
-      condition = this.house.plugins.includes("in_use")
-        ? { kind: "in_use", options: { area: firstArea } }
-        : { kind: "nobody_home", options: {} };
+      condition = { kind: "nobody_home", options: {} };
     }
     this.emitPatch({ condition });
   }
@@ -584,7 +578,7 @@ export class ScheduleLayerCard extends LitElement {
     const firstArea = this.areas[0]?.id ?? "";
     let options: Record<string, string> = {};
     if (kind === "state") options = { entity: "", state: "on" };
-    else if (kind === "occupied" || kind === "unoccupied" || kind === "in_use") {
+    else if (kind === "occupied" || kind === "unoccupied") {
       options = { area: firstArea };
     }
     this.emitPatch({ condition: { kind, options } });

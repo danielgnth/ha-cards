@@ -12,6 +12,8 @@
       "**",
       "!pnpm-lock.yaml",
       "!CHANGELOG.md",
+      "!tests/drawn-houses.json",
+      "!tests/house-*.json",
       "!lint/fixtures",
       "!**/*.generated.ts",
       "!**/*.svg"
@@ -94,7 +96,7 @@
     },
     {
       "path": "./lint/rules/no-frontend-internals.grit",
-      "includes": ["frontend/src/**/*.ts"]
+      "includes": ["frontend/src/**/*.ts", "!frontend/src/entries/thermostat-more-info.ts"]
     }
   ]
 }

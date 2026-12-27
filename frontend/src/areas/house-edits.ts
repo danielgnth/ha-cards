@@ -1,23 +1,20 @@
-import {
-  type AreaGroup,
-  type AreaLight,
-  type AreaSettings,
-  type Box,
-  DEFAULT_LIGHT_ANGLE,
-  DEFAULT_LIGHT_DIRECTION,
-  DEFAULT_LIGHT_REACH,
-  type House,
-  type Opening,
-  type OpeningKind,
-  type Plan,
-  type PlanItem,
-  type PlanRoom,
-  type PluginKey,
-  snapHalf,
+import type {
+  AreaGroup,
+  AreaLight,
+  AreaSettings,
+  Building,
+  BuildingKind,
+  House,
+  Opening,
+  Plan,
+  PluginKey,
+  Tracker,
+  Wall,
 } from "#domain";
 
 let idCounter = 1;
-const makeId = (prefix: string): string => `${prefix}_${Date.now().toString(36)}_${idCounter++}`;
+export const makeId = (prefix: string): string =>
+  `${prefix}_${Date.now().toString(36)}_${idCounter++}`;
 
 export function togglePlugin(house: House, key: PluginKey): House {
   const has = house.plugins.includes(key);
@@ -29,68 +26,187 @@ export function setAlarmEntity(house: House, alarm: string | null): House {
   return { ...house, alarm };
 }
 
-/** Merges generated geometry and missing areas/openings while preserving all existing settings. */
-export function applyDraftHouse(current: House, drafted: House): House {
-  const areas: Record<string, AreaSettings | undefined> = { ...current.areas };
-  for (const [areaId, settings] of Object.entries(drafted.areas)) {
+function mergeDraftAreas(
+  current: House["areas"],
+  drafted: House["areas"],
+): Record<string, AreaSettings | undefined> {
+  const areas: Record<string, AreaSettings | undefined> = { ...current };
+  for (const [areaId, settings] of Object.entries(drafted)) {
     if (!settings) continue;
     const existing = areas[areaId];
-    if (!existing || Object.keys(existing).length === 0) {
-      areas[areaId] = settings;
-    }
+    if (!existing || Object.keys(existing).length === 0) areas[areaId] = settings;
   }
+  return areas;
+}
 
-  const knownIds = new Set(current.openings.map((o) => o.id));
-  const knownContacts = new Set(
-    current.openings.map((o) => o.contact).filter((c): c is string => Boolean(c)),
+function mergeDraftOpenings(
+  current: readonly Opening[],
+  drafted: readonly Opening[],
+): readonly Opening[] {
+  const knownIds = new Set(current.map((o) => o.id));
+  const knownContacts = new Set(current.map((o) => o.contact).filter(Boolean));
+  const knownShutters = new Set(current.map((o) => o.shutter).filter(Boolean));
+  const added = drafted.filter(
+    (c) =>
+      !knownIds.has(c.id) &&
+      !(c.contact && knownContacts.has(c.contact)) &&
+      !(c.shutter && knownShutters.has(c.shutter)),
   );
-  const knownShutters = new Set(
-    current.openings.map((o) => o.shutter).filter((s): s is string => Boolean(s)),
-  );
-  const usedDraftPlaces = new Set<number>();
+  return [...current, ...added];
+}
 
-  const mergedOpenings: Opening[] = current.openings.map((opening) => {
-    if (opening.place) return opening;
-    const matchIndex = drafted.openings.findIndex(
-      (candidate, index) =>
-        !usedDraftPlaces.has(index) &&
-        candidate.place !== undefined &&
-        ((opening.contact !== undefined && candidate.contact === opening.contact) ||
-          (opening.shutter !== undefined && candidate.shutter === opening.shutter)),
-    );
-    if (matchIndex < 0) return opening;
-    const match = drafted.openings[matchIndex];
-    if (!match?.place) return opening;
-    usedDraftPlaces.add(matchIndex);
-    return { ...opening, place: match.place };
-  });
-
-  for (const candidate of drafted.openings) {
-    if (knownIds.has(candidate.id)) continue;
-    if (candidate.contact && knownContacts.has(candidate.contact)) continue;
-    if (candidate.shutter && knownShutters.has(candidate.shutter)) continue;
-    mergedOpenings.push(candidate);
-  }
-
+/** Merges drafted buildings, plans, areas and openings while preserving all existing settings. */
+export function applyDraftHouse(current: House, drafted: House): House {
   return {
     ...current,
-    areas,
-    openings: mergedOpenings,
-    plans: drafted.plans,
+    areas: mergeDraftAreas(current.areas, drafted.areas),
+    openings: mergeDraftOpenings(current.openings, drafted.openings),
+    buildings: drafted.buildings.length > 0 ? drafted.buildings : current.buildings,
+    plans: drafted.plans.length > 0 ? drafted.plans : current.plans,
   };
 }
 
-export function addPlan(
+export function updatePlan(house: House, planId: string, updater: (plan: Plan) => Plan): House {
+  return {
+    ...house,
+    plans: house.plans.map((plan) => (plan.id === planId ? updater(plan) : plan)),
+  };
+}
+
+export function addBuilding(
   house: House,
   name: string,
-  floor: string | null,
+  kind: BuildingKind,
+  firstFloorName: string,
+  floorId: string | null = null,
+): { readonly house: House; readonly building: Building; readonly plan: Plan } {
+  const building: Building = { id: makeId("bld"), name, kind };
+  const plan: Plan = {
+    id: makeId("plan"),
+    name: firstFloorName,
+    building: building.id,
+    floor: floorId,
+    level: 0,
+    height: kind === "garage" ? 2.4 : 2.6,
+    walls: [],
+    rooms: [],
+    items: [],
+    objects: [],
+    roofs: [],
+  };
+  return {
+    house: {
+      ...house,
+      buildings: [...(house.buildings ?? []), building],
+      plans: [...house.plans, plan],
+    },
+    building,
+    plan,
+  };
+}
+
+export function updateBuilding(
+  house: House,
+  buildingId: string,
+  patch: Partial<Pick<Building, "name" | "kind" | "roof">>,
+): House {
+  return {
+    ...house,
+    buildings: (house.buildings ?? []).map((b) => (b.id === buildingId ? { ...b, ...patch } : b)),
+  };
+}
+
+/** Removes a building and all its floors, detaching any openings placed on them without deleting them. */
+export function removeBuilding(house: House, buildingId: string): House {
+  const removedPlanIds = new Set(
+    house.plans.filter((p) => p.building === buildingId).map((p) => p.id),
+  );
+  const openings = house.openings.map((opening) => {
+    if (!opening.place || !removedPlanIds.has(opening.place.plan)) return opening;
+    const { place: _removed, ...rest } = opening;
+    return rest;
+  });
+  return {
+    ...house,
+    buildings: (house.buildings ?? []).filter((b) => b.id !== buildingId),
+    plans: house.plans.filter((p) => p.building !== buildingId),
+    openings,
+  };
+}
+
+export interface NewFloor {
+  readonly name: string;
+  /** The id of the floor in Home Assistant. */
+  readonly floor?: string | null;
+  /** Without it, the first building, which begins with this floor if there is none. */
+  readonly building?: string | null;
+  /** A basement, below all others. */
+  readonly isBelow?: boolean;
+  /** Begins with the walls of the floor next to it. */
+  readonly hasWalls?: boolean;
+}
+
+/** The floor next to a new one. */
+export function floorBeside(house: House, building: string | null, isBelow = false) {
+  return house.plans
+    .filter((p) => p.building === building)
+    .sort((a, b) => (isBelow ? a.level - b.level : b.level - a.level))[0];
+}
+
+/** Adds a floor on top of a building, or below it. */
+export function addPlan(
+  house: House,
+  { name, floor = null, building, isBelow = false, hasWalls = false }: NewFloor,
 ): { readonly house: House; readonly plan: Plan } {
+  let base = house;
+  let target = building ?? house.buildings[0]?.id;
+  if (!target) {
+    const created: Building = { id: makeId("bld"), name: "House", kind: "house" };
+    base = { ...house, buildings: [created] };
+    target = created.id;
+  }
+  const beside = floorBeside(base, target, isBelow);
   const plan: Plan = {
     id: makeId("plan"),
     name,
+    building: target,
     floor,
+    level: beside ? beside.level + (isBelow ? -1 : 1) : 0,
+    height: beside?.height ?? 2.6,
+    walls: hasWalls ? copiedWalls(beside) : [],
     rooms: [],
     items: [],
+    objects: [],
+    roofs: [],
+  };
+  return { house: { ...base, plans: [...base.plans, plan] }, plan };
+}
+
+/** Railings and fences belong to the floor they are on. */
+const copiedWalls = (source: Plan | undefined): Wall[] =>
+  (source?.walls ?? [])
+    .filter(({ kind }) => kind === "outer" || kind === "inner")
+    .map((wall) => ({ ...wall, id: makeId("wall") }));
+
+/** Ensures a single Outdoors plan (`building: null`) exists and returns it. */
+export function ensureOutdoorsPlan(
+  house: House,
+  name: string,
+): { readonly house: House; readonly plan: Plan } {
+  const existing = house.plans.find((p) => p.building === null);
+  if (existing) return { house, plan: existing };
+  const plan: Plan = {
+    id: makeId("outdoors"),
+    name,
+    building: null,
+    floor: null,
+    level: 0,
+    height: 2.6,
+    walls: [],
+    rooms: [],
+    items: [],
+    objects: [],
+    roofs: [],
   };
   return {
     house: { ...house, plans: [...house.plans, plan] },
@@ -102,256 +218,48 @@ export function renamePlan(house: House, planId: string, name: string): House {
   return updatePlan(house, planId, (plan) => ({ ...plan, name }));
 }
 
-/** Removes a floor plan along with its rooms and items, detaching its openings without deleting them. */
+export function updatePlanMeta(
+  house: House,
+  planId: string,
+  patch: Partial<Pick<Plan, "name" | "floor" | "level" | "height">>,
+): House {
+  return updatePlan(house, planId, (plan) => ({ ...plan, ...patch }));
+}
+
+/** Removes a floor, and its building with the last one. Its openings stay, without a place. */
 export function removePlan(house: House, planId: string): House {
   const target = house.plans.find(({ id }) => id === planId);
   if (!target) return house;
-  const removedRooms = new Set(target.rooms.map(({ id }) => id));
   const openings = house.openings.map((opening) => {
-    if (!opening.place || !removedRooms.has(opening.place.room)) return opening;
+    if (opening.place?.plan !== planId) return opening;
     const { place: _removed, ...rest } = opening;
     return rest;
   });
+  const plans = house.plans.filter(({ id }) => id !== planId);
+  const { building } = target;
+  // Nobody could ever open a building without floors again.
+  const isGone = building !== null && !plans.some((p) => p.building === building);
   return {
     ...house,
-    plans: house.plans.filter(({ id }) => id !== planId),
+    buildings: isGone ? house.buildings.filter(({ id }) => id !== building) : house.buildings,
+    plans: building === null ? plans : closeGaps(plans, building),
     openings,
   };
 }
 
-export function placeOpeningOnPlan(
-  house: House,
-  planId: string,
-  openingId: string,
-  preferredRoomId?: string,
-): { readonly house: House; readonly planId: string } | null {
-  const opening = house.openings.find(({ id }) => id === openingId);
-  if (!opening) return null;
-  const activePlan = house.plans.find(({ id }) => id === planId);
-  const targetPlan =
-    (activePlan?.rooms.some(({ area }) => area === opening.area) ? activePlan : undefined) ??
-    house.plans.find((plan) => plan.rooms.some(({ area }) => area === opening.area)) ??
-    activePlan;
-  if (!targetPlan) return null;
-  const room =
-    (preferredRoomId ? targetPlan.rooms.find(({ id }) => id === preferredRoomId) : undefined) ??
-    targetPlan.rooms.find(({ area }) => area === opening.area) ??
-    targetPlan.rooms.find(({ is_outdoors }) => !is_outdoors) ??
-    targetPlan.rooms[0];
-  if (!room) return null;
-  const width = Math.min(opening.kind === "garage" ? 4 : 2, Math.max(1, room.width - 1));
-  return {
-    planId: targetPlan.id,
-    house: updateOpening(house, opening.id, {
-      area: room.area,
-      place: {
-        room: room.id,
-        side: "top",
-        at: snapHalf(room.width / 2),
-        width,
-      },
-    }),
-  };
-}
-
-export function updatePlan(house: House, planId: string, updater: (plan: Plan) => Plan): House {
-  return {
-    ...house,
-    plans: house.plans.map((plan) => (plan.id === planId ? updater(plan) : plan)),
-  };
-}
-
-export function addRoomToPlan(
-  house: House,
-  planId: string,
-  areaId: string,
-  isOutdoors: boolean,
-  bounds: Box,
-): { readonly house: House; readonly room: PlanRoom } {
-  const width = 6;
-  const height = 5;
-  const x = snapHalf(bounds.x + bounds.width / 2 - width / 2);
-  const y = snapHalf(bounds.y + bounds.height / 2 - height / 2);
-  const room: PlanRoom = {
-    id: makeId("room"),
-    area: areaId,
-    x,
-    y,
-    width,
-    height,
-    is_outdoors: isOutdoors,
-  };
-  return {
-    house: updatePlan(house, planId, (plan) => ({
-      ...plan,
-      rooms: [...plan.rooms, room],
-    })),
-    room,
-  };
-}
-
-export function updateRoomInPlan(
-  house: House,
-  planId: string,
-  roomId: string,
-  patch: Partial<PlanRoom>,
-): House {
-  const next = updatePlan(house, planId, (plan) => ({
-    ...plan,
-    rooms: plan.rooms.map((room) => (room.id === roomId ? { ...room, ...patch } : room)),
-  }));
-  if (patch.area === undefined) return next;
-  const nextArea = patch.area;
-  return {
-    ...next,
-    openings: next.openings.map((opening) =>
-      opening.place?.room === roomId ? { ...opening, area: nextArea } : opening,
-    ),
-  };
-}
-
-export function removeRoomFromPlan(house: House, planId: string, roomId: string): House {
-  const nextHouse = updatePlan(house, planId, (plan) => ({
-    ...plan,
-    rooms: plan.rooms.filter(({ id }) => id !== roomId),
-  }));
-  return {
-    ...nextHouse,
-    openings: nextHouse.openings.map((opening) => {
-      if (opening.place?.room !== roomId) return opening;
-      const { place: _removed, ...rest } = opening;
-      return rest;
-    }),
-  };
-}
-
-export function addOpeningToPlan(
-  house: House,
-  planId: string,
-  kind: OpeningKind,
-  roomId: string,
-  defaultName: string,
-): { readonly house: House; readonly opening: Opening } | null {
-  const plan = house.plans.find(({ id }) => id === planId);
-  const room = plan?.rooms.find(({ id }) => id === roomId);
-  if (!room) return null;
-  const width = Math.min(kind === "garage" ? 4 : 2, Math.max(1, room.width - 1));
-  const opening: Opening = {
-    id: makeId("open"),
-    kind,
-    area: room.area,
-    name: defaultName,
-    place: {
-      room: room.id,
-      side: "top",
-      at: snapHalf(room.width / 2),
-      width,
-    },
-  };
-  return {
-    house: { ...house, openings: [...house.openings, opening] },
-    opening,
-  };
-}
-
-export function updateOpening(house: House, openingId: string, patch: Partial<Opening>): House {
-  return {
-    ...house,
-    openings: house.openings.map((opening) => {
-      if (opening.id !== openingId) return opening;
-      const merged: Record<string, unknown> = { ...opening, ...patch };
-      for (const [key, value] of Object.entries(merged)) {
-        if (value === undefined) delete merged[key];
-      }
-      return merged as unknown as Opening;
-    }),
-  };
-}
-
-export function unplaceOpening(house: House, openingId: string): House {
-  return {
-    ...house,
-    openings: house.openings.map((opening) => {
-      if (opening.id !== openingId || !opening.place) return opening;
-      const { place: _removed, ...rest } = opening;
-      return rest;
-    }),
-  };
-}
-
-export function removeOpening(house: House, openingId: string): House {
-  return {
-    ...house,
-    openings: house.openings.filter(({ id }) => id !== openingId),
-  };
-}
-
-export function addLightToPlan(
-  house: House,
-  planId: string,
-  entity: string,
-  x: number,
-  y: number,
-  areaId?: string,
-): House {
-  let next = updatePlan(house, planId, (plan) => {
-    const existing = plan.items.find((item) => item.entity === entity);
-    if (existing) {
-      return {
-        ...plan,
-        items: plan.items.map((item) =>
-          item.entity === entity ? { ...item, x: snapHalf(x), y: snapHalf(y) } : item,
-        ),
-      };
-    }
-    const item: PlanItem = {
-      entity,
-      x: snapHalf(x),
-      y: snapHalf(y),
-      shape: "round",
-      reach: DEFAULT_LIGHT_REACH,
-    };
-    return { ...plan, items: [...plan.items, item] };
+/** Floors count from the ground, so that none hangs in the air once the one below is gone. */
+function closeGaps(plans: readonly Plan[], building: string): Plan[] {
+  const own = plans.filter((p) => p.building === building).sort((a, b) => a.level - b.level);
+  const above = own.filter(({ level }) => level >= 0);
+  const below = own.filter(({ level }) => level < 0);
+  const levels = new Map([
+    ...above.map(({ id }, i) => [id, i] as const),
+    ...below.map(({ id }, i) => [id, i - below.length] as const),
+  ]);
+  return plans.map((p) => {
+    const level = levels.get(p.id) ?? p.level;
+    return level === p.level ? p : { ...p, level };
   });
-
-  if (areaId) {
-    const settings = next.areas[areaId] ?? {};
-    const lights = settings.lights ?? [];
-    if (!lights.some((light) => light.entity === entity)) {
-      next = updateAreaSettings(next, areaId, { lights: [...lights, { entity }] });
-    }
-  }
-  return next;
-}
-
-export function updatePlanItem(
-  house: House,
-  planId: string,
-  entity: string,
-  patch: Partial<PlanItem>,
-): House {
-  return updatePlan(house, planId, (plan) => ({
-    ...plan,
-    items: plan.items.map((item) => {
-      if (item.entity !== entity) return item;
-      const merged: PlanItem = { ...item, ...patch };
-      if (merged.shape === "beam") {
-        return {
-          ...merged,
-          angle: merged.angle ?? DEFAULT_LIGHT_ANGLE,
-          direction: merged.direction ?? DEFAULT_LIGHT_DIRECTION,
-        };
-      }
-      return merged;
-    }),
-  }));
-}
-
-export function removeLightFromPlan(house: House, planId: string, entity: string): House {
-  return updatePlan(house, planId, (plan) => ({
-    ...plan,
-    items: plan.items.filter((item) => item.entity !== entity),
-  }));
 }
 
 export function updateAreaSettings(
@@ -455,4 +363,35 @@ export function mergeAreaSuggestion(house: House, areaId: string, suggestion: Ar
 
   if (JSON.stringify(nextSettings) === JSON.stringify(existing)) return house;
   return updateAreaSettings(house, areaId, nextSettings);
+}
+
+export function addTracker(
+  house: House,
+  name: string,
+  entity: string,
+  icon: string | null = null,
+): { readonly house: House; readonly tracker: Tracker } {
+  const tracker: Tracker = { id: makeId("trk"), name, icon, entity };
+  return {
+    house: { ...house, trackers: [...(house.trackers ?? []), tracker] },
+    tracker,
+  };
+}
+
+export function updateTracker(
+  house: House,
+  trackerId: string,
+  patch: Partial<Omit<Tracker, "id">>,
+): House {
+  return {
+    ...house,
+    trackers: (house.trackers ?? []).map((t) => (t.id === trackerId ? { ...t, ...patch } : t)),
+  };
+}
+
+export function removeTracker(house: House, trackerId: string): House {
+  return {
+    ...house,
+    trackers: (house.trackers ?? []).filter((t) => t.id !== trackerId),
+  };
 }

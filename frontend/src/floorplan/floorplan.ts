@@ -1,31 +1,71 @@
 import { css, html, LitElement, nothing, type PropertyValues, svg, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import {
+  type AreaGroup,
   type AreaInfo,
   type Box,
+  type BuildingSilhouette,
+  buildingSilhouettes,
+  detectorConeOutline,
   type EntityStates,
-  type House,
+  GROUNDS,
   type IconClusterPlacement,
+  ITEM_SIZES,
+  isIndoorRoom,
+  isOutdoorsPlan,
   type OpeningGeometry,
   openingIconPlacements,
+  outlinePointsAttr,
   type Plan,
+  type PlanHouse,
   type PlanItem,
+  type PlanObject,
   type PlanRoom,
   type PlanViewTarget,
   planOpenings,
-  planWalls,
+  polygonBounds,
+  type RoomKind,
   type RoomLabelPlacement,
-  roomAt,
+  resolveRadarTargets,
+  resolveTrackerPlacements,
   roomLabelPlacements,
+  type TrackerPlacement,
   viewBounds,
-  WALL_HALF,
-  type WallSegment,
+  type Wall,
 } from "#domain";
 import { buttonReset, tokens } from "#ui";
-import { contactIconPath, FLOORPLAN_ICONS, lightIconPath } from "./icons";
+import {
+  contactIconPath,
+  FLOORPLAN_ICONS,
+  itemIconPath,
+  lightIconPath,
+  resolveIcon,
+} from "./icons";
 import { type LightReader, lightBinding } from "./light-binding";
-import { across, down, houseGlowOf, type LightGlow, percent, placeBox } from "./place";
-import { isAlarmArmed, isOpeningOpen, roomLiveState, shutterClosedPercent } from "./state";
+import {
+  across,
+  down,
+  houseGlowOf,
+  type LightGlow,
+  localClipPolygon,
+  percent,
+  placeBox,
+} from "./place";
+import {
+  renderBuildingSilhouetteSvg,
+  renderGroundSvg,
+  renderObjectSvg,
+  renderOpeningRotated,
+  renderWallSvg,
+} from "./render-svg";
+import {
+  isAlarmArmed,
+  isItemActive,
+  isOpeningOpen,
+  roomLiveState,
+  shutterClosedPercent,
+  trackerInitials,
+} from "./state";
 
 export interface FloorplanLayers {
   readonly lights: boolean;
@@ -38,7 +78,8 @@ export type FloorplanSelection =
   | { readonly kind: "area"; readonly id: string; readonly roomId?: string }
   | { readonly kind: "group"; readonly id: string }
   | { readonly kind: "opening"; readonly id: string }
-  | { readonly kind: "light"; readonly entity: string };
+  | { readonly kind: "light"; readonly entity: string }
+  | { readonly kind: "item"; readonly id: string };
 
 export const ALL_LAYERS: FloorplanLayers = {
   lights: true,
@@ -49,7 +90,7 @@ export const ALL_LAYERS: FloorplanLayers = {
 
 interface PreparedLight {
   readonly item: PlanItem;
-  readonly isOutdoors: boolean;
+  readonly entity: string;
   readonly glow: LightGlow;
   readonly icon: string;
 }
@@ -57,23 +98,27 @@ interface PreparedLight {
 interface PreparedPlan {
   readonly plan: Plan;
   readonly bounds: Box;
-  readonly showOutdoors: boolean;
-  readonly outdoorRooms: readonly PlanRoom[];
+  readonly isOutdoors: boolean;
+  readonly grounds: readonly PlanRoom[];
   readonly indoorRooms: readonly PlanRoom[];
-  readonly walls: readonly WallSegment[];
+  readonly walls: readonly Wall[];
+  readonly objects: readonly PlanObject[];
+  readonly silhouettes: readonly BuildingSilhouette[];
   readonly openings: readonly OpeningGeometry[];
   readonly iconClusters: readonly IconClusterPlacement[];
   readonly labels: readonly RoomLabelPlacement[];
   readonly lights: readonly PreparedLight[];
+  readonly otherItems: readonly PlanItem[];
 }
 
 const RING_RADIUS = 10.2;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const GROUND_ORDER: ReadonlyMap<RoomKind, number> = new Map(GROUNDS.map((k, i) => [k, i]));
 
 /**
- * Draws a floor plan from `House`, `AreaInfo[]` and entity states.
- * Computes all geometry once per plan/view so live state changes only update opacity,
- * colors, and transforms without measuring layout.
+ * Draws a live floor plan from `House`, `AreaInfo[]` and entity states.
+ * Used both on wall displays (`rp-area-plan`) and on the Better Areas Live page.
+ * Geometry is computed once per plan/view so live state changes never measure layout.
  */
 @customElement("rp-floorplan")
 export class FloorplanElement extends LitElement {
@@ -83,14 +128,28 @@ export class FloorplanElement extends LitElement {
     css`
       :host {
         display: block;
+        --fp-bg: var(--primary-background-color, #111111);
+        --fp-room: var(--ha-card-background, var(--card-background-color, #1c1c1c));
+        --fp-border: var(--divider-color, #2b2b2b);
+        --fp-text: var(--primary-text-color, #e1e1e1);
+        --fp-sub: var(--secondary-text-color, #9b9b9b);
+        /* Without transparency, or corners would be darker where two walls meet. */
+        --fp-wall-outer: #868a92;
+        --fp-wall-inner: #8f939b;
+        --fp-wall-soft: #9a9ea6;
+        --fp-hedge: #5f8f63;
+        --fp-obj-fill: rgba(127, 127, 127, 0.08);
+        --fp-obj-stroke: rgba(138, 142, 150, 0.32);
+        --fp-badge-bg: var(--ha-card-background, var(--card-background-color, #232323));
+        --fp-dot-bg: var(--ha-card-background, var(--card-background-color, #2c2c2c));
       }
       .frame {
         position: relative;
         overflow: hidden;
-        border: 1px solid #2b2b2b;
+        border: 1px solid var(--fp-border);
         border-radius: 12px;
-        background: #111111;
-        color: #e1e1e1;
+        background: var(--fp-bg);
+        color: var(--fp-text);
         user-select: none;
         -webkit-user-select: none;
       }
@@ -123,44 +182,85 @@ export class FloorplanElement extends LitElement {
       .glow-color {
         background: var(--glow-color);
       }
-      .outdoor-base {
-        fill: #171a17;
-        stroke: #262a26;
-        stroke-width: 0.06;
+      .room-fill {
+        fill: var(--fp-room);
       }
-      .outdoor-zone {
-        fill: #20211f;
+      .silhouette-fill {
+        fill: var(--fp-room);
+        fill-opacity: 0.72;
+      }
+      .fp-obj-fill {
+        fill: var(--fp-obj-fill);
+        stroke: var(--fp-obj-stroke);
+        stroke-width: 1;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+      .fp-obj-detail {
+        fill: none;
+        stroke: var(--fp-obj-stroke);
+        stroke-width: 0.9;
+        stroke-linejoin: round;
+        stroke-linecap: round;
       }
       .wall-line {
-        stroke: #3d3d3d;
+        stroke: var(--fp-wall-inner);
+        stroke-linecap: round;
+      }
+      .wall-line.straight {
         stroke-linecap: square;
       }
-      .room-fill {
-        fill: #1c1c1c;
+      .wall-outer {
+        stroke: var(--fp-wall-outer);
+      }
+      .wall-half,
+      .wall-railing,
+      .wall-fence {
+        stroke: var(--fp-wall-soft);
+      }
+      .wall-hedge {
+        stroke: var(--fp-hedge);
       }
       .opening-gap {
-        fill: #1c1c1c;
+        fill: var(--fp-room);
       }
       .sash {
         transition: opacity 180ms ease-in-out;
       }
       .sash-leaf {
-        stroke-width: 0.12;
+        stroke-width: 0.06;
         stroke-linecap: round;
         fill: none;
       }
       .sash-arc {
-        stroke-width: 0.05;
+        stroke-width: 0.03;
         stroke-opacity: 0.45;
         fill: none;
+      }
+      .detector-cone {
+        fill: var(--rp-accent, #009ac7);
+        fill-opacity: 0.14;
+        stroke: var(--rp-accent, #009ac7);
+        stroke-opacity: 0.42;
+        stroke-width: 1.2;
+      }
+      .detector-cone.active {
+        fill: #4caf7a;
+        fill-opacity: 0.18;
+        stroke: #4caf7a;
+        stroke-opacity: 0.55;
+      }
+      .radar-dot {
+        fill: #4caf7a;
+        stroke: #ffffff;
+        stroke-width: 1.4;
       }
       .room-hit {
         position: absolute;
         z-index: 4;
-        border-radius: 4px;
       }
       .room-hit:focus-visible {
-        outline: 2px solid #009ac7;
+        outline: 2px solid var(--rp-accent, #009ac7);
         outline-offset: -2px;
       }
       .room-label {
@@ -174,7 +274,7 @@ export class FloorplanElement extends LitElement {
       }
       .room-name {
         display: block;
-        color: #e1e1e1;
+        color: var(--fp-text);
         font-size: 13px;
         font-weight: 500;
         overflow: hidden;
@@ -186,7 +286,7 @@ export class FloorplanElement extends LitElement {
       }
       .room-climate {
         display: block;
-        color: #9b9b9b;
+        color: var(--fp-sub);
         font-size: 11.5px;
         font-weight: 400;
         overflow: hidden;
@@ -195,6 +295,16 @@ export class FloorplanElement extends LitElement {
       }
       .room-label.compact .room-climate {
         font-size: 10px;
+      }
+      .building-label {
+        position: absolute;
+        z-index: 4;
+        transform: translate(-50%, -50%);
+        color: var(--fp-sub);
+        font-size: 12px;
+        font-weight: 500;
+        pointer-events: none;
+        white-space: nowrap;
       }
       .presence {
         position: absolute;
@@ -209,6 +319,24 @@ export class FloorplanElement extends LitElement {
       .presence.on {
         opacity: 1;
       }
+      .tracker-badge {
+        position: absolute;
+        z-index: 5;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        transform: translate(-50%, -50%);
+        border: 1.5px solid var(--rp-accent, #009ac7);
+        border-radius: 50%;
+        background: var(--fp-badge-bg);
+        color: var(--fp-text);
+        font-size: 10px;
+        font-weight: 600;
+        pointer-events: none;
+        --rp-icon-size: 14px;
+      }
       .opening-hit {
         position: absolute;
         z-index: 5;
@@ -218,8 +346,7 @@ export class FloorplanElement extends LitElement {
         border-radius: 8px;
       }
       .opening-hit:focus-visible {
-        outline: 2px solid #009ac7;
-        outline-offset: 0;
+        outline: 2px solid var(--rp-accent, #009ac7);
       }
       .badge-cluster {
         position: absolute;
@@ -249,7 +376,8 @@ export class FloorplanElement extends LitElement {
         height: 24px;
         display: block;
       }
-      .light-btn {
+      .light-btn,
+      .item-btn {
         position: absolute;
         z-index: 6;
         display: flex;
@@ -266,32 +394,39 @@ export class FloorplanElement extends LitElement {
         justify-content: center;
         width: 30px;
         height: 30px;
+        border: 1px solid var(--fp-border);
         border-radius: 50%;
-        background: #2c2c2c;
-        color: #9b9b9b;
+        background: var(--fp-dot-bg);
+        color: var(--fp-sub);
         transition: transform 180ms ease-in-out;
         --rp-icon-size: 18px;
       }
-      .light-btn.small .light-dot {
-        width: 22px;
-        height: 22px;
-        --rp-icon-size: 13px;
-      }
       .light-btn.on .light-dot {
+        border-color: transparent;
         background: #3a3020;
         color: var(--light-color);
       }
       .light-btn:active .light-dot {
         transform: scale(1.15);
       }
+      .item-dot {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border: 1px solid var(--fp-border);
+        border-radius: 50%;
+        background: var(--fp-dot-bg);
+        color: var(--fp-sub);
+        --rp-icon-size: 14px;
+      }
+      .item-btn.active .item-dot {
+        border-color: #4caf7a;
+        color: #4caf7a;
+      }
       .selection-layer {
         z-index: 7;
-        pointer-events: none;
-      }
-      .overlay-slot {
-        position: absolute;
-        inset: 0;
-        z-index: 8;
         pointer-events: none;
       }
       .empty {
@@ -299,7 +434,7 @@ export class FloorplanElement extends LitElement {
         align-items: center;
         justify-content: center;
         min-height: 200px;
-        color: #9b9b9b;
+        color: var(--fp-sub);
         font-size: 14px;
       }
       @media (max-width: 600px) {
@@ -333,23 +468,21 @@ export class FloorplanElement extends LitElement {
   ];
 
   @property({ attribute: false }) lightReader?: LightReader;
-  @property({ attribute: false }) house!: House;
+  @property({ attribute: false }) house!: PlanHouse & { readonly groups?: readonly AreaGroup[] };
   @property({ attribute: false }) areas: readonly AreaInfo[] = [];
   @property({ attribute: false }) states: EntityStates = new Map();
   @property({ attribute: false }) view!: PlanViewTarget;
   @property({ attribute: false }) layers: FloorplanLayers = ALL_LAYERS;
   @property({ attribute: false }) selected?: FloorplanSelection | undefined;
-  @property({ attribute: false }) mode: "live" | "edit" = "live";
   @property({ type: String }) temperatureUnit = "°C";
 
   private prepared?: PreparedPlan;
   private preparedKey?: {
-    readonly house: House;
+    readonly house: PlanHouse;
     readonly view: PlanViewTarget;
   };
   private areasById: ReadonlyMap<string, AreaInfo> = new Map();
 
-  /** Exposes the current viewBox bounds for edit overlays without measuring layout. */
   get currentBounds(): Box | undefined {
     return this.prepared?.bounds;
   }
@@ -370,52 +503,66 @@ export class FloorplanElement extends LitElement {
     this.prepared = this.prepare();
   }
 
+  private prepareItems(
+    plan: Plan,
+    bounds: Box,
+  ): { readonly lights: readonly PreparedLight[]; readonly otherItems: readonly PlanItem[] } {
+    const lightMeta = new Map<string, string | undefined>();
+    for (const settings of Object.values(this.house.areas)) {
+      for (const light of settings?.lights ?? []) {
+        lightMeta.set(light.entity, light.icon);
+      }
+    }
+    const lights: PreparedLight[] = [];
+    const otherItems: PlanItem[] = [];
+    for (const item of plan.items ?? []) {
+      if (item.kind === "light") {
+        if (!item.entity) continue;
+        lights.push({
+          item,
+          entity: item.entity,
+          glow: houseGlowOf(item, plan, this.house.openings, bounds, this.house),
+          icon: lightIconPath(lightMeta.get(item.entity), item.entity, item.shape),
+        });
+      } else if (item.entity) {
+        otherItems.push(item);
+      }
+    }
+    return { lights, otherItems };
+  }
+
   private prepare(): PreparedPlan | undefined {
     const { house, view } = this;
     if (!house || !view) return undefined;
     const plan = house.plans.find(({ id }) => id === view.planId);
     if (!plan) return undefined;
 
-    const bounds = viewBounds(plan, view);
-    const showOutdoors = view.kind === "outdoors";
-    const outdoorRooms = [...plan.rooms.filter(({ is_outdoors }) => is_outdoors)].sort(
-      (a, b) => b.width * b.height - a.width * a.height,
-    );
-    const indoorRooms = plan.rooms.filter(({ is_outdoors }) => !is_outdoors);
-    const walls = planWalls(plan, []);
+    const bounds = viewBounds(plan, view, house, false);
+    const outdoors = view.kind === "outdoors" || isOutdoorsPlan(plan);
+    const rooms = plan.rooms ?? [];
+    const grounds = rooms
+      .filter((r) => !isIndoorRoom(r))
+      .sort((a, b) => (GROUND_ORDER.get(a.kind) ?? 0) - (GROUND_ORDER.get(b.kind) ?? 0));
+    const indoorRooms = rooms.filter(isIndoorRoom);
     const openings = planOpenings(plan, house.openings);
     const alarmEnabled = house.plugins.includes("alarm");
     const iconClusters = openingIconPlacements(plan, house.openings, { alarmEnabled });
-    const labels = roomLabelPlacements(plan, showOutdoors, iconClusters);
-
-    const lightMeta = new Map<string, string | undefined>();
-    for (const settings of Object.values(house.areas)) {
-      for (const light of settings?.lights ?? []) {
-        lightMeta.set(light.entity, light.icon);
-      }
-    }
-
-    const lights: PreparedLight[] = plan.items.map((item) => {
-      const host = roomAt(plan, [item.x, item.y]);
-      return {
-        item,
-        isOutdoors: host ? host.is_outdoors : false,
-        glow: houseGlowOf(item, plan, house.openings, bounds),
-        icon: lightIconPath(lightMeta.get(item.entity), item.entity, item.shape),
-      };
-    });
+    const { lights, otherItems } = this.prepareItems(plan, bounds);
 
     return {
       plan,
       bounds,
-      showOutdoors,
-      outdoorRooms,
+      isOutdoors: outdoors,
+      grounds,
       indoorRooms,
-      walls,
+      walls: plan.walls ?? [],
+      objects: plan.objects ?? [],
+      silhouettes: outdoors ? buildingSilhouettes(house) : [],
       openings,
       iconClusters,
-      labels,
+      labels: roomLabelPlacements(plan, iconClusters),
       lights,
+      otherItems,
     };
   }
 
@@ -433,74 +580,46 @@ export class FloorplanElement extends LitElement {
     const alarmEnabled = plugins.includes("alarm");
     const armed = alarmEnabled && isAlarmArmed(this.house, this.states);
     const viewBox = `${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`;
+    const trackers = showPresence
+      ? resolveTrackerPlacements(
+          this.house,
+          prepared.plan,
+          prepared.labels,
+          this.areas,
+          this.states,
+        )
+      : [];
 
     return html`
       <div class="frame" @click=${this.tapBackground}>
         <div class="ratio" style="--ratio:${percent(bounds.height / bounds.width)}"></div>
 
-        ${this.renderOutdoorLayer(prepared, viewBox)}
-        ${showLights ? this.renderGlows(prepared.lights.filter((l) => l.isOutdoors)) : nothing}
-        ${this.renderIndoorLayer(prepared, viewBox)}
-        ${showLights ? this.renderGlows(prepared.lights.filter((l) => !l.isOutdoors)) : nothing}
-        ${this.renderOpeningsSvg(prepared, viewBox, showOpenings, alarmEnabled, armed)}
+        ${this.renderBaseSvg(prepared, viewBox)}
+        ${showLights ? this.renderGlows(prepared.lights) : nothing}
+        ${this.renderWallsAndOpeningsSvg(prepared, viewBox, showOpenings, alarmEnabled, armed, showPresence)}
 
         ${this.renderRoomButtons(prepared)}
+        ${this.renderBuildingLabels(prepared)}
         ${this.renderRoomLabels(prepared, showClimate, showPresence)}
+        ${this.renderTrackers(trackers, bounds)}
         ${this.renderOpeningInteractions(prepared, showOpenings, alarmEnabled, armed)}
         ${showLights ? this.renderLightButtons(prepared) : nothing}
+        ${this.renderOtherItemButtons(prepared, showPresence)}
         ${this.renderSelection(prepared, viewBox)}
-
-        <div class="overlay-slot"><slot name="overlay"></slot></div>
       </div>
     `;
   }
 
-  private renderOutdoorLayer(
-    prepared: PreparedPlan,
-    viewBox: string,
-  ): TemplateResult | typeof nothing {
-    if (prepared.outdoorRooms.length === 0) return nothing;
-    const largest = prepared.outdoorRooms[0];
+  private renderBaseSvg(prepared: PreparedPlan, viewBox: string): TemplateResult {
     return html`
       <svg class="layer svg-layer" viewBox=${viewBox} aria-hidden="true">
-        ${prepared.outdoorRooms.map((room) => {
-          const isBase = room === largest && prepared.outdoorRooms.length > 1;
-          return svg`<rect
-            class=${isBase ? "outdoor-base" : "outdoor-zone"}
-            x=${room.x}
-            y=${room.y}
-            width=${room.width}
-            height=${room.height}
-            rx="0.5"
-          ></rect>`;
-        })}
-      </svg>
-    `;
-  }
-
-  private renderIndoorLayer(prepared: PreparedPlan, viewBox: string): TemplateResult {
-    const strokeWidth = WALL_HALF * 2;
-    return html`
-      <svg class="layer svg-layer" viewBox=${viewBox} aria-hidden="true">
+        ${prepared.grounds.map((room) => renderGroundSvg(room, prepared.plan))}
+        ${prepared.silhouettes.map((sil) => renderBuildingSilhouetteSvg(sil))}
         ${prepared.indoorRooms.map(
-          (room) => svg`<rect
-            class="room-fill"
-            x=${room.x}
-            y=${room.y}
-            width=${room.width}
-            height=${room.height}
-          ></rect>`,
+          (room) =>
+            svg`<polygon class="room-fill" points=${outlinePointsAttr(room.outline)}></polygon>`,
         )}
-        ${prepared.walls.map(
-          ([[x1, y1], [x2, y2]]) => svg`<line
-            class="wall-line"
-            x1=${x1}
-            y1=${y1}
-            x2=${x2}
-            y2=${y2}
-            stroke-width=${strokeWidth}
-          ></line>`,
-        )}
+        ${prepared.objects.map((obj) => renderObjectSvg(obj, true))}
       </svg>
     `;
   }
@@ -508,99 +627,131 @@ export class FloorplanElement extends LitElement {
   private renderGlows(lights: readonly PreparedLight[]): TemplateResult {
     return html`
       <div class="layer glow-layer" aria-hidden="true">
-        ${lights.map(({ item, glow }) => {
-          const isPreview =
-            this.mode === "edit" &&
-            this.selected?.kind === "light" &&
-            this.selected.entity === item.entity;
-          return lightBinding(item.entity, this.states, this.lightReader, (live) => {
-            const opacity = live.isOn ? live.opacity : isPreview ? 0.45 : 0;
-            return html`
-            <div class="glow" style="opacity:${opacity}">
+        ${lights.map(({ entity, glow }) =>
+          lightBinding(
+            entity,
+            this.states,
+            this.lightReader,
+            (live) => html`
+            <div class="glow" style="opacity:${live.isOn ? live.opacity : 0}">
               <div style=${glow.reach}>
                 <div class="glow-color" style="${glow.sides};--glow-color:${live.color}"></div>
               </div>
             </div>
-          `;
-          });
-        })}
+          `,
+          ),
+        )}
       </div>
     `;
   }
 
-  private renderOpeningsSvg(
+  private renderWallsAndOpeningsSvg(
     prepared: PreparedPlan,
     viewBox: string,
     showOpenings: boolean,
     alarmEnabled: boolean,
     armed: boolean,
+    showPresence: boolean,
   ): TemplateResult {
     return html`
       <svg class="layer svg-layer" viewBox=${viewBox} aria-hidden="true">
-        ${prepared.openings.map((geom) =>
-          this.renderOpeningGraphic(geom, showOpenings, alarmEnabled, armed),
-        )}
+        ${prepared.walls.map((wall) => renderWallSvg(wall, false))}
+        ${prepared.openings.map((geom) => {
+          const open = isOpeningOpen(geom.opening, this.states);
+          const isAlarmed = showOpenings && alarmEnabled && Boolean(geom.opening.is_alarmed);
+          return renderOpeningRotated(geom, open, showOpenings, isAlarmed, armed);
+        })}
+        ${showPresence ? this.renderDetectorVisuals(prepared) : nothing}
       </svg>
     `;
   }
 
-  private renderOpeningGraphic(
-    geom: OpeningGeometry,
-    showOpenings: boolean,
-    alarmEnabled: boolean,
-    armed: boolean,
-  ) {
-    const { opening, isHorizontal, center, isInterior, sash, width } = geom;
-    const open = isOpeningOpen(opening, this.states);
-    const isAlarmed = showOpenings && alarmEnabled && Boolean(opening.is_alarmed);
-    const lineColor = openingLineColor(opening, open, showOpenings, isAlarmed, armed, isInterior);
-    const sashColor = openingSashColor(opening, isInterior, isAlarmed && armed && open);
-    const showSash =
-      sash !== null &&
-      ((isInterior && !opening.contact && opening.kind === "door") || (open && showOpenings));
+  private renderDetectorVisuals(prepared: PreparedPlan) {
+    const items = prepared.otherItems.filter(
+      (i) => i.kind === "motion" || i.kind === "presence" || i.kind === "bluetooth",
+    );
+    if (items.length === 0) return nothing;
+    return items.map((item) => {
+      const active = isItemActive(item, this.states);
+      const isSelected = this.selected?.kind === "item" && this.selected.id === item.id;
+      const dots = item.kind === "presence" ? resolveRadarTargets(item, this.states) : [];
+      return svg`
+        ${isSelected ? this.renderReachShape(item, prepared, active) : nothing}
+        ${dots.map(
+          (dot) => svg`<circle
+            class="radar-dot"
+            cx=${dot.x}
+            cy=${dot.y}
+            r="0.16"
+            vector-effect="non-scaling-stroke"
+          ></circle>`,
+        )}
+      `;
+    });
+  }
 
-    return svg`
-      ${wallBar(center, width, WALL_HALF * 2 + 0.04, isHorizontal, "#1c1c1c")}
-      ${renderOpeningBody(opening, center, width, isHorizontal, lineColor, open && showOpenings, showSash)}
-      ${renderDoubleMullion(opening, center, isHorizontal, lineColor)}
-      ${
-        sash
-          ? svg`<g class="sash" opacity=${showSash ? 1 : 0}>
-              <path
-                class="sash-leaf"
-                stroke=${sashColor}
-                d="M${sash.openTip[0]} ${sash.openTip[1]}L${sash.hinge[0]} ${sash.hinge[1]}"
-              ></path>
-              <path
-                class="sash-arc"
-                stroke=${sashColor}
-                d="M${sash.openTip[0]} ${sash.openTip[1]}A${sash.length} ${sash.length} 0 0 ${sash.sweep} ${sash.closedTip[0]} ${sash.closedTip[1]}"
-              ></path>
-            </g>`
-          : nothing
-      }
-    `;
+  private renderReachShape(item: PlanItem, prepared: PreparedPlan, active: boolean) {
+    const cls = active ? "detector-cone active" : "detector-cone";
+    if (item.kind === "bluetooth") {
+      const r = item.reach ?? ITEM_SIZES.bluetooth.reach ?? 7;
+      return svg`<circle
+        class=${cls}
+        cx=${item.x}
+        cy=${item.y}
+        r=${r}
+        vector-effect="non-scaling-stroke"
+      ></circle>`;
+    }
+    const pts = detectorConeOutline(
+      item,
+      prepared.plan,
+      this.house.openings,
+      prepared.bounds,
+      this.house,
+    );
+    const attr = pts.map(([x, y]) => `${x},${y}`).join(" ");
+    return svg`<polygon class=${cls} points=${attr} vector-effect="non-scaling-stroke"></polygon>`;
   }
 
   private renderRoomButtons(prepared: PreparedPlan): TemplateResult {
-    const rooms = prepared.showOutdoors
-      ? [...prepared.outdoorRooms, ...prepared.indoorRooms]
-      : prepared.indoorRooms;
+    const rooms = [...prepared.grounds, ...prepared.indoorRooms].filter(
+      (r) => (r.outline?.length ?? 0) >= 3 && (r.area !== null || Boolean(r.name?.trim())),
+    );
     return html`
       ${rooms.map((room) => {
-        const area = this.areasById.get(room.area);
-        const label = area?.name ?? room.area;
+        const box = polygonBounds(room.outline);
+        if (!box) return nothing;
+        const area = room.area ? this.areasById.get(room.area) : undefined;
+        const label = area?.name ?? room.name ?? room.area ?? "";
+        const style = `${placeBox(box, prepared.bounds)};clip-path:${localClipPolygon(room.outline, box)}`;
         return html`
           <button
             class="room-hit"
-            style=${placeBox(room, prepared.bounds)}
+            style=${style}
             aria-label=${label}
-            data-area=${room.area}
+            data-area=${room.area ?? ""}
             data-room=${room.id}
             @click=${this.tapRoom}
           ></button>
         `;
       })}
+    `;
+  }
+
+  private renderBuildingLabels(prepared: PreparedPlan): TemplateResult | typeof nothing {
+    if (prepared.silhouettes.length === 0) return nothing;
+    return html`
+      ${prepared.silhouettes.map(
+        (sil) => html`
+          <span
+            class="building-label"
+            style="left:${across(sil.labelCenter[0], prepared.bounds)};top:${down(sil.labelCenter[1], prepared.bounds)}"
+            aria-hidden="true"
+          >
+            ${sil.building.name}
+          </span>
+        `,
+      )}
     `;
   }
 
@@ -616,19 +767,26 @@ export class FloorplanElement extends LitElement {
     `;
   }
 
+  private roomTitle(placement: RoomLabelPlacement): string {
+    const fromArea = placement.areaId ? this.areasById.get(placement.areaId)?.name : undefined;
+    return fromArea ?? placement.name ?? placement.areaId ?? "";
+  }
+
   private renderRoomLabel(
     placement: RoomLabelPlacement,
     bounds: Box,
     showClimate: boolean,
     showPresence: boolean,
   ): TemplateResult {
-    const name = this.areasById.get(placement.areaId)?.name ?? placement.areaId;
-    const live = roomLiveState(placement.areaId, this.areasById, this.house, this.states);
-    const isCompact = placement.width < 5.5 || placement.height < 4.8;
-    const showTemp = showClimate && Boolean(live.temperature);
-    const showTarget = showTemp && Boolean(live.target) && !isCompact;
-    const maxWidth = percent(Math.max(0.08, (placement.width - 0.6) / bounds.width));
-    const unit = live.temperatureUnit ?? this.temperatureUnit;
+    const name = this.roomTitle(placement);
+    const live = placement.areaId
+      ? roomLiveState(placement.areaId, this.areasById, this.house, this.states)
+      : undefined;
+    const isCompact = placement.width < 2.6 || placement.height < 2.2;
+    const showTemp = showClimate && Boolean(live?.temperature);
+    const showTarget = showTemp && Boolean(live?.target) && !isCompact;
+    const maxWidth = percent(Math.max(0.08, (placement.width - 0.25) / bounds.width));
+    const unit = live?.temperatureUnit ?? this.temperatureUnit;
     return html`
       <div
         class="room-label ${isCompact ? "compact" : ""}"
@@ -637,7 +795,7 @@ export class FloorplanElement extends LitElement {
       >
         <span class="room-name">${name}</span>
         ${
-          showTemp
+          showTemp && live
             ? html`<span class="room-climate"
                 >${live.temperature} ${unit}${showTarget ? html`<span class="room-target"> → ${live.target}</span>` : nothing}</span
               >`
@@ -645,7 +803,7 @@ export class FloorplanElement extends LitElement {
         }
       </div>
       ${
-        showPresence && !placement.isOutdoors
+        showPresence && !placement.isOutdoors && live
           ? html`<span
               class="presence ${live.isOccupied ? "on" : ""}"
               style="left:${across(placement.presence[0], bounds)};top:${down(placement.presence[1], bounds)}"
@@ -655,6 +813,30 @@ export class FloorplanElement extends LitElement {
             </span>`
           : nothing
       }
+    `;
+  }
+
+  private renderTrackers(
+    trackers: readonly TrackerPlacement[],
+    bounds: Box,
+  ): TemplateResult | typeof nothing {
+    if (trackers.length === 0) return nothing;
+    return html`
+      ${trackers.map(
+        ({ tracker, center }) => html`
+          <span
+            class="tracker-badge"
+            title=${tracker.name}
+            style="left:${across(center[0], bounds)};top:${down(center[1], bounds)}"
+          >
+            ${
+              tracker.icon
+                ? html`<rp-icon .path=${resolveIcon(tracker.icon)}></rp-icon>`
+                : trackerInitials(tracker.name)
+            }
+          </span>
+        `,
+      )}
     `;
   }
 
@@ -685,10 +867,10 @@ export class FloorplanElement extends LitElement {
 
   private renderOpeningHit(geom: OpeningGeometry, bounds: Box): TemplateResult | typeof nothing {
     const { opening, center, isHorizontal, isInterior, width } = geom;
-    if (isInterior && this.mode !== "edit" && !opening.contact && !opening.shutter) return nothing;
+    if (isInterior && !opening.contact && !opening.shutter) return nothing;
     const style = isHorizontal
-      ? `left:${across(center[0], bounds)};top:${down(center[1], bounds)};width:${percent((width + 0.6) / bounds.width)};height:${percent(1.4 / bounds.height)}`
-      : `left:${across(center[0], bounds)};top:${down(center[1], bounds)};width:${percent(1.4 / bounds.width)};height:${percent((width + 0.6) / bounds.height)}`;
+      ? `left:${across(center[0], bounds)};top:${down(center[1], bounds)};width:${percent((width + 0.3) / bounds.width)};height:${percent(0.7 / bounds.height)}`
+      : `left:${across(center[0], bounds)};top:${down(center[1], bounds)};width:${percent(0.7 / bounds.width)};height:${percent((width + 0.3) / bounds.height)}`;
     return html`
       <button
         class="opening-hit"
@@ -799,24 +981,57 @@ export class FloorplanElement extends LitElement {
   private renderLightButtons(prepared: PreparedPlan): TemplateResult {
     const { bounds } = prepared;
     return html`
-      ${prepared.lights.map(({ item, isOutdoors, icon }) => {
-        const isSmall = prepared.showOutdoors && !isOutdoors;
-        return lightBinding(item.entity, this.states, this.lightReader, (live, label) => {
-          return html`
+      ${prepared.lights.map(({ item, entity, icon }) =>
+        lightBinding(
+          entity,
+          this.states,
+          this.lightReader,
+          (live, label) => html`
           <button
-            class="light-btn ${live.isOn ? "on" : ""} ${isSmall ? "small" : ""}"
+            class="light-btn ${live.isOn ? "on" : ""}"
             style="left:${across(item.x, bounds)};top:${down(item.y, bounds)};--light-color:${live.color}"
             aria-label=${label}
             aria-pressed=${live.isOn}
-            data-entity=${item.entity}
+            data-entity=${entity}
+            data-item=${item.id}
             @click=${this.tapLight}
           >
             <span class="light-dot">
               <rp-icon .path=${icon}></rp-icon>
             </span>
           </button>
+        `,
+        ),
+      )}
+    `;
+  }
+
+  private renderOtherItemButtons(prepared: PreparedPlan, showPresence: boolean): TemplateResult {
+    const { bounds } = prepared;
+    const visible = prepared.otherItems.filter((item) => {
+      if (item.kind === "motion" || item.kind === "presence" || item.kind === "bluetooth") {
+        return showPresence;
+      }
+      return true;
+    });
+    return html`
+      ${visible.map((item) => {
+        const active = isItemActive(item, this.states);
+        const label = item.entity ?? item.kind;
+        return html`
+          <button
+            class="item-btn ${active ? "active" : ""}"
+            style="left:${across(item.x, bounds)};top:${down(item.y, bounds)}"
+            aria-label=${label}
+            data-item=${item.id}
+            data-entity=${item.entity ?? ""}
+            @click=${this.tapItem}
+          >
+            <span class="item-dot">
+              <rp-icon .path=${itemIconPath(item.kind)}></rp-icon>
+            </span>
+          </button>
         `;
-        });
       })}
     `;
   }
@@ -834,11 +1049,11 @@ export class FloorplanElement extends LitElement {
       return renderRoomSelection(rooms, viewBox, false);
     }
     if (selected.kind === "group") {
-      const group = this.house.groups.find(({ id }) => id === selected.id);
+      const group = (this.house.groups ?? []).find(({ id }) => id === selected.id);
       if (!group) return nothing;
       const memberSet = new Set(group.areas);
       return renderRoomSelection(
-        prepared.plan.rooms.filter(({ area }) => memberSet.has(area)),
+        prepared.plan.rooms.filter(({ area }) => area !== null && memberSet.has(area)),
         viewBox,
         true,
       );
@@ -847,16 +1062,19 @@ export class FloorplanElement extends LitElement {
       const geom = prepared.openings.find(({ opening }) => opening.id === selected.id);
       return geom ? renderOpeningSelection(geom, viewBox) : nothing;
     }
-    const light = prepared.lights.find(({ item }) => item.entity === selected.entity);
-    if (!light) return nothing;
+    const item =
+      selected.kind === "light"
+        ? prepared.plan.items.find((i) => i.entity === selected.entity)
+        : prepared.plan.items.find((i) => i.id === selected.id);
+    if (!item) return nothing;
     return html`
       <svg class="layer selection-layer" viewBox=${viewBox} aria-hidden="true">
         <circle
-          cx=${light.item.x}
-          cy=${light.item.y}
-          r="0.95"
+          cx=${item.x}
+          cy=${item.y}
+          r="0.45"
           fill="none"
-          stroke="#009ac7"
+          stroke="var(--rp-accent, #009ac7)"
           stroke-width="2"
           vector-effect="non-scaling-stroke"
         ></circle>
@@ -872,9 +1090,9 @@ export class FloorplanElement extends LitElement {
   private tapRoom(event: Event): void {
     event.stopPropagation();
     const el = event.currentTarget as HTMLElement;
-    const areaId = el.dataset["area"];
+    const areaId = el.dataset["area"] || "";
     const roomId = el.dataset["room"];
-    if (!areaId || !roomId) return;
+    if (!roomId) return;
     this.dispatchEvent(
       new CustomEvent("room-select", { detail: { areaId, roomId }, bubbles: true, composed: true }),
     );
@@ -891,11 +1109,25 @@ export class FloorplanElement extends LitElement {
 
   private tapLight(event: Event): void {
     event.stopPropagation();
-    const entity = (event.currentTarget as HTMLElement).dataset["entity"];
+    const el = event.currentTarget as HTMLElement;
+    const entity = el.dataset["entity"];
+    const itemId = el.dataset["item"];
     if (!entity) return;
-    const type = this.mode === "edit" ? "light-select" : "light-toggle";
     this.dispatchEvent(
-      new CustomEvent(type, { detail: { entity }, bubbles: true, composed: true }),
+      new CustomEvent("light-toggle", {
+        detail: { entity, itemId },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private tapItem(event: Event): void {
+    event.stopPropagation();
+    const itemId = (event.currentTarget as HTMLElement).dataset["item"];
+    if (!itemId) return;
+    this.dispatchEvent(
+      new CustomEvent("item-select", { detail: { itemId }, bubbles: true, composed: true }),
     );
   }
 }
@@ -914,88 +1146,6 @@ function samePlanView(a: PlanViewTarget | undefined, b: PlanViewTarget | undefin
   return true;
 }
 
-function openingLineColor(
-  opening: OpeningGeometry["opening"],
-  open: boolean,
-  showOpenings: boolean,
-  isAlarmed: boolean,
-  armed: boolean,
-  isInterior: boolean,
-): string {
-  if (isAlarmed && armed) return open ? "#e0564a" : "#5fc27e";
-  if (opening.kind === "window" || (opening.kind === "door" && opening.shutter)) return "#7fa9bd";
-  if (opening.kind === "garage") return open && showOpenings ? "#e69a2e" : "#8a8a8a";
-  return showOpenings && !isInterior ? "#8a8a8a" : "#666666";
-}
-
-function openingSashColor(
-  opening: OpeningGeometry["opening"],
-  isInterior: boolean,
-  isArmedAlert: boolean,
-): string {
-  if (isInterior && !opening.contact) return "#5c5c5c";
-  return isArmedAlert ? "#e0564a" : "#e69a2e";
-}
-
-function wallBar(
-  center: readonly [number, number],
-  width: number,
-  thickness: number,
-  isHorizontal: boolean,
-  fill: string,
-) {
-  const half = width / 2;
-  return isHorizontal
-    ? svg`<rect x=${center[0] - half} y=${center[1] - thickness / 2} width=${width} height=${thickness} fill=${fill}></rect>`
-    : svg`<rect x=${center[0] - thickness / 2} y=${center[1] - half} width=${thickness} height=${width} fill=${fill}></rect>`;
-}
-
-function renderGarageBar(
-  center: readonly [number, number],
-  width: number,
-  isHorizontal: boolean,
-  lineColor: string,
-  showOpen: boolean,
-) {
-  const half = width / 2;
-  const x = isHorizontal ? center[0] - half : center[0] - 0.1;
-  const y = isHorizontal ? center[1] - 0.1 : center[1] - half;
-  const w = isHorizontal ? width : 0.2;
-  const h = isHorizontal ? 0.2 : width;
-  return svg`<rect x=${x} y=${y} width=${w} height=${h} fill=${lineColor} opacity=${showOpen ? 0.6 : 1} stroke-dasharray=${showOpen ? "0.3" : ""}></rect>`;
-}
-
-function renderOpeningBody(
-  opening: OpeningGeometry["opening"],
-  center: readonly [number, number],
-  width: number,
-  isHorizontal: boolean,
-  lineColor: string,
-  showOpen: boolean,
-  showSash: boolean,
-) {
-  if (opening.kind === "passage") return nothing;
-  if (opening.kind === "garage") {
-    return renderGarageBar(center, width, isHorizontal, lineColor, showOpen);
-  }
-  if (opening.kind === "window" || opening.shutter) {
-    return wallBar(center, width, 0.1, isHorizontal, lineColor);
-  }
-  return showSash ? nothing : wallBar(center, width, 0.16, isHorizontal, lineColor);
-}
-
-function renderDoubleMullion(
-  opening: OpeningGeometry["opening"],
-  center: readonly [number, number],
-  isHorizontal: boolean,
-  lineColor: string,
-) {
-  if (!opening.is_double || opening.kind === "garage" || opening.kind === "passage") return nothing;
-  return isHorizontal
-    ? svg`<rect x=${center[0] - 0.05} y=${center[1] - WALL_HALF} width="0.1" height=${WALL_HALF * 2} fill=${lineColor}></rect>`
-    : svg`<rect x=${center[0] - WALL_HALF} y=${center[1] - 0.05} width=${WALL_HALF * 2} height="0.1" fill=${lineColor}></rect>`;
-}
-
 function renderRoomSelection(
   rooms: readonly PlanRoom[],
   viewBox: string,
@@ -1005,43 +1155,37 @@ function renderRoomSelection(
   return html`
     <svg class="layer selection-layer" viewBox=${viewBox} aria-hidden="true">
       ${rooms.map(
-        (room) => svg`<rect
-          x=${room.x}
-          y=${room.y}
-          width=${room.width}
-          height=${room.height}
-          rx="0.25"
-          fill=${shaded ? "#009ac7" : "none"}
+        (room) => svg`<polygon
+          points=${outlinePointsAttr(room.outline)}
+          fill=${shaded ? "var(--rp-accent, #009ac7)" : "none"}
           fill-opacity=${shaded ? 0.1 : 0}
-          stroke="#009ac7"
+          stroke="var(--rp-accent, #009ac7)"
           stroke-width="2"
           vector-effect="non-scaling-stroke"
-        ></rect>`,
+        ></polygon>`,
       )}
     </svg>
   `;
 }
 
 function renderOpeningSelection(geom: OpeningGeometry, viewBox: string): TemplateResult {
-  const half = geom.width / 2 + 0.25;
-  const [cx, cy] = geom.center;
-  const x = geom.isHorizontal ? cx - half : cx - 0.7;
-  const y = geom.isHorizontal ? cy - 0.7 : cy - half;
-  const width = geom.isHorizontal ? half * 2 : 1.4;
-  const height = geom.isHorizontal ? 1.4 : half * 2;
+  const half = geom.width / 2 + 0.14;
+  const band = geom.wallThickness + 0.32;
   return html`
     <svg class="layer selection-layer" viewBox=${viewBox} aria-hidden="true">
-      <rect
-        x=${x}
-        y=${y}
-        width=${width}
-        height=${height}
-        rx="0.3"
-        fill="none"
-        stroke="#009ac7"
-        stroke-width="2"
-        vector-effect="non-scaling-stroke"
-      ></rect>
+      <g transform="translate(${geom.center[0]} ${geom.center[1]}) rotate(${geom.angleDeg})">
+        <rect
+          x=${-half}
+          y=${-band / 2}
+          width=${half * 2}
+          height=${band}
+          rx="0.12"
+          fill="none"
+          stroke="var(--rp-accent, #009ac7)"
+          stroke-width="2"
+          vector-effect="non-scaling-stroke"
+        ></rect>
+      </g>
     </svg>
   `;
 }

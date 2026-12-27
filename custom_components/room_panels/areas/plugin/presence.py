@@ -6,6 +6,7 @@ from datetime import datetime
 from custom_components.room_panels.areas.house import (
     AreaInfo,
     AreaSettings,
+    House,
     ScheduleCondition,
 )
 from custom_components.room_panels.areas.plugins import (
@@ -14,6 +15,9 @@ from custom_components.room_panels.areas.plugins import (
     Summary,
     Target,
 )
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
+from homeassistant.util import slugify
 
 
 class Presence(Plugin):
@@ -89,3 +93,50 @@ class Activity:
     def snapshot(self, now: datetime) -> dict[str, float]:
         """Record ongoing activity at shutdown and keep existing deadlines."""
         return {**self.last_active, **dict.fromkeys(self._active, now.timestamp())}
+
+
+def with_trackers(
+    hass: HomeAssistant, house: House, target: Target, summary: Summary
+) -> Summary:
+    """Track every member separately so each keeps its own clear time."""
+    trackers = frozenset(t["entity"] for t in house["trackers"])
+    if not trackers:
+        return summary
+    sources = {**dict.fromkeys(trackers, 0), **summary.sources}
+    locations = []
+    for key in target.areas:
+        if area := ar.async_get(hass).async_get_area(key):
+            names = frozenset(
+                slugify(s.casefold()) for s in (key, area.name, *area.aliases)
+            )
+            delay = (
+                house["areas"].get(key, {}).get("presence", {}).get("clear_after", 5)
+            )
+            locations.append((key, names, delay))
+    return Summary("occupied", sources, trackers, tuple(locations))
+
+
+def activity_sources(
+    hass: HomeAssistant, summary: Summary
+) -> tuple[dict[str, int], set[str]]:
+    """Use one activity clock per tracker and area, even in a group."""
+    sources = {}
+    active = set()
+    for entity, minutes in summary.sources.items():
+        state = hass.states.get(entity)
+        value = state.state if state else "unknown"
+        if entity not in summary.trackers:
+            sources[entity] = minutes
+            if value in ("on", "home", "playing"):
+                active.add(entity)
+            continue
+        location = slugify(value.casefold())
+        for area, names, delay in summary.locations:
+            key = f"{entity}/{area}"
+            sources[key] = delay
+            if (
+                location not in ("unknown", "unavailable", "not_home", "home", "")
+                and location in names
+            ):
+                active.add(key)
+    return sources, active

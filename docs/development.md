@@ -237,23 +237,25 @@ there is nothing to keep in sync when the look of a room changes.
 Each directory in `frontend/src` is a module. Its `index.ts` is the facade and the only file others
 may import, as `#name`. `.dependency-cruiser.mjs` defines who may use whom and enforces it.
 
-| Module       | Role                                                                 | May use                                     |
-| ------------ | -------------------------------------------------------------------- | ------------------------------------------- |
-| `domain`     | Room and entity logic, plain functions                               |                                             |
-| `i18n`       | Texts and number formats                                             |                                             |
-| `ui`         | Design tokens, icon, section, ripple                                 |                                             |
-| `popup`      | Dialog or bottom sheet, like Home Assistant's                        | ui                                          |
-| `session`    | What features get: states, actions, texts. `RoomElement` base class  | domain, i18n                                |
-| `gateway`    | The only code that talks to Home Assistant                           | domain, session                             |
-| `features/*` | Scenes, lights, covers, climate, tabs, clock. Do not know each other | domain, i18n, session, ui, popup, floorplan |
-| `room`       | Puts the features together, and notifications on top                 | all of the above but popup                  |
-| `pairing`    | Shows the code that logs in a display                                | domain, gateway, ui                         |
-| `offline`    | Covers a wall display while Home Assistant is out of reach           | gateway, ui                                 |
-| `editor`     | The page in the sidebar: form, preview, and its own commands         | domain, gateway, room, ui                   |
-| `floorplan`  | Floor plan drawing (`rp-floorplan`) from `House` and live states     | domain, ui                                  |
-| `areas`      | The Better Areas sidebar page: live/edit plan, details, plugins      | domain, floorplan, ui                       |
-| `lovelace`   | Adapters for the Home Assistant frontend                             | domain, gateway, room, ui                   |
-| `entries`    | What browsers load                                                   | all of the above                            |
+| Module       | Role                                                                 | May use                                                 |
+| ------------ | -------------------------------------------------------------------- | ------------------------------------------------------- |
+| `domain`     | Room and entity logic, plain functions                               |                                                         |
+| `i18n`       | Texts and number formats                                             |                                                         |
+| `ui`         | Design tokens, icon, section, ripple                                 |                                                         |
+| `popup`      | Dialog or bottom sheet, like Home Assistant's                        | ui                                                      |
+| `session`    | What features get: states, actions, texts. `RoomElement` base class  | domain, i18n                                            |
+| `gateway`    | The only code that talks to Home Assistant                           | domain, session                                         |
+| `features/*` | Scenes, lights, covers, climate, tabs, clock. Do not know each other | domain, i18n, session, ui, popup, floorplan, thermostat |
+| `room`       | Puts the features together, and notifications on top                 | all of the above but popup                              |
+| `pairing`    | Shows the code that logs in a display                                | domain, gateway, ui                                     |
+| `offline`    | Covers a wall display while Home Assistant is out of reach           | gateway, ui                                             |
+| `editor`     | The page in the sidebar: form, preview, and its own commands         | domain, gateway, room, ui                               |
+| `floorplan`  | Floor plan drawing (`rp-floorplan`) from `House` and live states     | domain, ui                                              |
+| `thermostat` | Thermostat schedule block (`rp-thermostat-schedule`) and scale       | domain, ui                                              |
+| `house3d`    | The house in three dimensions (`rp-house-3d`), drawn with WebGL      | domain, floorplan, ui                                   |
+| `areas`      | The Better Areas sidebar page: plan and its editor, schedules        | domain, floorplan, house3d, thermostat, ui              |
+| `lovelace`   | Adapters for the Home Assistant frontend                             | domain, gateway, room, ui                               |
+| `entries`    | What browsers load                                                   | all of the above                                        |
 
 The Python modules have layers too, defined in `pyproject.toml` and enforced by import-linter.
 
@@ -279,15 +281,15 @@ outdated, or when a setting is missing in the model or in the checks of `store.p
 
 Besides Biome's own rules, `lint/rules` contains GritQL rules for this project:
 
-| Rule                           | Reason                                                                    |
-| ------------------------------ | ------------------------------------------------------------------------- |
-| `no-unfiltered-states`         | Displays must only receive what they show                                 |
-| `no-hot-reload-breakers`       | `#private` members and functions in fields survive a hot reload unchanged |
-| `no-inline-template-functions` | They are new in each render, so Lit updates the binding each time         |
-| `use-element-prefix`           | All elements of a page share one registry                                 |
-| `no-unsupported-css`           | Old WebViews                                                              |
-| `no-expensive-css`             | Slow processors: shadows, blur, animated layout                           |
-| `no-frontend-internals`        | Not an API, slow, and missing on the wall page                            |
+| Rule                           | Reason                                                                                                                                                                                  |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no-unfiltered-states`         | Displays must only receive what they show                                                                                                                                               |
+| `no-hot-reload-breakers`       | `#private` members and functions in fields survive a hot reload unchanged                                                                                                               |
+| `no-inline-template-functions` | They are new in each render, so Lit updates the binding each time                                                                                                                       |
+| `use-element-prefix`           | All elements of a page share one registry                                                                                                                                               |
+| `no-unsupported-css`           | Old WebViews                                                                                                                                                                            |
+| `no-expensive-css`             | Slow processors: shadows, blur, animated layout                                                                                                                                         |
+| `no-frontend-internals`        | Not an API, slow, and missing on the wall page (narrowly exempted for `entries/thermostat-more-info.ts`, which injects `<rp-thermostat-schedule>` into Home Assistant's climate dialog) |
 
 A GritQL pattern that does not match fails silently, so each rule needs a file of the same name in
 `lint/fixtures`. Lines ending with `// expect` must be reported, all others must not.

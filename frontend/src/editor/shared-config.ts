@@ -23,3 +23,6 @@ export function detach<T extends SharedConfig>(config: T, defaults: Defaults, gr
   const own = SHARED_GROUPS[group].filter((key) => all[key] !== undefined);
   return { ...config, ...Object.fromEntries(own.map((key) => [key, all[key]])) };
 }
+
+export const pick = (config: SharedConfig, group: Group): SharedConfig =>
+  Object.fromEntries(SHARED_GROUPS[group].map((key) => [key, config[key]]));

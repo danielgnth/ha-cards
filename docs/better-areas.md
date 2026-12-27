@@ -1,7 +1,7 @@
 # Better Areas
 
-Better Areas knows **what is where** in the house: lights, heating, sensors, windows, doors and
-shutters of each area, the floor plans and the schedules. Room Panels only decides **how to show it**.
+Better Areas knows **what is where** in and around the house: lights, heating, sensors, windows, doors and
+shutters of each area, the plans of all buildings and the schedules. Room Panels only decides **how to show it**.
 Both are one integration with two entries in the sidebar.
 
 This describes the design.
@@ -34,7 +34,7 @@ other plugin. There are three kinds of hooks:
 | ---------- | --------------------------------------------------- | -------------------------------------------------------------------- |
 | Contribute | Adds something. All contributions are used          | fields of an area, entities of its device, conditions, kinds of rows |
 | Observe    | Is told what happened. Cannot change it             | the house changed, an area became occupied, a schedule applied       |
-| Modify     | Changes a value on its way. Runs in a defined order | "not in use" replaces the preset that the schedule has               |
+| Modify     | Changes a value on its way. Runs in a defined order | the occupancy that Home Assistant stores is used without own sensors |
 
 An error in a plugin is logged and must never stop the others. For now, the hooks are only for our own
 plugins. They become public once they have settled.
@@ -45,36 +45,83 @@ A group is several areas that count as one, such as a guest room and its bathroo
 of settings, device and schedule row as an area. Somebody in one of its areas is in all of it.
 
 Each area and each group gets a **device** with entities that sum it up. Which ones depends on the
-plugins: occupied, in use, lights on, open windows, temperature and humidity. Areas without anything to
+plugins: occupied, lights on, open windows, temperature and humidity. Areas without anything to
 sum up get none.
 
-## Floor plan
+## The house
 
-There is one plan for each floor, in cells of half a metre. Outdoors is part of the ground floor, so
-house, garage and garden line up. A view is a part of a plan: a floor, outdoors, or one area.
+A **building** (house, garage, shed) has floors of its own, and each floor is a plan. **Outdoors** is a
+plan as well, but belongs to no building. All plans share one origin and are in metres, so that floors lie on
+top of each other and the garden around them. Moving a building moves all its plans.
 
-Openings belong to a side of a room and move with it. Their symbols are icons outside the wall:
+A plan consists of:
+
+- **Walls**, from one point to another. Outer walls, inner walls, half walls, railings, fences and hedges only
+  differ in how thick and high they are. A divider separates two rooms where there is no wall.
+- **Rooms**, each with its outline. The editor finds what walls enclose and keeps the outlines in step, so
+  displays never have to work it out. Balconies, terraces, lawns and the like are drawn directly. The railing of a
+  balcony is part of it (`railingsOf()`), wherever no wall is, so it cannot come apart from its floor.
+- **Openings**, which belong to a wall and move with it.
+- **Things that do something:** lights, detectors, thermostats, cameras. They are placed first and get their entity
+  afterwards, so an entity may be missing.
+- **Things that do nothing:** furniture, trees, cars, and small roofs, such as above a door or for a car.
+- **The roof of a building** is shown like another floor on top, but it only has a look: its shape, pitch and direction
+  (`Building.roof`), with solar panels, chimneys and roof windows on it. Where it is follows from the walls below
+  (`domain/plan-roof.ts`): the largest rectangle gets the main roof, and each part that sticks out a wing that leads into
+  it. What a smaller floor above leaves free gets a flat one. Only a flat in a larger building has none.
+- **Buildings can be turned** on the plot. Their own plans are always drawn straight, and `onLot()` turns them for
+  outdoors and 3D.
+- **A new floor** goes on top or below, and begins with the walls of the one next to it.
+
+The symbols of openings are icons outside the wall:
 
 - **Shutter:** an icon with a ring. The filled part of the ring is how far it is closed.
 - **Contact:** a window or door icon, so one can see what is monitored. Open is amber.
 - **Alarm** (plugin): a shield takes the place of the contact. Gray while the alarm is off, green while it
   is armed, red if the opening is open then.
 
-A window has a width and one or two sashes, opens inwards or outwards, and has its hinge left or right.
-Of two sashes, only the one with the hinge is drawn open.
+**Motion** detectors, **radars** (mmWave) and **Bluetooth** receivers show how far they reach while they are selected.
+Their icon is green while they see somebody. Choosing the entity of a detector adds it to the sensors of its area. A radar that reports places
+shows them as dots. A **tracker** is a person, a watch or a phone whose sensor names an area, as Bermuda and
+ESPresense do. Somebody who is tracked in an area is in it.
 
-Rooms linked to areas, and openings linked to a sensor and a shutter, are ideas from
+### Editing
+
+Drawing comes first, with a bar of tools on the left as in every drawing program: select, walls, doors and windows,
+rooms, things, furniture, outdoors, small roofs. What is selected is set in the panel on the right. Nothing asks for an
+entity before it is placed, and lists of entities begin with those of the area it was placed in.
+
+Everything snaps to corners, walls and a grid of 10 cm, unless Alt, ⌘ or Ctrl is held. **Walls stay straight:** one that is
+connected only moves sideways, together with all that go straight on from it, and a corner takes both of its walls along.
+Space moves the plan, whatever tool is chosen.
+
+Rooms linked to areas, openings linked to a sensor and a shutter, and the tools on the left are ideas from
 [easy-floorplan](https://github.com/irori-org/easy-floorplan) (MIT). No code was taken over. If that changes,
 name it at that place and add its license.
 
+### In three dimensions
+
+`#house3d` draws the same house with WebGL and nothing else, because a library would weigh more than all of
+the rest. It only draws when something changes. Lights shine on floor and walls. The icons are elements of the page on
+top, so they look and work as they do on the flat plan.
+
+The sun shines from where it is right now, as `sun.sun` tells, and `House.north` says where north is on the plot. Walls that
+are cut away for whoever looks still cast their shadow, and so does the ceiling, so it only shines in at windows.
+
+### What is stored stays readable
+
+A plan is a lot of work, so nothing may ever break one. `tests/house-*.json` are what older versions have stored, and they
+have to load without losing anything. A new field is optional, or gets its default in `_Storage` together with a new minor
+version and another recorded file.
+
 ## Schedules
 
-Heating, shutters and "in use" are edited in the same way, with one bar for each area, as in
+Heating and shutters are edited in the same way, with one bar for each area, as in
 [Chauffage](https://github.com/armellarcier/ha-chauffage).
 
 There is one **normal** schedule, and **overrides** that only say what differs. An override has one
-condition: dates, a season, a calendar, a switch, or something that a plugin provides, such as "an area is
-in use" and later "the sun shines on a window". Parts of a schedule have no conditions of their own.
+condition: dates, a season, a calendar, a switch, or something that a plugin provides, such as "somebody is in
+an area" and later "the sun shines on a window". Parts of a schedule have no conditions of their own.
 
 Two rules decide what applies (`areas/schedule.py`):
 
@@ -86,8 +133,29 @@ Two rules decide what applies (`areas/schedule.py`):
 A part begins and ends at a time, or at sunrise or sunset with an offset and limits ("at sunset, but not
 after 21:00").
 
-On top of that, in this order: an area that is **not in use** gets what is set for that, and a change **by
-hand** wins until it ends. The page always shows what applies right now, and why.
+On top of that, a change **by hand** wins until it ends. The page always shows what applies right now, and why.
+
+### Heating
+
+A part has a preset, a temperature, or turns the heating off. A preset is used if the thermostat has one of that name.
+Otherwise its temperature is set: that of the area, or else that of the house.
+
+A [Versatile Thermostat](https://github.com/jmcollin78/versatile_thermostat) has a number for the temperature of each
+preset, of its own or in its central configuration. **That number is the only one** (`areas/presets.py`): the page shows
+it, and changing it here changes it there, at once. Central numbers count for the whole house. An override can give
+presets other temperatures. While it applies, the numbers are changed, and put back afterwards. Whoever changes one
+meanwhile in Versatile Thermostat keeps it. What it was before is written down before it is changed.
+
+A Versatile Thermostat is taken as it was asked, not as it changed itself, so an open window is not a change by hand. While it is in a
+timed preset or in its central frost mode, it is left alone, and the page says why.
+
+Whoever turns a thermostat, on the wall or in Home Assistant, sets it **by hand**. That lasts for two hours,
+or as set for the whole house, not for a schedule: for a time, until the schedule changes next, or whichever comes first. It can be
+extended, ended, or begun with an end of one's own. Going back to what the schedule says ends it as well. What an
+automation sets is not by hand. A thermostat can be **paused**, then schedules leave it alone.
+
+All of that is also in Home Assistant's own dialog of a thermostat, below its controls. There is no official way to
+add something there. If Home Assistant changes the dialog, our part stays away and nothing else happens.
 
 ### What it never does to real devices
 
@@ -101,5 +169,5 @@ hand** wins until it ends. The page always shows what applies right now, and why
 - What is waiting, because a device is unavailable or in a queue, is kept during a reload and a restart, unless
   something else would have applied in between. A call that is on its way is neither stopped nor repeated.
 - Somebody who is known to be at home ends “nobody is at home” at once, whatever the others report.
-- Heating that was changed by hand is left alone for two hours, or until somebody ends that.
+- Heating that was changed by hand is left alone until that ends.
 - One device that belongs to two areas gets no commands at all.

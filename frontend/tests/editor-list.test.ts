@@ -1,11 +1,13 @@
 import type { LitElement } from "lit";
 import { afterEach, describe, expect, test } from "vitest";
+import { arranged, grouped, put } from "../src/editor/arrangement";
 import type { Hass } from "../src/editor/hass";
-import type { DraftSection } from "../src/editor/protocol.generated";
-import { SHARED_GROUPS } from "../src/editor/protocol.generated";
+import type { DraftSection, RoomDraft } from "../src/editor/protocol.generated";
+import { DEFAULTS, SHARED_GROUPS } from "../src/editor/protocol.generated";
 import type { Defaults } from "../src/editor/shared-config";
 import { textsFor } from "../src/editor/texts";
 import "../src/editor/fields";
+import "../src/editor/form";
 import "../src/editor/global-form";
 import "../src/editor/sections";
 import "../src/editor/list";
@@ -85,7 +87,7 @@ describe("list", () => {
   });
 });
 
-test("a section of the layout is only in one column", async () => {
+test("a section of the layout is only in one place", async () => {
   const sections: DraftSection[] = (["scenes", "lights", "covers", "climate"] as const).map(
     (kind, i) => ({ id: kind, kind, column: i < 2 ? "left" : "right" }),
   );
@@ -94,19 +96,26 @@ test("a section of the layout is only in one column", async () => {
     sources: { areas: [], plans: [] },
   });
   const layouts = record<DraftSection[]>(element, "sections-changed");
-  const side = (name: string) => inside(element, `[data-side="${name}"]`);
-  side("left").dispatchEvent(
+  const list = (side: string) => inside(element, `rp-editor-list[data-side="${side}"]`);
+  expect(element.shadowRoot?.querySelectorAll("rp-editor-list")).toHaveLength(2);
+  list("left").dispatchEvent(
     new CustomEvent("keys-changed", { detail: ["climate", "scenes", "lights"] }),
   );
-  side("left").dispatchEvent(new CustomEvent("row-sent", { detail: "lights" }));
-  expect(
-    layouts.map((rows) => ({
-      left: rows.filter((s) => s.column === "left").map((s) => s.id),
-      right: rows.filter((s) => s.column === "right").map((s) => s.id),
-    })),
-  ).toEqual([
-    { left: ["climate", "scenes", "lights"], right: ["covers"] },
-    { left: ["scenes"], right: ["lights", "covers", "climate"] },
+  list("left").dispatchEvent(new CustomEvent("row-sent", { detail: "lights" }));
+  inside(element, 'rp-editor-section[data-kind="lights"]').dispatchEvent(
+    new CustomEvent("section-placed", { detail: "top" }),
+  );
+  list("right").dispatchEvent(new CustomEvent("keys-changed", { detail: ["covers"] }));
+  const places = layouts.map((rows) => {
+    const { top, left, right } = grouped(rows);
+    return [top, left, right].map((group) => group.map(({ id }) => id));
+  });
+  expect(places).toEqual([
+    [[], ["climate", "scenes", "lights"], ["covers"]],
+    [[], ["scenes"], ["lights", "covers", "climate"]],
+    [["lights"], ["scenes"], ["covers", "climate"]],
+    // Removed.
+    [[], ["scenes", "lights"], ["covers"]],
   ]);
 });
 
@@ -129,5 +138,112 @@ test("a form only tells what changed, not what it was shown", async () => {
 test("the global settings show every group", async () => {
   const element = await mount("rp-editor-global", { defaults: {} as Defaults, rooms: [] });
   const groups = [...(element.shadowRoot?.querySelectorAll("rp-editor-shared") ?? [])];
-  expect(groups.map(({ group }) => group).sort()).toEqual(Object.keys(SHARED_GROUPS).sort());
+  const layout = inside(element, "rp-editor-layout");
+  const drawn = [...(layout.shadowRoot?.querySelectorAll<HTMLElement>("[data-field]") ?? [])];
+  const shown = [
+    ...groups.flatMap(({ group }) => SHARED_GROUPS[group]),
+    ...drawn.map(({ dataset }) => dataset["field"]),
+  ];
+  expect(shown.sort()).toEqual(Object.values(SHARED_GROUPS).flat().sort());
+});
+
+test("full sections are above or below both columns", () => {
+  const sections: DraftSection[] = (["full", "right", "left", "full", "right"] as const).map(
+    (column, i) => ({ kind: "lights", id: String(i), column }),
+  );
+  const ids = (rows: readonly DraftSection[]) => rows.map(({ id }) => id).join("");
+  const rows = arranged(grouped(sections));
+  expect(ids(rows)).toBe("02143");
+  expect(ids(put(rows, "bottom", ["0", "3"]))).toBe("21403");
+  expect(put(rows, "left", ["3", "2"])[1]?.column).toBe("left");
+});
+
+test("a room has a layout of its own only if it wants to", async () => {
+  const draft = { slug: "a", name: "A", config: { tab_size: 37 } } as unknown as RoomDraft;
+  const form = await mount("rp-editor-form", {
+    draft,
+    defaults: DEFAULTS.SharedConfig as Defaults,
+    sources: { areas: [], plans: [] },
+  });
+  const drafts = record<RoomDraft>(form, "draft-changed");
+  const card = () => inside(form, '.panel-options [data-card="layout"]');
+  card()
+    .querySelector("rp-editor-layout")
+    ?.dispatchEvent(new CustomEvent("shared-changed", { detail: { clock: true } }));
+  // The other settings of its group stay what they were.
+  expect(drafts[0]?.config).toMatchObject({ tab_size: 37, clock: true });
+  card()
+    .querySelector("rp-editor-choice")
+    ?.dispatchEvent(new CustomEvent("choice-changed", { detail: "global" }));
+  expect(drafts[1]?.config).toEqual({});
+  form.draft = { ...draft, config: {} };
+  await form.updateComplete;
+  expect(card().querySelector("rp-editor-layout")).toBeNull();
+});
+
+test("the drawing changes one setting", async () => {
+  const layout = await mount("rp-editor-layout", { values: { tab_size: 37, clock: true } });
+  const changes = record<object>(layout, "shared-changed");
+  expect(layout.shadowRoot?.querySelectorAll(".panel button")).toHaveLength(6);
+  inside(layout, '[data-field="tab_size"]').click();
+  await layout.updateComplete;
+  expect(inside(layout, ".tiles [aria-pressed=true]").textContent).toContain("Custom");
+  expect(
+    (inside(layout, "rp-editor-stepper") as HTMLElementTagNameMap["rp-editor-stepper"]).value,
+  ).toBe(37);
+  inside(layout, '[data-preset="48"]').click();
+  expect(changes).toEqual([{ tab_size: 48 }]);
+  inside(layout, '[data-field="clock"]').click();
+  await layout.updateComplete;
+  inside(layout, '[data-preset="false"]').click();
+  expect(changes[1]).toEqual({ clock: false });
+});
+
+test("the global drawing starts at model defaults and offers custom values", async () => {
+  const layout = await mount("rp-editor-layout", { values: DEFAULTS.SharedConfig });
+  expect(inside(layout, ".tiles [aria-pressed=true]").textContent).toContain("Normal");
+  inside(layout, '[data-preset=""]').click();
+  await layout.updateComplete;
+  const stepper = inside(layout, "rp-editor-stepper");
+  const changes = record<object>(layout, "shared-changed");
+  stepper.dispatchEvent(new CustomEvent("number-changed", { detail: 18 }));
+  expect(changes).toEqual([{ section_spacing: 18 }]);
+});
+
+test("stepper accepts keys, clamps and snaps typed values, and restores an empty input", async () => {
+  const stepper = await mount("rp-editor-stepper", { value: 10, min: 5, max: 100, step: 5 });
+  const changes = record<number>(stepper, "number-changed");
+  const input = inside(stepper, "input") as HTMLInputElement;
+  inside(stepper, "button").click();
+  input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp" }));
+  for (const value of ["22", "200", "-1", ""]) {
+    input.value = value;
+    input.dispatchEvent(new Event("change"));
+  }
+  expect(changes).toEqual([5, 15, 20, 100, 5]);
+  expect(input.value).toBe("10");
+  stepper.value = 5;
+  await stepper.updateComplete;
+  expect((inside(stepper, "button") as HTMLButtonElement).disabled).toBe(true);
+});
+
+test("notifications keep half steps and custom reminder times", async () => {
+  const shared = await mount("rp-editor-shared", {
+    group: "notifications",
+    config: { announce: true, announce_volume: 55, openings_after: 25 },
+  });
+  const changes = record<object>(shared, "shared-changed");
+  const controls = shared.shadowRoot?.querySelectorAll("rp-notification-controls");
+  const reminder = controls?.[0],
+    volume = controls?.[1];
+  if (!reminder || !volume) throw new Error("Missing notification controls");
+  expect(inside(reminder, "[aria-pressed=true]").textContent).toContain("Custom");
+  expect(inside(reminder, "rp-editor-stepper").shadowRoot?.querySelector("input")?.value).toBe(
+    "25",
+  );
+  expect(volume.shadowRoot?.querySelectorAll(".volume button")).toHaveLength(10);
+  expect(inside(volume, ".half").getAttribute("data-number")).toBe("60");
+  inside(volume, '[data-number="80"]').click();
+  inside(reminder, '[data-number="0"]').click();
+  expect(changes).toEqual([{ announce_volume: 80 }, { openings_after: 0 }]);
 });

@@ -25,6 +25,7 @@
     }
   },
   "exceptions": {
+    "invalid_heating": { "message": "Check the thermostat, schedule and end time." },
     "assets_missing": {
       "message": "The frontend files are missing. Download the integration again in HACS, or run `pnpm build` when working from the source."
     },
@@ -33,6 +34,28 @@
     }
   },
   "services": {
+    "hold_heating": {
+      "name": "Hold heating",
+      "description": "Temporarily overrides the heating schedule.",
+      "fields": {
+        "value": {
+          "name": "Value",
+          "description": "Preset, temperature or off."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "How long to keep the value."
+        },
+        "until": {
+          "name": "Until",
+          "description": "When to resume the schedule."
+        }
+      }
+    },
+    "resume_heating": {
+      "name": "Resume heating schedule",
+      "description": "Ends a hold or pause and applies the schedule."
+    },
     "notify": {
       "name": "Show notification",
       "description": "Shows something on displays of Room Panels, on top of everything else.",
@@ -94,8 +117,10 @@
     "schedules": { "name": "Schedules" }
   },
   "entity": {
+    "switch": {
+      "heating_schedule": { "name": "Heating schedule" }
+    },
     "binary_sensor": {
-      "in_use": { "name": "In use" },
       "occupied": {
         "name": "Occupied"
       }

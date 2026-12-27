@@ -31,7 +31,9 @@ def _unique_id(target: Target, summary: Summary) -> str:
 
 def domain_of(summary: Summary) -> str:
     """Return the platform of a summary."""
-    return "binary_sensor" if summary.metric in ("occupied", "in_use") else "sensor"
+    if summary.metric == "heating_schedule":
+        return "switch"
+    return "binary_sensor" if summary.metric == "occupied" else "sensor"
 
 
 def setup_devices(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -80,6 +82,7 @@ def setup_entities(
             if (
                 item.platform == DOMAIN
                 and item.domain == domain
+                and item.unique_id.startswith("area_")
                 and item.unique_id not in wanted
             ):
                 registry.async_remove(item.entity_id)

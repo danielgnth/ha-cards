@@ -1,13 +1,5 @@
 import { HOUSE_ACTIONS, PLAN_TAPS, STATUS_CHECKS } from "#domain";
-import {
-  entitiesField,
-  entityField,
-  type Field,
-  field,
-  sliderField,
-  switchField,
-  textField,
-} from "./fields";
+import { entitiesField, entityField, type Field, field, switchField, textField } from "./fields";
 import { type DraftSection, type Sources, VISIBILITIES } from "./protocol.generated";
 import type { EditorTexts } from "./texts";
 
@@ -62,8 +54,6 @@ export function look(section: DraftSection, texts: EditorTexts): Field[] {
       break;
     case "status":
       fields.push(choices("status", STATUS_CHECKS));
-      if (section.status?.includes("batteries"))
-        fields.push(sliderField("battery_below", "%", [1, 100, 1]));
       fields.push(entitiesField("status_ignored"));
       break;
     case "plan":
@@ -89,7 +79,7 @@ export function visibility({ when }: DraftSection, texts: EditorTexts, sources: 
       select: { options: VISIBILITIES.map((value) => ({ value, label: texts[`when_${value}`] })) },
     }),
   ];
-  if (when === "occupied" || when === "in_use")
+  if (when && ["occupied", "in_use"].includes(when))
     fields.push(
       field(
         "condition_area",

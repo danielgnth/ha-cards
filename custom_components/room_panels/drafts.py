@@ -72,7 +72,7 @@ class DraftDoorbell(_Item, total=False):
     """Without it, the one of the same device."""
 
 
-type Visibility = Literal["always", "occupied", "in_use", "dark", "time", "state"]
+type Visibility = Literal["always", "occupied", "dark", "time", "state"]
 VISIBILITIES: Final[tuple[Visibility, ...]] = get_args(Visibility.__value__)
 
 

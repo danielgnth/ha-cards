@@ -6,13 +6,68 @@ import {
   type RoomPanelsAreas,
   textsFor,
 } from "#areas";
-import type { EntityState, House, HouseSnapshot } from "#domain";
+import type {
+  EntityState,
+  House,
+  HouseSnapshot,
+  Plan,
+  PlanItem,
+  PlanRoom,
+  RoomKind,
+  Wall,
+  WallKind,
+} from "#domain";
 import type { FloorplanElement } from "#floorplan";
 import "#areas";
 
+const EMPTY: House = {
+  ...{ plugins: ["lights"], areas: {}, groups: [], openings: [], buildings: [], plans: [] },
+  ...{
+    trackers: [],
+    presets: {},
+    by_hand: { minutes: 120, end: "duration" },
+    north: 0,
+    schedules: [],
+  },
+  alarm: null,
+};
+
+const plan = (id: string, more: Partial<Plan>): Plan => ({
+  ...{ id, name: id, building: null, floor: null, level: 0, height: 2.6 },
+  ...{ walls: [], rooms: [], items: [], objects: [], roofs: [] },
+  ...more,
+});
+
+const wall = (
+  id: string,
+  ...[x0, y0, x1, y1, kind = "outer"]: [number, number, number, number, WallKind?]
+): Wall => ({ id, kind, begin: { x: x0, y: y0 }, end: { x: x1, y: y1 } });
+
+const room = (
+  ...[id, area, x, y, width, height, kind = "room"]: [
+    string,
+    string,
+    ...[number, number, number, number],
+    RoomKind?,
+  ]
+): PlanRoom => ({
+  ...{ id, area, kind },
+  outline: [
+    { x, y },
+    { x: x + width, y },
+    { x: x + width, y: y + height },
+    { x, y: y + height },
+  ],
+});
+
+const light = (entity: string, x: number, y: number, reach: number): PlanItem => ({
+  ...{ id: entity, kind: "light", entity, x, y, shape: "round", reach },
+});
+
 function makeHouse(): House {
   return {
-    plugins: ["lights", "heating", "openings", "presence", "in_use", "alarm"],
+    ...EMPTY,
+    plugins: ["lights", "heating", "openings", "presence", "alarm"],
     areas: {
       living: {
         lights: [{ entity: "light.living_ceiling", name: "Ceiling", icon: "mdi:ceiling-light" }],
@@ -33,7 +88,7 @@ function makeHouse(): House {
         shutter: "cover.kitchen_shutter",
         is_double: true,
         is_alarmed: true,
-        place: { room: "r_kitchen", side: "top", at: 4, width: 2.6 },
+        place: { plan: "ground", wall: "kitchen_north", at: 2, width: 1.3, side: "right" },
       },
       {
         id: "liv_win",
@@ -41,32 +96,26 @@ function makeHouse(): House {
         area: "living",
         name: "Living window",
         contact: "binary_sensor.living_window",
-        place: { room: "r_living", side: "left", at: 4, width: 2.4 },
+        place: { plan: "ground", wall: "west", at: 2, width: 1.2, side: "right" },
       },
     ],
+    buildings: [{ id: "house", name: "House", kind: "house" }],
     plans: [
-      {
-        id: "ground",
-        name: "Ground floor",
-        floor: "ground",
-        rooms: [
-          { id: "r_garden", area: "garden", x: 0, y: 0, width: 32, height: 22, is_outdoors: true },
-          { id: "r_living", area: "living", x: 6, y: 6, width: 10, height: 8, is_outdoors: false },
-          {
-            id: "r_kitchen",
-            area: "kitchen",
-            x: 16,
-            y: 6,
-            width: 8,
-            height: 8,
-            is_outdoors: false,
-          },
+      plan("ground", {
+        ...{ name: "Ground floor", building: "house", floor: "ground" },
+        walls: [
+          ...[wall("north", 3, 3, 8, 3), wall("kitchen_north", 8, 3, 12, 3)],
+          ...[wall("east", 12, 3, 12, 7), wall("kitchen_south", 12, 7, 8, 7)],
+          ...[wall("south", 8, 7, 3, 7), wall("west", 3, 7, 3, 3)],
+          wall("middle", 8, 3, 8, 7, "inner"),
         ],
-        items: [
-          { entity: "light.living_ceiling", x: 11, y: 10, shape: "round", reach: 8 },
-          { entity: "light.kitchen_counter", x: 20, y: 10, shape: "round", reach: 6 },
-        ],
-      },
+        rooms: [room("r_living", "living", 3, 3, 5, 4), room("r_kitchen", "kitchen", 8, 3, 4, 4)],
+        items: [light("light.living_ceiling", 5.5, 5, 4), light("light.kitchen_counter", 10, 5, 3)],
+      }),
+      plan("outdoors", {
+        name: "Outdoors",
+        rooms: [room("r_garden", "garden", 0, 0, 16, 11, "lawn")],
+      }),
     ],
     schedules: [],
     alarm: "alarm_control_panel.home",
@@ -213,7 +262,7 @@ describe("rp-floorplan", () => {
     expect(root.textContent).toContain("Living room");
     expect(root.textContent).toContain("21.4 °C → 21.0");
     expect(root.textContent).toContain("Kitchen");
-    // Both living and kitchen are occupied because they are in the same group.
+    // Living and kitchen are both occupied because they are in the same group.
     expect(root.querySelectorAll(".presence.on")).toHaveLength(2);
 
     // Alarm armed + open kitchen window => red alert badge fill #4a1d19 and red line #e0564a.
@@ -226,7 +275,7 @@ describe("rp-floorplan", () => {
     must(root.querySelector<HTMLButtonElement>('[data-entity="light.living_ceiling"]')).click();
     expect(onLight).toHaveBeenCalledOnce();
     expect((must(onLight.mock.calls[0]?.[0]) as CustomEvent).detail).toEqual({
-      entity: "light.living_ceiling",
+      ...{ entity: "light.living_ceiling", itemId: "light.living_ceiling" },
     });
 
     // Tap a room fires room-select.
@@ -266,97 +315,32 @@ describe("rp-floorplan", () => {
     document.body.append(el);
     await el.updateComplete;
 
-    const selRect = must(must(el.shadowRoot).querySelector(".selection-layer rect"));
+    const selRect = must(must(el.shadowRoot).querySelector(".selection-layer polygon"));
     expect(selRect.getAttribute("stroke-width")).toBe("2");
     expect(selRect.getAttribute("vector-effect")).toBe("non-scaling-stroke");
   });
 
-  test("draws L-shaped rooms without an interior wall across the shared seam", async () => {
-    const lHouse: House = {
-      plugins: ["lights"],
-      areas: {},
-      groups: [],
-      openings: [],
-      plans: [
-        {
-          id: "ground",
-          name: "Ground floor",
-          floor: null,
-          rooms: [
-            { id: "r1", area: "living", x: 0, y: 0, width: 8, height: 6, is_outdoors: false },
-            { id: "r2", area: "living", x: 8, y: 0, width: 4, height: 4, is_outdoors: false },
-          ],
-          items: [],
-        },
-      ],
-      schedules: [],
-      alarm: null,
-    };
-    const el = document.createElement("rp-floorplan") as FloorplanElement;
-    el.house = lHouse;
-    el.areas = makeSnapshot(1, lHouse).areas;
-    el.states = new Map();
-    el.view = { kind: "floor", planId: "ground" };
-    document.body.append(el);
-    await el.updateComplete;
-
-    const root = must(el.shadowRoot);
-    // Must draw resolved wall lines and NO wall segment along the shared x=8, y=0..4 interior seam.
-    const lines = [...root.querySelectorAll("line.wall-line")];
-    expect(lines.length).toBeGreaterThan(0);
-    const hasInteriorSeam = lines.some((line) => {
-      const x1 = Number(line.getAttribute("x1"));
-      const x2 = Number(line.getAttribute("x2"));
-      const y1 = Number(line.getAttribute("y1"));
-      const y2 = Number(line.getAttribute("y2"));
-      return x1 === 8 && x2 === 8 && Math.min(y1, y2) < 4;
-    });
-    expect(hasInteriorSeam).toBe(false);
-  });
-
-  test("clamps oversized opening width in SVG drawing and hit box", async () => {
+  test("an opening is never wider than its wall", async () => {
+    const place = { plan: "ground", wall: "short", at: 0.5, width: 3, side: "right" } as const;
     const house: House = {
+      ...EMPTY,
       plugins: ["openings"],
-      areas: {},
-      groups: [],
-      openings: [
-        {
-          id: "big_win",
-          kind: "window",
-          area: "living",
-          name: "Big window",
-          place: { room: "r1", side: "top", at: 1, width: 6 },
-        },
-      ],
+      openings: [{ id: "big", kind: "window", area: "living", place }],
       plans: [
-        {
-          id: "ground",
-          name: "Ground floor",
-          floor: null,
-          rooms: [
-            { id: "r1", area: "living", x: 0, y: 0, width: 2, height: 4, is_outdoors: false },
-          ],
-          items: [],
-        },
+        plan("ground", {
+          building: "house",
+          walls: [wall("short", 0, 0, 1, 0)],
+          rooms: [room("r1", "living", 0, 0, 1, 2)],
+        }),
       ],
-      schedules: [],
-      alarm: null,
     };
     const el = document.createElement("rp-floorplan") as FloorplanElement;
     el.house = house;
-    el.areas = makeSnapshot(1, house).areas;
-    el.states = new Map();
     el.view = { kind: "floor", planId: "ground" };
     document.body.append(el);
     await el.updateComplete;
-
-    const root = must(el.shadowRoot);
-    // The opening rect drawn in the openings SVG must be clamped to wall length 2, not raw 6.
-    const openingRects = [...root.querySelectorAll("svg.svg-layer rect")].filter(
-      (r) => r.getAttribute("fill") === "#7fa9bd",
-    );
-    expect(openingRects).toHaveLength(1);
-    expect(Number(openingRects[0]?.getAttribute("width"))).toBe(2);
+    const [pane] = must(el.shadowRoot).querySelectorAll('svg.svg-layer rect[fill="#7fa9bd"]');
+    expect(pane?.getAttribute("width")).toBe("1");
   });
 
   test("uses the sensor temperature unit and falls back to temperatureUnit", async () => {
@@ -412,6 +396,37 @@ describe("room-panels-areas", () => {
     return { page, gateway, unsubscribe, push: (s: HouseSnapshot) => must(pushSnapshot)(s) };
   }
 
+  /** The bar above the drawing, where floors and buildings are. */
+  async function topBar(page: RoomPanelsAreas): Promise<ShadowRoot> {
+    await page.updateComplete;
+    const editor = must(must(page.shadowRoot).querySelector("rp-plan-editor"));
+    await editor.updateComplete;
+    const bar = must(must(editor.shadowRoot).querySelector("rp-editor-topbar"));
+    await bar.updateComplete;
+    return must(bar.shadowRoot);
+  }
+
+  async function addFromMenu(
+    page: RoomPanelsAreas,
+    what: "above" | "below" | "building",
+  ): Promise<void> {
+    const press = async (selector: string) =>
+      must((await topBar(page)).querySelector<HTMLButtonElement>(selector)).click();
+    await press(".add-btn");
+    await press(`[data-open="${what}"]`);
+    await press(what === "above" ? '[data-floor-id="up"]' : ".form-actions .btn-primary");
+    await page.updateComplete;
+  }
+
+  async function inspector(page: RoomPanelsAreas): Promise<ShadowRoot> {
+    await page.updateComplete;
+    const editor = must(must(page.shadowRoot).querySelector("rp-plan-editor"));
+    await editor.updateComplete;
+    const panel = must(must(editor.shadowRoot).querySelector("rp-editor-inspector"));
+    await panel.updateComplete;
+    return must(panel.shadowRoot);
+  }
+
   test("renders plan, areas, hints, edits, undo, save, and conflict banner with fake gateway", async () => {
     const { page, gateway, push } = setupPage();
     await page.updateComplete;
@@ -451,16 +466,10 @@ describe("room-panels-areas", () => {
       temperature_entity_id: "sensor.kitchen_temp",
     });
 
-    // Switch to Edit mode and add a room -> unsaved changes appear.
+    // Adding a building in the editor is an unsaved change.
     must(root.querySelector<HTMLButtonElement>('[data-mode="edit"]')).click();
     await page.updateComplete;
-    const addRoomBtn = must(
-      [...root.querySelectorAll<HTMLButtonElement>(".tools button")].find((b) =>
-        b.textContent?.includes("Add room"),
-      ),
-    );
-    addRoomBtn.click();
-    await page.updateComplete;
+    await addFromMenu(page, "building");
     expect(root.textContent).toContain("Unsaved changes");
 
     // Remote snapshot arrives while dirty -> conflict banner appears and unsaved changes survive.
@@ -473,46 +482,6 @@ describe("room-panels-areas", () => {
     await new Promise((r) => setTimeout(r, 0));
     await page.updateComplete;
     expect(gateway.save).toHaveBeenCalledWith(expect.anything(), 2);
-  });
-
-  test("nudging a light into another room offers to change its area", async () => {
-    const { page, gateway, push } = setupPage();
-    await page.updateComplete;
-    const house = makeHouse();
-    // Place light right near the boundary between living (x=6..16) and kitchen (x=16..24).
-    const nearEdge: House = {
-      ...house,
-      plans: house.plans.map((p) => ({
-        ...p,
-        items: p.items.map((i) =>
-          i.entity === "light.living_ceiling" ? { ...i, x: 15.7, y: 10 } : i,
-        ),
-      })),
-    };
-    push(makeSnapshot(1, nearEdge));
-    await page.updateComplete;
-
-    const root = must(page.shadowRoot);
-    must(root.querySelector<HTMLButtonElement>('[data-mode="edit"]')).click();
-    await page.updateComplete;
-
-    const overlay = must(root.querySelector("rp-areas-edit-overlay"));
-    await overlay.updateComplete;
-    const lightBtn = must(
-      must(overlay.shadowRoot).querySelector<HTMLButtonElement>('[data-id="light.living_ceiling"]'),
-    );
-    lightBtn.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-    await page.updateComplete;
-
-    expect(root.textContent).toContain("Move Ceiling to Kitchen?");
-    const confirmBtn = must(
-      [...root.querySelectorAll<HTMLButtonElement>(".banner .btn-primary")].find((b) =>
-        b.textContent?.includes("Move to Kitchen"),
-      ),
-    );
-    confirmBtn.click();
-    await page.updateComplete;
-    expect(gateway.setEntityArea).toHaveBeenCalledWith("light.living_ceiling", "kitchen");
   });
 
   test("toggles plugins on the Plugins tab and supports German texts", async () => {
@@ -543,6 +512,7 @@ describe("room-panels-areas", () => {
 
   test("shows friendly start for empty house, drafts from areas, or links to HA when no areas exist", async () => {
     const emptyHouse: House = {
+      ...EMPTY,
       plugins: ["lights", "alarm"],
       areas: {},
       groups: [{ id: "g_keep", name: "Keep group", icon: null, areas: ["living"] }],
@@ -575,61 +545,90 @@ describe("room-panels-areas", () => {
 
     expect(gateway.draft).toHaveBeenCalledOnce();
     expect(must(page.shadowRoot).textContent).toContain("Unsaved changes");
-    expect(must(page.shadowRoot).textContent).toContain("Drag the rooms");
-    expect(
-      must(page.shadowRoot).querySelector('[data-mode="edit"]')?.getAttribute("aria-pressed"),
-    ).toBe("true");
+    expect(must(page.shadowRoot).querySelector("rp-plan-editor")).not.toBeNull();
   });
 
-  test("adds, renames, and removes floors with in-page confirmation without deleting openings", async () => {
+  test("two fingers only zoom, whatever tool is chosen, and a selection goes with what is undone", async () => {
     const { page, push } = setupPage();
     await page.updateComplete;
-    const snap = makeSnapshot(1);
+    push(makeSnapshot(1));
+    await page.updateComplete;
+    must(must(page.shadowRoot).querySelector<HTMLButtonElement>('[data-mode="edit"]')).click();
+    await page.updateComplete;
+    const editor = must(must(page.shadowRoot).querySelector("rp-plan-editor"));
+    await editor.updateComplete;
+    const canvas = must(must(editor.shadowRoot).querySelector("rp-plan-canvas"));
+    await canvas.updateComplete;
+    const svg = must(must(canvas.shadowRoot).querySelector("svg"));
+    svg.setPointerCapture = () => undefined;
+    const finger = async (type: string, pointerId: number, clientX: number) => {
+      const init = { pointerId, clientX, clientY: 90, pointerType: "touch", bubbles: true };
+      svg.dispatchEvent(new PointerEvent(type, init));
+      await page.updateComplete;
+      await editor.updateComplete;
+      await canvas.updateComplete;
+    };
+    const items = () => editor.house.plans.flatMap((plan) => plan.items).length;
+    const before = items();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "i" }));
+    await editor.updateComplete;
+    await finger("pointerdown", 1, 100);
+    expect(items()).toBe(before + 1);
+    await finger("pointerdown", 2, 200);
+    expect(items()).toBe(before);
+    expect(editor.canUndo).toBe(false);
+    await finger("pointerup", 1, 100);
+    await finger("pointerup", 2, 200);
+    expect(items()).toBe(before);
+
+    await finger("pointerdown", 3, 100);
+    await finger("pointerup", 3, 100);
+    expect((await inspector(page)).querySelector(".hint-box")).toBeNull();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "z", metaKey: true }));
+    expect((await inspector(page)).querySelector(".hint-box")).not.toBeNull();
+  });
+
+  test("adds, renames and removes floors, which never deletes their windows", async () => {
+    const { page, gateway, push } = setupPage();
+    await page.updateComplete;
     push({
-      ...snap,
+      ...makeSnapshot(1),
       floors: [
         { id: "ground", name: "Ground floor", level: 0 },
         { id: "up", name: "Upstairs", level: 1 },
       ],
     });
     await page.updateComplete;
-
     const root = must(page.shadowRoot);
     must(root.querySelector<HTMLButtonElement>('[data-mode="edit"]')).click();
-    await page.updateComplete;
+    await addFromMenu(page, "above");
+    expect((await topBar(page)).textContent).toContain("Upstairs");
+    // It begins with the walls of the floor below it.
+    expect((await inspector(page)).textContent).not.toContain("sketch the outer walls");
 
-    // Add known HA floor "Upstairs".
-    must(root.querySelector<HTMLButtonElement>('[data-floor-action="add"]')).click();
+    const name = must((await inspector(page)).querySelector<HTMLInputElement>("input[type=text]"));
+    name.value = "First floor";
+    name.dispatchEvent(new Event("change"));
     await page.updateComplete;
-    must(root.querySelector<HTMLButtonElement>('[data-floor-id="up"]')).click();
-    await page.updateComplete;
-    expect(root.textContent).toContain("Upstairs");
+    expect((await topBar(page)).textContent).toContain("First floor");
 
-    // Rename active floor.
-    must(root.querySelector<HTMLButtonElement>('[data-floor-action="rename"]')).click();
+    must((await topBar(page)).querySelector<HTMLButtonElement>('[data-plan="ground"]')).click();
+    const press = async (text: string) => {
+      const buttons = [...(await inspector(page)).querySelectorAll("button")];
+      must(buttons.find((button) => button.textContent?.includes(text))).click();
+    };
+    await press("Remove floor");
+    expect((await inspector(page)).querySelector('[role="alert"]')).not.toBeNull();
+    must((await inspector(page)).querySelector<HTMLButtonElement>(".btn-danger")).click();
     await page.updateComplete;
-    const input = must(root.querySelector<HTMLInputElement>(".floor-input"));
-    input.value = "First floor";
-    input.dispatchEvent(new Event("input"));
-    await page.updateComplete;
-    must(root.querySelector<HTMLButtonElement>(".floor-panel .btn-primary")).click();
-    await page.updateComplete;
-    expect(root.textContent).toContain("First floor");
-
-    // Switch back to Ground floor and remove it with confirmation -> its openings stay as unplaced.
-    must(root.querySelector<HTMLButtonElement>('[data-view="floor:ground"]')).click();
-    await page.updateComplete;
-    must(root.querySelector<HTMLButtonElement>('[data-floor-action="remove"]')).click();
-    await page.updateComplete;
-    expect(root.querySelector('[role="alert"]')?.textContent).toContain('Remove "Ground floor"');
-    must(root.querySelector<HTMLButtonElement>(".floor-panel .btn-danger")).click();
-    await page.updateComplete;
-
-    const overview = must(root.querySelector("rp-areas-overview"));
-    await overview.updateComplete;
-    const overviewRoot = must(overview.shadowRoot);
-    expect(overviewRoot.textContent).toContain("Not on the plan");
-    expect(overviewRoot.textContent).toContain("Kitchen window");
+    must(root.querySelector<HTMLButtonElement>(".header-actions .btn-primary")).click();
+    await new Promise((r) => setTimeout(r, 0));
+    const saved = (gateway.save as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as House;
+    expect(saved.plans.map(({ name }) => name)).toEqual(["Outdoors", "First floor"]);
+    expect(saved.openings.map(({ id, place }) => [id, place])).toEqual([
+      ["kit_win", undefined],
+      ["liv_win", undefined],
+    ]);
   });
 
   test("lists unplaced areas and unnamed openings with Place button and friendly fallback name", async () => {
@@ -682,13 +681,10 @@ describe("room-panels-areas", () => {
     expect(overviewRoot.textContent).toContain("Window, Kitchen");
     expect(overviewRoot.textContent).not.toContain("open_raw_id");
 
-    // Clicking Place on Hallway places it on the plan and switches to Edit mode.
+    // A room has to be drawn first, so this only opens the editor.
     must(overviewRoot.querySelector<HTMLButtonElement>('button.lnk[data-area="hallway"]')).click();
     await page.updateComplete;
-    expect(must(page.shadowRoot).textContent).toContain("Unsaved changes");
-    expect(
-      must(page.shadowRoot).querySelector('[data-mode="edit"]')?.getAttribute("aria-pressed"),
-    ).toBe("true");
+    expect(must(page.shadowRoot).querySelector("rp-plan-editor")).not.toBeNull();
   });
 
   test("re-subscribes in connectedCallback after removal and keeps unsaved changes", async () => {
@@ -1027,106 +1023,6 @@ describe("room-panels-areas", () => {
     expect(input.value).toBe("Living zone");
   });
 
-  test("dragging a one-room floor with stationary horizontal pointer does not drift", async () => {
-    const oneRoomHouse: House = {
-      plugins: ["lights"],
-      areas: {},
-      groups: [],
-      openings: [],
-      plans: [
-        {
-          id: "ground",
-          name: "Ground floor",
-          floor: null,
-          rooms: [
-            {
-              id: "r_living",
-              area: "living",
-              x: 10,
-              y: 10,
-              width: 6,
-              height: 6,
-              is_outdoors: false,
-            },
-          ],
-          items: [],
-        },
-      ],
-      schedules: [],
-      alarm: null,
-    };
-    const { page, gateway, push } = setupPage();
-    await page.updateComplete;
-    push(makeSnapshot(1, oneRoomHouse));
-    await page.updateComplete;
-
-    const root = must(page.shadowRoot);
-    must(root.querySelector<HTMLButtonElement>('[data-mode="edit"]')).click();
-    await page.updateComplete;
-
-    const overlay = must(root.querySelector("rp-areas-edit-overlay"));
-    await overlay.updateComplete;
-    const overlayRoot = must(overlay.shadowRoot);
-    const surface = must(overlayRoot.querySelector<HTMLElement>(".surface"));
-    surface.getBoundingClientRect = () =>
-      ({
-        left: 0,
-        top: 0,
-        width: 200,
-        height: 200,
-        right: 200,
-        bottom: 200,
-        x: 0,
-        y: 0,
-        toJSON: () => ({}),
-      }) as DOMRect;
-    const roomBtn = must(overlayRoot.querySelector<HTMLButtonElement>('[data-id="r_living"]'));
-    roomBtn.setPointerCapture = vi.fn();
-
-    roomBtn.dispatchEvent(
-      new PointerEvent("pointerdown", {
-        pointerId: 1,
-        button: 0,
-        buttons: 1,
-        isPrimary: true,
-        clientX: 100,
-        clientY: 100,
-        bubbles: true,
-      }),
-    );
-    // Move once horizontally by +20px, then emit 4 more moves at the exact same clientX=120.
-    for (let i = 0; i < 5; i++) {
-      surface.dispatchEvent(
-        new PointerEvent("pointermove", {
-          pointerId: 1,
-          buttons: 1,
-          isPrimary: true,
-          clientX: 120,
-          clientY: 100,
-          bubbles: true,
-        }),
-      );
-      await page.updateComplete;
-      await overlay.updateComplete;
-    }
-    surface.dispatchEvent(
-      new PointerEvent("pointerup", {
-        pointerId: 1,
-        isPrimary: true,
-        clientX: 120,
-        clientY: 100,
-        bubbles: true,
-      }),
-    );
-    await page.updateComplete;
-
-    must(root.querySelector<HTMLButtonElement>(".header-actions .btn-primary")).click();
-    await new Promise((r) => setTimeout(r, 0));
-    const saved = (gateway.save as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as House;
-    // Initial bounds width = 6 + 4.4 = 10.4 cells; +20/200 * 10.4 = +1.04 -> snaps to +1.0 (x=11), NOT drifting to 15!
-    expect(saved.plans[0]?.rooms[0]?.x).toBe(11);
-  });
-
   test("gates HA occupancy on has_occupancy and shows ordered AreaPresence.sensors", async () => {
     const hass = makeHass({
       "binary_sensor.hall_motion": {
@@ -1163,9 +1059,11 @@ describe("room-panels-areas", () => {
 
     // Presence sensor select must exist, list motion/occupancy/presence first, then media_player/device_tracker.
     const presenceSelect = must(
-      detailRoot.querySelector<HTMLSelectElement>('select[data-presence-add="1"]'),
+      detailRoot.querySelector<HTMLElementTagNameMap["rp-entity-select"]>(
+        'rp-entity-select[data-presence-add="1"]',
+      ),
     );
-    const optionIds = [...presenceSelect.options].map((o) => o.value).filter(Boolean);
+    const optionIds = presenceSelect.options.map(({ id }) => id);
     const motionIdx = optionIds.indexOf("binary_sensor.hall_motion");
     const tvIdx = optionIds.indexOf("media_player.tv");
     const phoneIdx = optionIds.indexOf("device_tracker.phone");
@@ -1185,54 +1083,46 @@ describe("room-panels-areas", () => {
     await page.updateComplete;
     await detail.updateComplete;
     expect(detailRoot.querySelector('[data-field="occupancy_entity_id"]')).not.toBeNull();
-    expect(detailRoot.querySelector('select[data-presence-add="1"]')).not.toBeNull();
+    expect(detailRoot.querySelector('rp-entity-select[data-presence-add="1"]')).not.toBeNull();
   });
 
-  test("limits opening width slider to the length of its wall", async () => {
-    const house: House = {
-      ...makeHouse(),
-      plans: [
-        {
-          id: "ground",
-          name: "Ground floor",
-          floor: "ground",
-          rooms: [
-            { id: "r_living", area: "living", x: 0, y: 0, width: 2, height: 4, is_outdoors: false },
-          ],
-          items: [],
-        },
-      ],
-      openings: [
-        {
-          id: "narrow_win",
-          kind: "window",
-          area: "living",
-          name: "Narrow window",
-          place: { room: "r_living", side: "top", at: 1, width: 2 },
-        },
-      ],
-    };
-    const { page, push } = setupPage();
+  test("chooses an entity by searching, and those of the area come first", async () => {
+    const hass = makeHass();
+    const area = { "binary_sensor.kitchen_window": { area_id: "kitchen" } };
+    const entities = Object.fromEntries(
+      Object.entries(area).map(([entity_id, entry]) => [entity_id, { entity_id, ...entry }]),
+    );
+    const { page, push } = setupPage({ ...hass, entities });
     await page.updateComplete;
-    push(makeSnapshot(1, house));
+    push(makeSnapshot(1));
     await page.updateComplete;
-
     const root = must(page.shadowRoot);
     const floor = must(root.querySelector("rp-floorplan"));
     await floor.updateComplete;
-    must(
-      must(floor.shadowRoot).querySelector<HTMLButtonElement>('[data-opening="narrow_win"]'),
-    ).click();
+    must(must(floor.shadowRoot).querySelector<HTMLElement>('[data-opening="kit_win"]')).click();
     await page.updateComplete;
-
     const detail = must(root.querySelector("rp-areas-detail"));
     await detail.updateComplete;
-    const widthSlider = must(
-      must(detail.shadowRoot).querySelector<HTMLInputElement>(
-        'input[type="range"][aria-label="Width"]',
-      ),
-    );
-    expect(Number(widthSlider.max)).toBe(2);
+    const field = must(must(detail.shadowRoot).querySelector("rp-entity-select"));
+    await field.updateComplete;
+    must(must(field.shadowRoot).querySelector<HTMLButtonElement>(".current")).click();
+    await field.updateComplete;
+    const picker = must(must(field.shadowRoot).querySelector("rp-entity-picker"));
+    await picker.updateComplete;
+    const list = must(picker.shadowRoot);
+    const titles = () => [...list.querySelectorAll(".group-head")].map((head) => head.textContent);
+    // The contact of the other window is already used, so it comes last.
+    expect(titles()).toEqual(["In Kitchen", "Others", "Already used"]);
+    const search = must(list.querySelector("input"));
+    search.value = "living contact";
+    search.dispatchEvent(new Event("input"));
+    await picker.updateComplete;
+    const [found] = list.querySelectorAll<HTMLButtonElement>(".opt");
+    expect(found?.dataset["entity"]).toBe("binary_sensor.living_window");
+    must(found).click();
+    await page.updateComplete;
+    expect(root.textContent).toContain("Unsaved changes");
+    expect(field.value).toBe("binary_sensor.living_window");
   });
 
   test("a single light state update does not rebuild floorplan geometry in Better Areas", async () => {

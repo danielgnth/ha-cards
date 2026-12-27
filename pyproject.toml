@@ -113,9 +113,14 @@ layers = [
     "entity | websocket",
     "manager",
     "draft | runner",
+    "forecast",
     "chauffage | commands | timetable",
+    "heating",
+    "presets",
+    "thermostat",
     "plugin | references | store | suggestions",
-    "plugins",
+    "plugins | migration",
+    "geometry",
     "schedule",
     "house",
 ]
@@ -125,4 +130,4 @@ name = "Area plugins are independent"
 type = "layers"
 exhaustive = true
 containers = ["custom_components.room_panels.areas.plugin"]
-layers = ["lights | openings | presence | schedules | in_use"]
+layers = ["lights | openings | presence | schedules | heating"]

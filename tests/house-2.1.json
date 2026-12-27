@@ -1,0 +1,753 @@
+{
+ "plugins": [
+  "lights",
+  "heating",
+  "openings",
+  "presence",
+  "schedules"
+ ],
+ "areas": {},
+ "groups": [],
+ "openings": [
+  {
+   "id": "front_window",
+   "kind": "window",
+   "area": "lounge",
+   "contact": "binary_sensor.window",
+   "shutter": "cover.window",
+   "is_double": true,
+   "hinge": "left",
+   "place": {
+    "plan": "downstairs",
+    "wall": "north_west",
+    "at": 2,
+    "width": 1.4,
+    "side": "right"
+   }
+  }
+ ],
+ "plans": [
+  {
+   "id": "downstairs",
+   "name": "Ground floor",
+   "building": "house",
+   "floor": "ground",
+   "level": 0,
+   "height": 2.8,
+   "walls": [
+    {
+     "id": "north_west",
+     "kind": "outer",
+     "begin": {
+      "x": 0,
+      "y": 0
+     },
+     "end": {
+      "x": 7,
+      "y": 0
+     }
+    },
+    {
+     "id": "north_east",
+     "kind": "outer",
+     "begin": {
+      "x": 7,
+      "y": 0
+     },
+     "end": {
+      "x": 12,
+      "y": 0
+     }
+    },
+    {
+     "id": "south_west",
+     "kind": "outer",
+     "begin": {
+      "x": 0,
+      "y": 8
+     },
+     "end": {
+      "x": 7,
+      "y": 8
+     }
+    },
+    {
+     "id": "south_east",
+     "kind": "outer",
+     "begin": {
+      "x": 7,
+      "y": 8
+     },
+     "end": {
+      "x": 12,
+      "y": 8
+     }
+    },
+    {
+     "id": "west_top",
+     "kind": "outer",
+     "begin": {
+      "x": 0,
+      "y": 0
+     },
+     "end": {
+      "x": 0,
+      "y": 3
+     }
+    },
+    {
+     "id": "west_bottom",
+     "kind": "outer",
+     "begin": {
+      "x": 0,
+      "y": 3
+     },
+     "end": {
+      "x": 0,
+      "y": 8
+     }
+    },
+    {
+     "id": "east_top",
+     "kind": "outer",
+     "begin": {
+      "x": 12,
+      "y": 0
+     },
+     "end": {
+      "x": 12,
+      "y": 3
+     }
+    },
+    {
+     "id": "east_bottom",
+     "kind": "outer",
+     "begin": {
+      "x": 12,
+      "y": 3
+     },
+     "end": {
+      "x": 12,
+      "y": 8
+     }
+    },
+    {
+     "id": "hall_lounge",
+     "kind": "inner",
+     "begin": {
+      "x": 0,
+      "y": 3
+     },
+     "end": {
+      "x": 7,
+      "y": 3
+     }
+    },
+    {
+     "id": "kitchen_study",
+     "kind": "inner",
+     "begin": {
+      "x": 7,
+      "y": 3
+     },
+     "end": {
+      "x": 12,
+      "y": 3
+     }
+    },
+    {
+     "id": "hall_kitchen",
+     "kind": "inner",
+     "begin": {
+      "x": 7,
+      "y": 0
+     },
+     "end": {
+      "x": 7,
+      "y": 3
+     }
+    },
+    {
+     "id": "lounge_study",
+     "kind": "inner",
+     "begin": {
+      "x": 7,
+      "y": 3
+     },
+     "end": {
+      "x": 7,
+      "y": 8
+     }
+    }
+   ],
+   "rooms": [
+    {
+     "id": "lounge",
+     "area": "lounge",
+     "kind": "room",
+     "outline": [
+      {
+       "x": 0,
+       "y": 3
+      },
+      {
+       "x": 7,
+       "y": 3
+      },
+      {
+       "x": 7,
+       "y": 8
+      },
+      {
+       "x": 0,
+       "y": 8
+      }
+     ]
+    },
+    {
+     "id": "kitchen",
+     "area": "kitchen",
+     "kind": "room",
+     "outline": [
+      {
+       "x": 7,
+       "y": 0
+      },
+      {
+       "x": 12,
+       "y": 0
+      },
+      {
+       "x": 12,
+       "y": 3
+      },
+      {
+       "x": 7,
+       "y": 3
+      }
+     ]
+    },
+    {
+     "id": "study",
+     "area": "study",
+     "kind": "room",
+     "outline": [
+      {
+       "x": 7,
+       "y": 3
+      },
+      {
+       "x": 12,
+       "y": 3
+      },
+      {
+       "x": 12,
+       "y": 8
+      },
+      {
+       "x": 7,
+       "y": 8
+      }
+     ]
+    },
+    {
+     "id": "hall",
+     "area": "hall",
+     "kind": "room",
+     "outline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 7,
+       "y": 0
+      },
+      {
+       "x": 7,
+       "y": 3
+      },
+      {
+       "x": 0,
+       "y": 3
+      }
+     ]
+    }
+   ],
+   "items": [
+    {
+     "id": "ceiling",
+     "kind": "light",
+     "entity": "light.ceiling",
+     "reach": 5,
+     "x": 3.5,
+     "y": 5
+    },
+    {
+     "id": "strip",
+     "kind": "light",
+     "entity": "light.strip",
+     "reach": 3.5,
+     "x": 1.25,
+     "y": 7
+    },
+    {
+     "id": "lamp",
+     "kind": "light",
+     "entity": "switch.wall_lamp",
+     "reach": 4.5,
+     "x": 9.5,
+     "y": 1
+    },
+    {
+     "id": "motion",
+     "kind": "motion",
+     "entity": "binary_sensor.hall_motion",
+     "x": 0.2,
+     "y": 1.5,
+     "reach": 5,
+     "angle": 75,
+     "direction": 0
+    },
+    {
+     "id": "radar",
+     "kind": "presence",
+     "entity": "binary_sensor.study_radar",
+     "x": 11.8,
+     "y": 5,
+     "reach": 4,
+     "angle": 110,
+     "direction": 180
+    },
+    {
+     "id": "receiver",
+     "kind": "bluetooth",
+     "entity": "binary_sensor.bluetooth_receiver",
+     "x": 6,
+     "y": 6,
+     "reach": 4
+    }
+   ],
+   "objects": [],
+   "roofs": [
+    {
+     "id": "porch",
+     "kind": "shed",
+     "x": 3,
+     "y": 9,
+     "width": 4,
+     "depth": 2,
+     "angle": 0,
+     "base": 2.3,
+     "rise": 0.4,
+     "has_posts": true
+    }
+   ]
+  },
+  {
+   "id": "upstairs",
+   "name": "Upstairs",
+   "building": "house",
+   "floor": "upstairs",
+   "level": 1,
+   "height": 2.8,
+   "walls": [
+    {
+     "id": "upper_0",
+     "kind": "outer",
+     "begin": {
+      "x": 0,
+      "y": 0
+     },
+     "end": {
+      "x": 12,
+      "y": 0
+     }
+    },
+    {
+     "id": "upper_1",
+     "kind": "outer",
+     "begin": {
+      "x": 12,
+      "y": 0
+     },
+     "end": {
+      "x": 12,
+      "y": 8
+     }
+    },
+    {
+     "id": "upper_2",
+     "kind": "outer",
+     "begin": {
+      "x": 0,
+      "y": 8
+     },
+     "end": {
+      "x": 12,
+      "y": 8
+     }
+    },
+    {
+     "id": "upper_3",
+     "kind": "outer",
+     "begin": {
+      "x": 0,
+      "y": 0
+     },
+     "end": {
+      "x": 0,
+      "y": 8
+     }
+    },
+    {
+     "id": "rail_0",
+     "kind": "railing",
+     "begin": {
+      "x": 7,
+      "y": 8
+     },
+     "end": {
+      "x": 7,
+      "y": 10
+     }
+    },
+    {
+     "id": "rail_1",
+     "kind": "railing",
+     "begin": {
+      "x": 7,
+      "y": 10
+     },
+     "end": {
+      "x": 12,
+      "y": 10
+     }
+    },
+    {
+     "id": "rail_2",
+     "kind": "railing",
+     "begin": {
+      "x": 12,
+      "y": 8
+     },
+     "end": {
+      "x": 12,
+      "y": 10
+     }
+    }
+   ],
+   "rooms": [
+    {
+     "id": "bedroom",
+     "area": "bedroom",
+     "kind": "room",
+     "outline": [
+      {
+       "x": 0,
+       "y": 0
+      },
+      {
+       "x": 12,
+       "y": 0
+      },
+      {
+       "x": 12,
+       "y": 8
+      },
+      {
+       "x": 0,
+       "y": 8
+      }
+     ]
+    },
+    {
+     "id": "balcony",
+     "area": "bedroom",
+     "kind": "balcony",
+     "outline": [
+      {
+       "x": 7,
+       "y": 8
+      },
+      {
+       "x": 12,
+       "y": 8
+      },
+      {
+       "x": 12,
+       "y": 10
+      },
+      {
+       "x": 7,
+       "y": 10
+      }
+     ]
+    }
+   ],
+   "items": [
+    {
+     "id": "desk",
+     "kind": "light",
+     "entity": "light.desk",
+     "x": 4,
+     "y": 5,
+     "reach": 3
+    }
+   ],
+   "objects": [],
+   "roofs": []
+  },
+  {
+   "id": "carport",
+   "name": "Garage",
+   "building": "garage",
+   "floor": null,
+   "level": 0,
+   "height": 2.8,
+   "walls": [
+    {
+     "id": "garage_0",
+     "kind": "outer",
+     "begin": {
+      "x": 14,
+      "y": 0
+     },
+     "end": {
+      "x": 18,
+      "y": 0
+     }
+    },
+    {
+     "id": "garage_1",
+     "kind": "outer",
+     "begin": {
+      "x": 18,
+      "y": 0
+     },
+     "end": {
+      "x": 18,
+      "y": 6
+     }
+    },
+    {
+     "id": "garage_2",
+     "kind": "outer",
+     "begin": {
+      "x": 14,
+      "y": 6
+     },
+     "end": {
+      "x": 18,
+      "y": 6
+     }
+    },
+    {
+     "id": "garage_3",
+     "kind": "outer",
+     "begin": {
+      "x": 14,
+      "y": 0
+     },
+     "end": {
+      "x": 14,
+      "y": 6
+     }
+    }
+   ],
+   "rooms": [
+    {
+     "id": "parking",
+     "area": "garage",
+     "kind": "room",
+     "outline": [
+      {
+       "x": 14,
+       "y": 0
+      },
+      {
+       "x": 18,
+       "y": 0
+      },
+      {
+       "x": 18,
+       "y": 6
+      },
+      {
+       "x": 14,
+       "y": 6
+      }
+     ]
+    }
+   ],
+   "items": [],
+   "objects": [],
+   "roofs": []
+  },
+  {
+   "id": "outdoors",
+   "name": "Outdoors",
+   "building": null,
+   "floor": null,
+   "level": 0,
+   "height": 2.8,
+   "walls": [],
+   "rooms": [
+    {
+     "id": "lawn",
+     "area": "garden",
+     "kind": "lawn",
+     "outline": [
+      {
+       "x": -3,
+       "y": -2
+      },
+      {
+       "x": 21,
+       "y": -2
+      },
+      {
+       "x": 21,
+       "y": 15
+      },
+      {
+       "x": -3,
+       "y": 15
+      }
+     ]
+    },
+    {
+     "id": "terrace",
+     "area": "garden",
+     "kind": "terrace",
+     "outline": [
+      {
+       "x": 0,
+       "y": 8
+      },
+      {
+       "x": 7,
+       "y": 8
+      },
+      {
+       "x": 7,
+       "y": 12
+      },
+      {
+       "x": 0,
+       "y": 12
+      }
+     ]
+    },
+    {
+     "id": "driveway",
+     "area": "garden",
+     "kind": "driveway",
+     "outline": [
+      {
+       "x": 14,
+       "y": 6
+      },
+      {
+       "x": 18,
+       "y": 6
+      },
+      {
+       "x": 18,
+       "y": 15
+      },
+      {
+       "x": 14,
+       "y": 15
+      }
+     ]
+    }
+   ],
+   "items": [],
+   "objects": [
+    {
+     "id": "tree_0",
+     "kind": "tree",
+     "x": -1.5,
+     "y": 2,
+     "width": 2,
+     "depth": 2,
+     "angle": 0,
+     "height": 4
+    },
+    {
+     "id": "tree_1",
+     "kind": "tree",
+     "x": 9,
+     "y": 13,
+     "width": 2,
+     "depth": 2,
+     "angle": 0,
+     "height": 4
+    },
+    {
+     "id": "tree_2",
+     "kind": "tree",
+     "x": 19,
+     "y": 10,
+     "width": 2,
+     "depth": 2,
+     "angle": 0,
+     "height": 4
+    }
+   ],
+   "roofs": []
+  }
+ ],
+ "buildings": [
+  {
+   "id": "house",
+   "kind": "house",
+   "name": "House",
+   "angle": 30,
+   "pivot": {
+    "x": 6,
+    "y": 4
+   },
+   "roof": {
+    "kind": "gable",
+    "pitch": 35,
+    "turns": 1
+   }
+  },
+  {
+   "id": "garage",
+   "kind": "garage",
+   "name": "Garage"
+  }
+ ],
+ "trackers": [
+  {
+   "id": "watch",
+   "name": "Watch",
+   "entity": "sensor.watch_area",
+   "icon": "mdi:watch"
+  }
+ ],
+ "presets": {
+  "frost": 7,
+  "eco": 17,
+  "comfort": 20,
+  "boost": 22
+ },
+ "by_hand": {
+  "minutes": 120,
+  "end": "duration"
+ },
+ "alarm": null,
+ "schedules": [
+  {
+   "id": "normal",
+   "name": "Normal",
+   "color": null,
+   "is_enabled": true,
+   "condition": null,
+   "rows": {}
+  }
+ ]
+}

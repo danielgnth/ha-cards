@@ -8,22 +8,117 @@ floor, temperature, humidity) is never copied into the parts that are stored.
 from typing import Literal, TypedDict
 
 type PluginKey = Literal[
-    "lights", "heating", "openings", "presence", "in_use", "schedules", "alarm"
+    "lights", "heating", "openings", "presence", "schedules", "alarm"
 ]
 
 type OpeningKind = Literal["window", "door", "garage", "passage"]
 """A passage is a gap in a wall. It has neither a contact nor a shutter."""
 
-type Side = Literal["top", "right", "bottom", "left"]
-
 type Hinge = Literal["left", "right"]
-"""Seen from inside the room."""
+"""Seen from the side of the wall that the area is on."""
 
-type ScheduleKind = Literal["heating", "shutters", "in_use"]
+type WallSide = Literal["left", "right"]
+"""Seen from the beginning of a wall towards its end."""
+
+type WallKind = Literal[
+    "outer", "inner", "half", "railing", "fence", "hedge", "divider"
+]
+"""A divider separates two rooms where there is no wall. Only the editor draws it."""
+
+type BuildingKind = Literal["house", "garage", "shed", "apartment"]
+"""An apartment has no roof of its own."""
+
+type RoomKind = Literal[
+    "room",
+    "balcony",
+    "terrace",
+    "lawn",
+    "path",
+    "driveway",
+    "flowerbed",
+    "gravel",
+    "pool",
+]
+"""Everything but a room is outdoors."""
+
+type RoofKind = Literal["flat", "shed", "gable", "hip"]
+
+type RoofColor = Literal["brown", "red", "anthracite", "gray", "green", "light"]
+
+type RoofPartKind = Literal["solar", "chimney", "skylight"]
+
+type RailingKind = Literal["bars", "glass", "solid", "none"]
+"""What is around a balcony, wherever there is no wall."""
+
+type FloorKind = Literal["stone", "wood", "tiles"]
+
+type ItemKind = Literal[
+    "light",
+    "motion",
+    "presence",
+    "bluetooth",
+    "thermostat",
+    "sensor",
+    "camera",
+    "device",
+]
+"""Presence is a radar (mmWave), which also notices somebody who sits still. Bluetooth
+listens for watches and phones. A device is anything else that can be switched."""
+
+type ObjectKind = Literal[
+    "sofa",
+    "armchair",
+    "table",
+    "round_table",
+    "chair",
+    "desk",
+    "bed",
+    "wardrobe",
+    "shelf",
+    "tv",
+    "rug",
+    "plant",
+    "fireplace",
+    "piano",
+    "counter",
+    "stove",
+    "sink",
+    "fridge",
+    "bathtub",
+    "shower",
+    "toilet",
+    "washbasin",
+    "washer",
+    "stairs",
+    "spiral_stairs",
+    "chimney",
+    "tree",
+    "conifer",
+    "bush",
+    "car",
+    "bicycle",
+    "garden_table",
+    "lounger",
+    "parasol",
+    "grill",
+    "hot_tub",
+    "trampoline",
+    "sandpit",
+    "swing",
+    "bin",
+    "charger",
+    "post",
+]
+
+type ScheduleKind = Literal["heating", "shutters"]
 
 type SunEvent = Literal["sunrise", "sunset"]
 
 type GlowShape = Literal["round", "beam"]
+
+type HoldEnd = Literal["duration", "next", "earlier"]
+"""When a change by hand ends: after a time, when the schedule changes next, or
+whichever of both comes first."""
 
 
 class _AreaLight(TypedDict):
@@ -41,6 +136,8 @@ class AreaHeating(TypedDict, total=False):
     """What heats an area."""
 
     climate: str
+    presets: dict[str, float]
+    """Temperatures of presets that differ from the ones for the whole house."""
 
 
 class AreaPresence(TypedDict, total=False):
@@ -51,22 +148,12 @@ class AreaPresence(TypedDict, total=False):
     """Minutes without any of them until nobody is there anymore."""
 
 
-class AreaUse(TypedDict, total=False):
-    """What changes while an area is not in use."""
-
-    heating: str
-    """The preset."""
-    shutters: int
-    """The position, from 0 for closed to 100."""
-
-
 class AreaSettings(TypedDict, total=False):
     """What the plugins know about an area. Each has the field of its own name."""
 
     lights: list[AreaLight]
     heating: AreaHeating
     presence: AreaPresence
-    in_use: AreaUse
 
 
 class AreaGroup(TypedDict):
@@ -79,20 +166,22 @@ class AreaGroup(TypedDict):
 
 
 class OpeningPlace(TypedDict):
-    """Where an opening is on the plan."""
+    """Where an opening is on a plan."""
 
-    room: str
-    """The id of a `PlanRoom`."""
-    side: Side
+    plan: str
+    wall: str
+    """The id of a `Wall` of that plan. It moves with it."""
     at: float
-    """From the left or upper end of that side to the middle of the opening."""
+    """From the beginning of the wall to the middle of the opening."""
     width: float
+    side: WallSide
+    """The side of the wall that its area is on."""
 
 
 class _Opening(TypedDict):
     id: str
     kind: OpeningKind
-    area: str
+    area: str | None
 
 
 class Opening(_Opening, total=False):
@@ -108,46 +197,207 @@ class Opening(_Opening, total=False):
     opens_outwards: bool
     hinge: Hinge
     is_alarmed: bool
+    sill: float
+    """How high above the floor it begins."""
+    height: float
 
 
-class PlanRoom(TypedDict):
-    """A rectangle on a plan, in cells of half a metre. An area may have several."""
+class PlanPoint(TypedDict):
+    """In metres, to the right and down. All plans share the same origin."""
 
-    id: str
-    area: str
     x: float
     y: float
-    width: float
+
+
+class _RoofPart(TypedDict):
+    id: str
+    kind: RoofPartKind
+    x: float
+    y: float
+    """The middle, on the plans of the building."""
+
+
+class RoofPart(_RoofPart, total=False):
+    """Solar panels, a chimney or a window on the roof. It lies on whatever is there."""
+
+    columns: int
+    rows: int
+    """How many panels there are next to and above each other."""
+    is_landscape: bool
+    angle: int
+    """In degrees. Only on a flat roof, as anything else follows the slope."""
     height: float
-    is_outdoors: bool
+    """How far a chimney reaches over the roof."""
+
+
+class _BuildingRoof(TypedDict):
+    kind: RoofKind
+    pitch: int
+    """In degrees. A flat one ignores it."""
+    turns: int
+    """How often it is turned by a quarter, from its usual direction."""
+
+
+class BuildingRoof(_BuildingRoof, total=False):
+    """What the roof looks like. Where it is follows from the walls below it."""
+
+    color: RoofColor
+    overhang: float
+    """How far it reaches over the walls, in metres."""
+    parts: list[RoofPart]
+
+
+class _Building(TypedDict):
+    id: str
+    name: str
+    kind: BuildingKind
+
+
+class Building(_Building, total=False):
+    """The house, a garage or a shed. Each has floors of its own."""
+
+    angle: int
+    """How far it is turned on the plot, in degrees, clockwise. Its floors are drawn
+    as if it was not."""
+    pivot: PlanPoint
+    """The place that stays where it is when it is turned."""
+    roof: BuildingRoof
+    """Without it, the usual one of its kind."""
+
+
+class _Wall(TypedDict):
+    id: str
+    kind: WallKind
+    begin: PlanPoint
+    end: PlanPoint
+
+
+class Wall(_Wall, total=False):
+    """A straight wall, or a fence."""
+
+    height: float
+    """In metres. What is missing depends on the kind and on the floor."""
+
+
+class _PlanRoom(TypedDict):
+    id: str
+    kind: RoomKind
+    area: str | None
+    outline: list[PlanPoint]
+    """Its corners, along the middle of the walls. The editor keeps them in step."""
+
+
+class PlanRoom(_PlanRoom, total=False):
+    """A room, or a part of the garden. An area may have several."""
+
+    name: str
+    """Only without an area, which has a name of its own."""
+    railing: RailingKind
+    """Of a balcony."""
+    floor: FloorKind
+    """Of a balcony or a terrace."""
+
+
+class ItemTarget(TypedDict):
+    """Two sensors with the place of somebody, as a radar sees it."""
+
+    x: str
+    y: str
 
 
 class _PlanItem(TypedDict):
-    entity: str
+    id: str
+    kind: ItemKind
+    entity: str | None
+    """Nothing until somebody has chosen what it is."""
     x: float
     y: float
 
 
 class PlanItem(_PlanItem, total=False):
-    """A light or sensor on a plan."""
+    """A light, a sensor or another device on a plan."""
 
     shape: GlowShape
     reach: float
+    """How far it shines or sees, in metres."""
     angle: int
     """How wide a beam is, in degrees."""
     direction: int
     """In degrees, clockwise from the right."""
+    height: float
+    """In metres above the floor."""
+    targets: list[ItemTarget]
+
+
+class _PlanObject(TypedDict):
+    id: str
+    kind: ObjectKind
+    x: float
+    y: float
+    """The middle, as `x`."""
+    width: float
+    depth: float
+    angle: int
+    """In degrees, clockwise."""
+
+
+class PlanObject(_PlanObject, total=False):
+    """Furniture, a tree or a car. It does nothing."""
+
+    height: float
+
+
+class _Roof(TypedDict):
+    id: str
+    kind: RoofKind
+    x: float
+    y: float
+    """The middle, as `x`."""
+    width: float
+    depth: float
+    angle: int
+    """In degrees, clockwise. The ridge follows the width. A shed is high behind."""
+    base: float
+    """How high its eaves are above the floor of the plan."""
+    rise: float
+    """From the eaves to the ridge, or how thick a flat one is."""
+
+
+class Roof(_Roof, total=False):
+    """A small one, such as above a door or for a car. See also `BuildingRoof`."""
+
+    has_posts: bool
+    color: RoofColor
 
 
 class Plan(TypedDict):
-    """One floor from above. Outdoors is part of the ground floor."""
+    """One floor of a building from above, or everything outdoors."""
 
     id: str
     name: str
+    building: str | None
+    """Nothing for outdoors, of which there is only one."""
     floor: str | None
     """The id of the floor in Home Assistant."""
+    level: int
+    """0 for the ground floor, -1 for the basement."""
+    height: float
+    """From this floor to the next, in metres."""
+    walls: list[Wall]
     rooms: list[PlanRoom]
     items: list[PlanItem]
+    objects: list[PlanObject]
+    roofs: list[Roof]
+
+
+class Tracker(TypedDict):
+    """A person, a watch or a phone whose place in the house is known."""
+
+    id: str
+    name: str
+    icon: str | None
+    entity: str
+    """Its state is the name of an area, as Bermuda and ESPresense report it."""
 
 
 class _Moment(TypedDict):
@@ -171,7 +421,8 @@ class SchedulePart(TypedDict):
     begin: Moment
     end: Moment
     value: str
-    """A preset for heating, a position for shutters, `on` or `off` for in use."""
+    """A position for shutters. For heating, a preset, a temperature such as `21.5`, or
+    `off`."""
 
 
 class ScheduleDays(TypedDict):
@@ -198,9 +449,15 @@ class ScheduleCondition(TypedDict):
     options: dict[str, str]
 
 
-class ScheduleLayer(TypedDict):
-    """A schedule that only says what differs from the ones below it."""
+class PresetChange(TypedDict):
+    """What presets mean while an override applies."""
 
+    target: str | None
+    """The id of an area or a group, or nothing for all areas."""
+    temperatures: dict[str, float]
+
+
+class _ScheduleLayer(TypedDict):
     id: str
     name: str
     color: str | None
@@ -208,6 +465,20 @@ class ScheduleLayer(TypedDict):
     condition: ScheduleCondition | None
     """The normal schedule has none."""
     rows: dict[ScheduleKind, list[ScheduleRow]]
+
+
+class ScheduleLayer(_ScheduleLayer, total=False):
+    """A schedule that only says what differs from the ones below it."""
+
+    presets: list[PresetChange]
+    """Only an override has any. The usual temperatures are those of the house."""
+
+
+class ByHand(TypedDict):
+    """How long a thermostat keeps what somebody has set by hand."""
+
+    minutes: int
+    end: HoldEnd
 
 
 class House(TypedDict):
@@ -219,11 +490,18 @@ class House(TypedDict):
     """By the id of an area or a group."""
     groups: list[AreaGroup]
     openings: list[Opening]
+    buildings: list[Building]
     plans: list[Plan]
+    trackers: list[Tracker]
+    presets: dict[str, float]
+    """What a preset means to thermostats that do not have one of that name."""
+    by_hand: ByHand
     schedules: list[ScheduleLayer]
     """The upper ones win. The last one is the normal schedule."""
     alarm: str | None
     """The control panel whose state openings show."""
+    north: int
+    """Where north is on the plot, in degrees, clockwise from the top."""
 
 
 class AreaInfo(TypedDict):
@@ -287,7 +565,7 @@ class ScheduleSegment(TypedDict):
     end: int
     value: str
     layer: str | None
-    """The layer it comes from, or nothing if the area is not in use then."""
+    """The layer it comes from, or nothing if it was set by hand."""
     row: str | None
     """The target of the row in that layer, or nothing for the one of all areas."""
 
@@ -300,7 +578,7 @@ class ScheduleDay(TypedDict):
     segments: list[ScheduleSegment]
 
 
-type ScheduleReason = Literal["schedule", "not_in_use", "by_hand"]
+type ScheduleReason = Literal["schedule", "by_hand", "paused"]
 
 
 class ScheduleNow(TypedDict):
@@ -313,6 +591,24 @@ class ScheduleNow(TypedDict):
     layer: str | None
     until: str | None
     """An ISO time, or nothing if it does not end within a day."""
+    temperature: float | None
+    """What the value means to this thermostat, as far as it is known."""
+
+
+type PresetSource = Literal["house", "area", "versatile", "central"]
+"""Who holds the temperatures of presets: we do, for the house or for an area, or the
+Versatile Thermostat itself, or its central configuration."""
+
+
+class PresetTemperatures(TypedDict):
+    """What presets mean to the thermostat of an area."""
+
+    area: str | None
+    """Nothing for what applies to all areas without temperatures of their own."""
+    source: PresetSource
+    usual: dict[str, float]
+    """Without any override."""
+    now: dict[str, float]
 
 
 class ScheduleState(TypedDict):
@@ -323,6 +619,60 @@ class ScheduleState(TypedDict):
     """The ids of those that apply right now."""
     today: list[ScheduleDay]
     now: list[ScheduleNow]
+    presets: list[PresetTemperatures]
+
+
+type ThermostatProblem = Literal[
+    "window_open", "stopped", "central_mode", "timed_preset", "unavailable", "different"
+]
+"""Why a thermostat does not do what applies. The first four are what a Versatile
+Thermostat says about itself."""
+
+
+class ThermostatPreset(TypedDict):
+    """Something a thermostat can be set to."""
+
+    value: str
+    temperature: float | None
+
+
+class ThermostatDay(TypedDict):
+    """What applies on one of the next seven days."""
+
+    date: str
+    segments: list[ScheduleSegment]
+
+
+class ThermostatHold(TypedDict):
+    """What somebody has set by hand."""
+
+    value: str
+    since: str
+    until: str
+
+
+class ThermostatSchedule(TypedDict):
+    """What the dialog of a thermostat shows, again after each change."""
+
+    entity: str
+    area: str
+    week: list[ThermostatDay]
+    """The first one is today."""
+    layers: list[ScheduleLayer]
+    """Those that the week refers to, without their rows."""
+    now: ScheduleNow
+    planned: ScheduleNow
+    """What the schedule says now, whatever is set by hand."""
+    next: ScheduleNow | None
+    """What comes next in the schedule, `until` when it does."""
+    hold: ThermostatHold | None
+    is_paused: bool
+    presets: list[ThermostatPreset]
+    minimum: float
+    maximum: float
+    step: float
+    problem: ThermostatProblem | None
+    problem_until: str | None
 
 
 class ScheduleImport(TypedDict):
@@ -335,3 +685,7 @@ class ScheduleImport(TypedDict):
     """Thermostats that belong to no area."""
     has_rules: bool
     """It switched schedules by itself, which has to be set up again."""
+    presets: dict[str, float]
+    area_presets: dict[str, dict[str, float]]
+    """Temperatures by area id."""
+    by_hand: ByHand

@@ -7,7 +7,10 @@ import type {
   ScheduleKind,
   ScheduleState,
 } from "#domain";
+import type { ThermostatHoldDetail } from "#thermostat";
 import type { HassConnection } from "./hass";
+
+export type TemperatureHistoryRaw = Readonly<Record<string, readonly unknown[]>>;
 
 export interface AreaRegistryUpdate {
   readonly temperature_entity_id?: string | null;
@@ -34,6 +37,16 @@ export interface HouseGateway {
   ): Promise<readonly ScheduleDay[]>;
   resumeSchedule?(kind: ScheduleKind, area: string): Promise<void>;
   importSchedules?(): Promise<ScheduleImport>;
+  /** Changes a number that Versatile Thermostat holds, for an area or centrally. */
+  setPresetTemperature?(area: string | null, preset: string, temperature: number): Promise<void>;
+  holdThermostat?(entityId: string, hold: ThermostatHoldDetail): Promise<void>;
+  releaseThermostat?(entityId: string): Promise<void>;
+  pauseThermostat?(entityId: string, isPaused: boolean): Promise<void>;
+  fetchTemperatureHistory?(
+    entityIds: readonly string[],
+    startIso: string,
+    endIso: string,
+  ): Promise<TemperatureHistoryRaw>;
 }
 
 export function createHouseGateway(connection: HassConnection): HouseGateway {
@@ -100,6 +113,14 @@ export function createHouseGateway(connection: HassConnection): HouseGateway {
         void unsubscribe();
       };
     },
+    setPresetTemperature: async (area, preset, temperature) => {
+      await connection.sendMessagePromise({
+        type: "room_panels/areas/presets/set",
+        area,
+        preset,
+        temperature,
+      });
+    },
     previewSchedules: (house, day, layers) =>
       connection.sendMessagePromise<readonly ScheduleDay[]>({
         type: "room_panels/areas/schedules/preview",
@@ -117,6 +138,36 @@ export function createHouseGateway(connection: HassConnection): HouseGateway {
     importSchedules: () =>
       connection.sendMessagePromise<ScheduleImport>({
         type: "room_panels/areas/schedules/import",
+      }),
+    holdThermostat: async (entityId, hold) => {
+      await connection.sendMessagePromise({
+        type: "room_panels/areas/thermostat/hold",
+        entity_id: entityId,
+        ...hold,
+      });
+    },
+    releaseThermostat: async (entityId) => {
+      await connection.sendMessagePromise({
+        type: "room_panels/areas/thermostat/release",
+        entity_id: entityId,
+      });
+    },
+    pauseThermostat: async (entityId, isPaused) => {
+      await connection.sendMessagePromise({
+        type: "room_panels/areas/thermostat/pause",
+        entity_id: entityId,
+        is_paused: isPaused,
+      });
+    },
+    fetchTemperatureHistory: (entityIds, startIso, endIso) =>
+      connection.sendMessagePromise<TemperatureHistoryRaw>({
+        type: "history/history_during_period",
+        start_time: startIso,
+        end_time: endIso,
+        entity_ids: [...entityIds],
+        minimal_response: false,
+        no_attributes: false,
+        significant_changes_only: false,
       }),
   };
 }

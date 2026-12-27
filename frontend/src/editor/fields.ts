@@ -39,12 +39,6 @@ export const entitiesField = <Name extends string>(
   domain?: string | readonly string[],
 ) => field(name, { entity: { multiple: true, ...(domain && { filter: { domain } }) } });
 
-export const sliderField = <Name extends string>(
-  name: Name,
-  unit: string,
-  [min, max, step]: readonly [min: number, max: number, step: number],
-) => field(name, { number: { min, max, step, mode: "slider", unit_of_measurement: unit } });
-
 /**
  * A form for some fields of `data`. Fires `fields-changed` with only those that changed,
  * so what is shown in place of a missing one is never stored by accident.

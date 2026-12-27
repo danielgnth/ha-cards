@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Final
 
 from .house import (
+    ByHand,
     House,
     ScheduleDays,
     ScheduleImport,
@@ -21,6 +22,7 @@ from .house import (
 )
 from .schedule import DAY
 
+_MAX_TEMPERATURE = 100
 COLORS: Final = ("#6fb6dc", "#b07fd0", "#7fc49a", "#e0a35c", "#d98080")
 
 type _Day = tuple[tuple[int, int, str], ...]
@@ -93,6 +95,17 @@ def convert(data: Mapping[str, Any], house: House) -> ScheduleImport:
     )
     return {
         "schedules": layers,
+        "presets": {
+            p["id"]: p["temperature"]
+            for p in data.get("presets", [])
+            if _temperature(p.get("temperature"))
+        },
+        "area_presets": {
+            area: presets
+            for area, thermostat in thermostats.items()
+            if (presets := _presets(thermostat))
+        },
+        "by_hand": _by_hand(data),
         "areas": sorted(thermostats),
         "missing": sorted(set(scheduled) - set(area_of)),
         "has_rules": bool(data.get("rules")),
@@ -115,14 +128,12 @@ def _week(days: Sequence[Any], mapping: Mapping[str, Any]) -> _Week:
 
 
 def _day(slots: Sequence[Any], mapping: Mapping[str, Any]) -> _Day:
-    """Leave out slots without a preset, such as those that turn the heating off."""
+    """Keep off slots and explicit setpoints as well as native presets."""
     starts = [_minutes(slot[0]) for slot in slots]
     parts: list[tuple[int, int, str]] = []
     for slot, begin, end in zip(slots, starts, [*starts[1:], DAY], strict=True):
-        if not (preset := slot[1]) or begin >= end:
+        if begin >= end or not (value := _value(slot, mapping)):
             continue
-        own = mapping.get(preset, {})
-        value = own.get("preset_mode") or own.get("preset") or preset
         if parts and parts[-1][1:] == (begin, value):
             parts[-1] = (parts[-1][0], end, value)
         else:
@@ -202,3 +213,51 @@ def _row(target: str | None, week: _Week) -> ScheduleRow:
 
 def _part(begin: int, end: int, value: str) -> SchedulePart:
     return {"begin": {"at": begin}, "end": {"at": end}, "value": value}
+
+
+def _temperature(value: Any) -> bool:
+    return type(value) in (float, int) and 0 <= value <= _MAX_TEMPERATURE
+
+
+def _value(slot: Sequence[Any], mapping: Mapping[str, Any]) -> str | None:
+    preset = slot[1]
+    settings = slot[2] if slot[2:] else {}
+    if settings.get("hvac_mode") == "off":
+        return "off"
+    own = mapping.get(preset, {})
+    temperature = settings.get("temperature", own.get("temperature"))
+    if _temperature(temperature):
+        return str(temperature)
+    if preset is None:
+        return None
+    return str(own.get("preset_mode") or own.get("preset") or preset)
+
+
+def _presets(thermostat: Mapping[str, Any]) -> dict[str, float]:
+    temperatures = {
+        key: t
+        for key, t in thermostat.get("preset_temperatures", {}).items()
+        if _temperature(t)
+    }
+    temperatures.update(
+        {
+            key: v["temperature"]
+            for key, v in thermostat.get("mapping", {}).items()
+            if _temperature(v.get("temperature"))
+        }
+    )
+    return temperatures
+
+
+def _by_hand(data: Mapping[str, Any]) -> ByHand:
+    options = data.get("options", data)
+    minutes = options.get("override_duration", 120)
+    end = options.get("manual_override_end")
+    return {
+        "minutes": max(5, min(7 * DAY, int(minutes))),
+        "end": "next"
+        if end == "next_slot"
+        else "earlier"
+        if end == "next_slot_within_duration"
+        else "duration",
+    }

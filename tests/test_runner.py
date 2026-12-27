@@ -12,7 +12,6 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.room_panels.areas.manager import (
-    DATA_AREAS,
     AreaManager,
     ConflictError,
 )
@@ -68,15 +67,6 @@ def setup_house():
         "shutters": [row(None, part(0, 12, "0"), part(12, 24, "80"))],
     }
     return house
-
-
-@pytest.fixture
-async def manager(hass, loaded, freezer):
-    await hass.config.async_set_time_zone("UTC")
-    freezer.move_to("2026-12-25 11:59:00+00:00")
-    ar.async_get(hass).async_create("Office")
-    await hass.async_block_till_done()
-    return hass.data[DATA_AREAS]
 
 
 def current(manager, kind="heating", area="office"):
@@ -174,67 +164,6 @@ async def test_live_conditions(hass, manager, freezer):
     assert manager.schedules.state["layers"] == ["busy", "here", "normal"]
     await advance(hass, freezer, 2)
     assert manager.schedules.state["layers"] == ["busy", "empty", "normal"]
-
-
-async def test_in_use_and_cycles(hass, manager, freezer):
-    house = equipped_house()
-    house["plugins"].append("in_use")
-    house["groups"] = [group("first", ["office"]), group("second", ["office"])]
-    house["areas"]["office"]["in_use"] = {"heating": "away", "shutters": 0}
-    house["schedules"][-1]["rows"] = {
-        "in_use": [
-            row("first", part(0, 24, "on")),
-            row("second", part(0, 24, "off")),
-            row("office", part(12, 13, "on")),
-        ]
-    }
-    cycle = override("loop", "in_use", area="office")
-    cycle["rows"] = {
-        "heating": [row(None, part(0, 24, "eco"))],
-        "in_use": [row("office", part(0, 24, "off"))],
-    }
-    house["schedules"].insert(0, cycle)
-    manager.save(house, manager.revision)
-    await hass.async_block_till_done()
-    assert current(manager, "shutters")["value"] == "0"
-    assert current(manager)["reason"] == "not_in_use"
-    assert current(manager)["layer"] is None
-    assert hass.states.get("binary_sensor.office_in_use").state == "off"
-    assert (
-        hass.states.get(
-            er.async_get(hass).async_get_entity_id(
-                "binary_sensor", DOMAIN, "area_second_in_use"
-            )
-        ).state
-        == "off"
-    )
-    await advance(hass, freezer, 1)
-    assert current(manager)["value"] == "eco"
-    assert hass.states.get("binary_sensor.office_in_use").state == "on"
-    await advance(hass, freezer, 60)
-    assert current(manager)["value"] == "away"
-    house["plugins"].remove("in_use")
-    manager.save(house, manager.revision)
-    await hass.async_block_till_done()
-    assert hass.states.get("binary_sensor.office_in_use") is None
-    assert manager.schedules.state["layers"] == ["normal"]
-
-
-async def test_an_area_out_of_use_follows_its_group(hass, manager):
-    house = setup_house()
-    house["plugins"].append("in_use")
-    house["groups"] = [group("suite", ["office"])]
-    house["areas"]["suite"] = {"in_use": {"heating": "away", "shutters": 10}}
-    house["areas"]["office"]["in_use"] = {"shutters": 20}
-    normal = house["schedules"][0]
-    normal["rows"]["in_use"] = [row("suite", part(0, 24, "off"))]
-    manager.save(house, manager.revision)
-    await hass.async_block_till_done()
-    assert (current(manager)["value"], current(manager)["reason"]) == (
-        "away",
-        "not_in_use",
-    )
-    assert current(manager, "shutters")["value"] == "20"
 
 
 async def test_only_shows_areas_with_something_to_control(hass, manager):
@@ -508,8 +437,6 @@ async def test_websocket(hass, manager, hass_ws_client):
     heat = async_mock_service(hass, "climate", "set_preset_mode")
     thermostat(hass, "ECO")
     house = setup_house()
-    house["plugins"].append("in_use")
-    house["areas"]["office"]["in_use"] = {"heating": "away"}
     manager.save(house, manager.revision)
     await hass.async_block_till_done()
     subscriber = await hass_ws_client(hass)
@@ -527,8 +454,7 @@ async def test_websocket(hass, manager, hass_ws_client):
     assert (await subscriber.receive_json())["event"] == manager.schedules.state
     assert heat[-1].data["preset_mode"] == "ECO"
     draft = deepcopy(house)
-    draft["areas"]["office"]["in_use"] = {"heating": "comfort"}
-    draft["schedules"] = [layer("normal", row(None, part(0, 24, "off")), kind="in_use")]
+    draft["schedules"] = [layer("normal", row(None, part(0, 24, "comfort")))]
     msg = {
         "type": PREFIX + "preview",
         "house": draft,
@@ -538,7 +464,7 @@ async def test_websocket(hass, manager, hass_ws_client):
     await client.send_json_auto_id(msg)
     result = (await client.receive_json())["result"]
     assert next(bar for bar in result if bar["kind"] == "heating")["segments"] == [
-        {"begin": 0, "end": 1440, "layer": None, "row": None, "value": "comfort"}
+        {"begin": 0, "end": 1440, "layer": "normal", "row": None, "value": "comfort"}
     ]
     assert current(manager)["value"] == "eco"
     for changes in (
@@ -855,31 +781,6 @@ async def test_turning_it_further_extends_a_change_by_hand(hass, manager, freeze
     turned(23)
     await advance(hass, freezer, 30)
     assert current(manager)["reason"] == "by_hand"
-
-
-async def test_in_use_is_decided_layer_by_layer(hass, manager):
-    house = equipped_house()
-    house["plugins"].append("in_use")
-    house["groups"] = [group("suite", ["office"]), group("upstairs", ["office"])]
-    away = override("away", "manual")
-    away["rows"] = {"in_use": [row(None, part(0, 24, "off"), without=["office"])]}
-    house["schedules"].insert(0, away)
-    manager.save(house, manager.revision)
-    await hass.async_block_till_done()
-    manager.schedules.set_manual("away", enabled=True)
-    assert manager.schedules.in_use == {
-        "office": True,
-        "suite": False,
-        "upstairs": False,
-    }
-    away["rows"]["in_use"] = [
-        row("suite", part(8, 10, "on")),
-        row("upstairs", part(0, 24, "off")),
-    ]
-    house["schedules"][-1]["rows"]["in_use"] = [row("office", part(0, 24, "on"))]
-    manager.save(house, manager.revision)
-    await hass.async_block_till_done()
-    assert manager.schedules.in_use["office"] is False
 
 
 async def test_a_waiting_door_is_not_written_down_again_and_again(

@@ -25,6 +25,7 @@
     }
   },
   "exceptions": {
+    "invalid_heating": { "message": "Prüfe Thermostat, Heizplan und Endzeit." },
     "assets_missing": {
       "message": "Die Frontend-Dateien fehlen. Lade die Integration in HACS erneut herunter oder führe `pnpm build` aus, wenn du mit dem Quellcode arbeitest."
     },
@@ -33,6 +34,28 @@
     }
   },
   "services": {
+    "hold_heating": {
+      "name": "Heizung von Hand einstellen",
+      "description": "Überschreibt den Heizplan vorübergehend.",
+      "fields": {
+        "value": {
+          "name": "Wert",
+          "description": "Voreinstellung, Temperatur oder off."
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "Wie lange der Wert gelten soll."
+        },
+        "until": {
+          "name": "Bis",
+          "description": "Wann der Heizplan wieder gelten soll."
+        }
+      }
+    },
+    "resume_heating": {
+      "name": "Heizplan fortsetzen",
+      "description": "Beendet eine manuelle Änderung oder Pause und wendet den Heizplan an."
+    },
     "notify": {
       "name": "Benachrichtigung anzeigen",
       "description": "Zeigt etwas auf Displays von Room Panels, über allem anderen.",
@@ -94,8 +117,10 @@
     "schedules": { "name": "Zeitpläne" }
   },
   "entity": {
+    "switch": {
+      "heating_schedule": { "name": "Heizplan" }
+    },
     "binary_sensor": {
-      "in_use": { "name": "In Benutzung" },
       "occupied": {
         "name": "Belegt"
       }

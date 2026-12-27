@@ -2,24 +2,22 @@
 
 import asyncio
 from asyncio import sleep
-from collections import deque
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import timedelta
 import logging
 from typing import Any
 
-from homeassistant.components.climate import ClimateEntityFeature
 from homeassistant.components.cover import CoverEntityFeature
 from homeassistant.core import Context, HomeAssistant, State
 from homeassistant.util import dt as dt_util
 
+from .heating import Heating
 from .house import House, HouseHint, ScheduleKind
+from .thermostat import Action
 
 _LOGGER = logging.getLogger(__name__)
 GRACE = timedelta(minutes=10)
-BY_HAND = timedelta(hours=2)
-_REPORT_DELAY = timedelta(minutes=2)
 _OPEN = 100
 _TOLERANCE = 2
 _DOOR_WAIT = timedelta(days=1)
@@ -50,7 +48,7 @@ def assigned(house: House) -> Iterator[tuple[str, str, ScheduleKind, str]]:
     if "openings" in house["plugins"]:
         for opening in house["openings"]:
             entity = opening.get("shutter", "")
-            if entity.startswith("cover."):
+            if opening["area"] and entity.startswith("cover."):
                 door = opening.get("contact", "") if opening["kind"] == "door" else ""
                 yield entity, opening["area"], "shutters", door
 
@@ -65,15 +63,16 @@ def targets(
 ) -> dict[str, Target]:
     """Only address known areas, skipping conflicting assignments."""
     found: dict[str, Target] = {}
+    owners: dict[str, str] = {}
     conflicts = set()
     for entity, area, kind, door in assigned(house):
+        if owners.setdefault(entity, area) != area:
+            conflicts.add(entity)
         if (area, kind) not in values:
             continue
         doors = frozenset({door} if door else ())
         if other := found.get(entity):
             doors |= other.doors
-            if other.area != area:
-                conflicts.add(entity)
         found[entity] = Target(area, kind, values[area, kind], doors)
     return {key: value for key, value in found.items() if key not in conflicts}
 
@@ -84,42 +83,6 @@ def available(state: State | None) -> bool:
         state is not None
         and state.state not in ("unknown", "unavailable")
         and not state.attributes.get("restored")
-    )
-
-
-def preset(state: State) -> str | None:
-    """Read the current preset, if any."""
-    value = state.attributes.get("preset_mode")
-    return value if isinstance(value, str) else None
-
-
-def _match(state: State, value: str) -> str | None:
-    modes = state.attributes.get("preset_modes")
-    if not isinstance(modes, (list, tuple)):
-        return None
-    return next(
-        (
-            mode
-            for mode in modes
-            if isinstance(mode, str) and mode.casefold() == value.casefold()
-        ),
-        None,
-    )
-
-
-def _accepts(state: State | None, target: Target) -> bool:
-    """Return whether a device is there, and knows by now what it can do."""
-    if not state or not available(state):
-        return False
-    features = state.attributes.get("supported_features")
-    if not isinstance(features, int):
-        return False
-    if target.kind == "shutters":
-        return bool(features & _MOVES)
-    return bool(
-        features & ClimateEntityFeature.PRESET_MODE
-        and target.value
-        and _match(state, target.value)
     )
 
 
@@ -135,15 +98,6 @@ def _service(state: State, target: Target) -> tuple[str, dict[str, Any]] | None:
     features = state.attributes.get("supported_features", 0)
     value = target.value
     if not value or not isinstance(features, int):
-        return None
-    if target.kind == "heating":
-        mode = _match(state, value)
-        if (
-            mode
-            and features & ClimateEntityFeature.PRESET_MODE
-            and (preset(state) or "").casefold() != mode.casefold()
-        ):
-            return "set_preset_mode", {"preset_mode": mode}
         return None
     if not value.isascii() or not value.isdecimal() or len(value) > len(str(_OPEN)):
         return None
@@ -163,7 +117,10 @@ class Commands:
     """Keep only still applicable edges while a bridge or device is busy."""
 
     def __init__(
-        self, hass: HomeAssistant, changed: Callable[[], asyncio.Task[None] | None]
+        self,
+        hass: HomeAssistant,
+        changed: Callable[[], asyncio.Task[None] | None],
+        presets_changed: Callable[[], None],
     ) -> None:
         """Prepare a single queue for all shutters."""
         self.hass = hass
@@ -171,8 +128,7 @@ class Commands:
         self._writing: asyncio.Task[None] | None = None
         self.current: dict[str, Target] = {}
         self.pending: dict[str, float] = {}
-        self.holds: dict[str, float] = {}
-        self._reports: deque[tuple[str, str, str, float]] = deque(maxlen=256)
+        self.heating = Heating(hass, presets_changed, self.saved)
         self._tasks: dict[asyncio.Task[None], str] = {}
         self._queued: dict[str, Target] = {}
         self._sent: dict[str, Target] = {}
@@ -182,6 +138,12 @@ class Commands:
         self._bridge = asyncio.Lock()
         self._ready = 0.0
 
+    async def saved(self) -> None:
+        """Wait until what has just been decided is written down."""
+        await asyncio.sleep(0)
+        if self._writing:
+            await asyncio.shield(self._writing)
+
     def stop(self) -> None:
         """Cancel queued work on unload. It stays pending."""
         for task, entity in self._tasks.items():
@@ -189,39 +151,13 @@ class Commands:
                 task.cancel()
         self._queued.clear()
 
-    def manual_change(self, old: State, new: State) -> None:
-        """Recognize even delayed echoes from integrations that drop context."""
-        entity = new.entity_id
-        target = self.current.get(entity)
-        if (
-            not target
-            or target.value is None
-            or target.kind != "heating"
-            or not available(old)
-            or not available(new)
-            # It is only just finding out what it has.
-            or not old.attributes.get("preset_modes")
-        ):
-            return
-        mode = (preset(new) or "").casefold()
-        now = dt_util.utcnow()
-        if mode == (preset(old) or "").casefold():
-            # A thermostat may change its target by itself, but not in somebody's name.
-            is_turned = old.attributes.get("temperature") != new.attributes.get(
-                "temperature"
-            )
-            is_continued = target.area in self.holds and mode in ("", "none")
-            if is_turned and (new.context.user_id or is_continued):
-                self.holds[target.area] = (now + BY_HAND).timestamp()
-            return
-        for key, source, expected, expires in self._reports:
-            if source != entity or mode != expected:
-                continue
-            if key in (new.context.id, new.context.parent_id):
-                return
-            if not new.context.user_id and now.timestamp() < expires:
-                return
-        self.holds[target.area] = (now + BY_HAND).timestamp()
+    def _accepts(self, state: State | None, target: Target) -> bool:
+        if not state or not available(state):
+            return False
+        if target.kind == "heating":
+            return self.heating.device(target.area, state).problem is None
+        features = state.attributes.get("supported_features")
+        return isinstance(features, int) and bool(features & _MOVES)
 
     def hints(self) -> list[HouseHint]:
         """Report unsupported presets while they apply."""
@@ -232,7 +168,11 @@ class Commands:
             and target.value
             and (state := self.hass.states.get(entity))
             and available(state)
-            and not _match(state, target.value)
+            and target.value.casefold() != "off"
+            and not (device := self.heating.device(target.area, state)).native(
+                target.value
+            )
+            and device.degrees(target.value) is None
         ]
 
     def update(self, desired: dict[str, Target], edges: dict[str, float]) -> None:
@@ -247,7 +187,9 @@ class Commands:
         }
         # Keep identity only for uninterrupted edges, even through A -> B -> A.
         for entity, target in desired.items():
-            if entity not in edges and target == self.current.get(entity):
+            if (
+                entity not in edges or entity in self._sent
+            ) and target == self.current.get(entity):
                 desired[entity] = self.current[entity]
         self.current = desired
         self.pending.update(edges)
@@ -261,14 +203,14 @@ class Commands:
         for entity, until in self.pending.copy().items():
             target = desired[entity]
             if target.value is None or (
-                target.kind == "heating" and target.area in self.holds
+                target.kind == "heating" and target.area in self.heating.paused
             ):
                 del self.pending[entity]
             elif self._locks_out(entity, target):
                 if until <= now + GRACE.total_seconds():
                     self.pending[entity] = now + _DOOR_WAIT.total_seconds()
             elif (
-                _accepts(self.hass.states.get(entity), target)
+                self._accepts(self.hass.states.get(entity), target)
                 and self._queued.get(entity) is not target
                 and entity not in self._sent
             ):
@@ -328,29 +270,43 @@ class Commands:
         if (
             now.timestamp() >= self.pending.get(entity, 0)
             or self.current.get(entity) is not target
-            or (target.kind == "heating" and target.area in self.holds)
+            or (target.kind == "heating" and target.area in self.heating.paused)
         ):
             return True
         state = self.hass.states.get(entity)
         if self._locks_out(entity, target):
             self.pending[entity] = (now + _DOOR_WAIT).timestamp()
             return False
-        if not state or not _accepts(state, target):
+        if not state or not self._accepts(state, target):
             return False
-        if not (call := _service(state, target)):
+        if target.kind == "heating":
+            device = self.heating.device(target.area, state)
+            calls = device.actions(target.value or "", self.heating.restart.get(entity))
+        else:
+            calls = [call] if (call := _service(state, target)) else []
+        if not calls:
             return True
-        service, data = call
+        self._sent[entity] = target
+        try:
+            for action in calls:
+                if self.current.get(entity) is not target:
+                    break
+                if not await self._invoke(state, target, action):
+                    break
+        finally:
+            sent = self._sent.pop(entity, None)
+        return sent is target
+
+    async def _invoke(self, state: State, target: Target, action: Action) -> bool:
+        entity = state.entity_id
+        service, data = action
         context = Context()
         if target.kind == "heating":
-            self._reports.append(
-                (
-                    context.id,
-                    entity,
-                    data["preset_mode"].casefold(),
-                    (now + _REPORT_DELAY).timestamp(),
-                )
-            )
-        self._sent[entity] = target
+            device = self.heating.device(target.area)
+            if device.problem or target.area in self.heating.paused:
+                return False
+            self.heating.expect(entity, context.id, action, device)
+            self._changed()
         try:
             await self.hass.services.async_call(
                 state.domain,
@@ -360,6 +316,8 @@ class Commands:
                 context=context,
             )
         except Exception:
+            if service == "turn_off" or data.get("hvac_mode") == "off":
+                self.heating.restart.pop(entity, None)
             _LOGGER.exception("Schedule failed to call %s for %s", service, entity)
-        # Something else may apply by now, and the same again after that.
-        return self._sent.pop(entity, None) is target
+            return False
+        return True

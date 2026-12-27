@@ -48,3 +48,24 @@ dismiss_notification:
       selector:
         text:
     rooms: *rooms
+
+hold_heating:
+  target:
+    entity:
+      domain: climate
+  fields:
+    value:
+      required: true
+      selector:
+        text:
+    duration:
+      selector:
+        duration:
+    until:
+      selector:
+        datetime:
+
+resume_heating:
+  target:
+    entity:
+      domain: climate

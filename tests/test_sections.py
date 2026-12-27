@@ -9,6 +9,7 @@ from unittest.mock import patch
 import pytest
 
 from custom_components.room_panels.areas.manager import DATA_AREAS
+from custom_components.room_panels.areas.migration import migrate
 from custom_components.room_panels.areas.store import empty_house
 from custom_components.room_panels.bindings import Bindings, shown
 from custom_components.room_panels.models import RoomConfig, SectionConfig
@@ -94,9 +95,34 @@ async def house(hass, loaded):
         }
     ]
     manager = hass.data[DATA_AREAS]
-    manager.save(data, manager.revision)
+    manager.save(migrate(hass, data, empty_house()), manager.revision)
     await hass.async_block_till_done()
     return manager
+
+
+async def test_full_width_separates_columns(hass, house):
+    config = clean_config(
+        {
+            "sections": [
+                section("covers", column="right", areas=["study"]),
+                section("lights", areas=["study"]),
+                section("climate", column="full", areas=["study"]),
+                section("lights", id="other", column="right", areas=["hall"]),
+                section("lights", id="last", areas=["study"]),
+            ]
+        }
+    )
+    room = Bindings(hass).bind(RoomConfig.from_config("example", "Example", config))
+    sent = await async_room_payload(
+        hass, hass.data[DATA_REGISTRY].icons, room, House([], {}), "test"
+    )
+    assert [(s["kind"], s["column"]) for s in sent["sections"]] == [
+        ("lights", "left"),
+        ("covers", "right"),
+        ("climate", "full"),
+        ("lights", "left"),
+        ("lights", "right"),
+    ]
 
 
 async def test_area_items_and_permissions(hass, house):
@@ -166,8 +192,8 @@ async def test_area_items_and_permissions(hass, house):
         assert forbidden not in json.dumps(sent)
     sent_plan = sent["sections"][2]["content"]["house"]
     assert list(sent_plan["areas"]) == ["study"]
-    assert not sent_plan["groups"]
-    assert not sent_plan["schedules"]
+    assert "schedules" not in sent_plan
+    assert "presets" not in sent_plan
     assert len(sent_plan["plans"][0]["rooms"]) == 1
     assert len(plan.content["house"]["plans"][0]["items"]) == 2
 
@@ -219,7 +245,7 @@ async def test_conditions_and_inversion(hass, house):
     assert shown(hass, replace(base, inverted=True), lambda _: True)
     hass.states.async_set("sun.sun", "below_horizon")
     check(replace(base, when="dark"), expected=True)
-    for metric in ("occupied", "in_use"):
+    for metric in ("occupied",):
         entity = er.async_get(hass).async_get_or_create(
             "binary_sensor", "room_panels", f"area_study_{metric}"
         )
@@ -299,3 +325,55 @@ async def test_a_section_appears_with_the_first_sensor_of_its_area(
     await hass.async_block_till_done()
     sent = (await client.receive_json(timeout=3))["event"]["room"]["sections"]
     assert [s["kind"] for s in sent] == ["lights"]
+
+
+async def test_nested_radar_and_tracker_permissions(hass, house):
+    data = deepcopy(house.snapshot()["house"])
+    data["areas"]["study"]["heating"]["presets"] = {"private": 21}
+    data["trackers"] = [
+        {"entity": "sensor.watch", "name": "Watch", "id": "watch", "icon": None}
+    ]
+    floor = data["plans"][0]
+    floor["items"].extend(
+        [
+            {
+                "id": "radar",
+                "kind": "presence",
+                "x": 0.5,
+                "y": 1.0,
+                "entity": "binary_sensor.radar",
+                "targets": [{"x": "sensor.x", "y": "sensor.y"}],
+            },
+            {"id": "unassigned", "kind": "light", "x": 1, "y": 1, "entity": None},
+        ]
+    )
+    house.save(data, house.revision)
+    config = clean_config(
+        {
+            "sections": [
+                section("plan", plan="floor", areas=["study"]),
+                section("plan", id="outside", plan="outdoors", outdoors=True),
+            ]
+        }
+    )
+    room = Bindings(hass).bind(RoomConfig.from_config("example", "Example", config))
+    study, outer = room.visible_to(
+        lambda e: e not in {"sensor.x", "sensor.watch"}
+    ).sections
+    content = study.content["house"]
+    assert content["trackers"] == []
+    assert content["areas"]["study"]["heating"] == {"climate": "climate.study"}
+    assert content["plans"][0]["items"][-1]["targets"] == []
+    assert all(i["entity"] for i in content["plans"][0]["items"])
+    assert "sensor.y" not in json.dumps(content)
+    assert room.sections[0].content["house"]["trackers"] == data["trackers"]
+    garden, silhouette = outer.content["house"]["plans"]
+    assert garden["building"] is None
+    assert silhouette["walls"]
+    assert not silhouette["rooms"]
+    assert not silhouette["items"]
+    assert len(outer.content["house"]["openings"]) == 2
+    assert not any(
+        "contact" in opening or "shutter" in opening
+        for opening in outer.content["house"]["openings"]
+    )

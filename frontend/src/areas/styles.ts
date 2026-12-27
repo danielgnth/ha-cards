@@ -149,8 +149,8 @@ export const areasStyles = css`
     --rp-icon-size: 16px;
   }
   .chip[aria-pressed="true"] {
-    background: rgba(3, 155, 229, 0.18);
-    color: #4ba3d8;
+    background: rgba(3, 155, 229, 0.16);
+    color: var(--ba-pri);
   }
   .lnk {
     display: inline-flex;
@@ -274,11 +274,11 @@ export const areasStyles = css`
   }
   .banner.err-box {
     border-color: rgba(219, 68, 55, 0.5);
-    color: #ff8a80;
+    color: var(--ba-danger);
   }
   .banner.ok-box {
     border-color: rgba(76, 175, 122, 0.45);
-    color: #7bd8a4;
+    color: var(--ba-ok);
   }
   a.lnk,
   a.btn-primary {

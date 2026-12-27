@@ -1,5 +1,4 @@
 import {
-  mdiCalendarCheckOutline,
   mdiChip,
   mdiLightbulbOutline,
   mdiMotionSensor,
@@ -15,7 +14,6 @@ import { type AreasTexts, formatText } from "./texts";
 
 const METRIC_ICON: Readonly<Record<DeviceMetric, string>> = {
   occupied: mdiMotionSensor,
-  in_use: mdiCalendarCheckOutline,
   lights_on: mdiLightbulbOutline,
   openings_open: mdiWindowClosedVariant,
   temperature: mdiThermometer,
@@ -26,8 +24,6 @@ function metricLabel(metric: DeviceMetric, texts: AreasTexts): string {
   switch (metric) {
     case "occupied":
       return texts.summary_occupied;
-    case "in_use":
-      return texts.summary_in_use;
     case "lights_on":
       return texts.summary_lights_on;
     case "openings_open":
@@ -49,7 +45,7 @@ function formatMetricValue(
   const entry = states.get(entityId) ?? source?.states[entityId];
   const raw = entry?.state;
   if (!raw || raw === "unknown" || raw === "unavailable") return "—";
-  if (metric === "occupied" || metric === "in_use") {
+  if (metric === "occupied") {
     return raw === "on" ? texts.summary_yes : texts.summary_no;
   }
   const unit = entry?.attributes["unit_of_measurement"];

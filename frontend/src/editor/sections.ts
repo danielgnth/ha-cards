@@ -8,14 +8,16 @@ import {
   mdiPalette,
   mdiWindowShutter,
 } from "@mdi/js";
-import { css, html, LitElement, type TemplateResult } from "lit";
+import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
-import { type Column, SECTIONS, type Section } from "#domain";
+import { SECTIONS, type Section } from "#domain";
 import { buttonReset } from "#ui";
+import { arranged, grouped, put, type Slot } from "./arrangement";
 import { editItems, shown } from "./draft";
 import type { Hass } from "./hass";
 import type { DraftItem, DraftSection, Sources } from "./protocol.generated";
+import type { EditorSection } from "./section";
 import type { EditorTexts } from "./texts";
 import "./list";
 import "./section";
@@ -30,6 +32,9 @@ const icons: Record<Section, string> = {
   status: mdiInformationOutline,
   cameras: mdiCctv,
 };
+
+const sideOf = (kind: Section) =>
+  ["lights", "scenes", "plan", "actions"].includes(kind) ? "left" : "right";
 
 @customElement("rp-editor-sections")
 export class EditorSections extends LitElement {
@@ -69,9 +74,12 @@ export class EditorSections extends LitElement {
   @property({ attribute: false }) ignored: readonly string[] = [];
 
   protected override render(): TemplateResult {
+    const { top, bottom } = grouped(this.sections);
     return html`
-      ${this.column("left")}
-      ${this.column("right")}
+      ${top.length ? this.list("top", top) : nothing}
+      ${this.list("left")}
+      ${this.list("right")}
+      ${bottom.length ? this.list("bottom", bottom) : nothing}
       <h3>${this.texts.add_section}</h3>
       <div class="add">
         ${SECTIONS.map(
@@ -89,8 +97,7 @@ export class EditorSections extends LitElement {
     return this.texts[kind === "climate" ? "heating" : kind];
   }
 
-  private column(side: Column): TemplateResult {
-    const sections = this.sections.filter((s) => s.column === side);
+  private list(side: Slot, sections = grouped(this.sections)[side]): TemplateResult {
     const rows = sections.map((s) => ({
       key: s.id,
       icon: icons[s.kind],
@@ -120,6 +127,8 @@ export class EditorSections extends LitElement {
               .sources=${this.sources}
               .hass=${this.hass}
               .ignored=${this.ignored}
+              .slotted=${side}
+              @section-placed=${this.move}
               @section-changed=${this.change}
               @lights-moved=${this.moveLights}
             ></rp-editor-section>
@@ -167,32 +176,28 @@ export class EditorSections extends LitElement {
   }
   private add(event: Event): void {
     const kind = (event.currentTarget as HTMLElement).dataset["kind"] as Section;
-    const column = ["lights", "scenes", "plan", "actions"].includes(kind) ? "left" : "right";
     let n = 1;
     while (this.sections.some((s) => s.id === `${kind}-${n}`)) n++;
-    this.announce([...this.sections, { kind, column, id: `${kind}-${n}` }]);
+    this.announce([...this.sections, { kind, column: sideOf(kind), id: `${kind}-${n}` }]);
   }
   private arrange(event: CustomEvent<readonly string[]>): void {
-    this.fill((event.currentTarget as HTMLElement).dataset["side"] as Column, event.detail);
+    const side = (event.currentTarget as HTMLElement).dataset["side"] as Slot;
+    this.announce(put(this.sections, side, event.detail));
   }
   private send({ detail }: CustomEvent<string>): void {
-    const other = this.sections.find((s) => s.id === detail)?.column === "left" ? "right" : "left";
-    this.fill(other, [detail, ...this.sections.filter((s) => s.column === other).map((s) => s.id)]);
+    const side = this.sections.find((s) => s.id === detail)?.column === "left" ? "right" : "left";
+    this.place(detail, side);
   }
-  private fill(column: Column, ids: readonly string[]): void {
-    const rows = ids.flatMap((id) =>
-      this.sections.filter((s) => s.id === id).map((s) => ({ ...s, column })),
-    );
-    this.announce([
-      ...rows,
-      ...this.sections.filter((s) => s.column !== column && !ids.includes(s.id)),
-    ]);
+  private move({ currentTarget, detail }: CustomEvent<Slot | "column">): void {
+    const { section } = currentTarget as EditorSection;
+    this.place(section.id, detail === "column" ? sideOf(section.kind) : detail);
+  }
+  private place(id: string, side: Slot): void {
+    const there = grouped(this.sections)[side].map((s) => s.id);
+    this.announce(put(this.sections, side, [id, ...there]));
   }
   private announce(rows: readonly DraftSection[]): void {
-    const detail = [
-      ...rows.filter((s) => s.column === "left"),
-      ...rows.filter((s) => s.column === "right"),
-    ];
+    const detail = arranged(grouped(rows));
     this.dispatchEvent(new CustomEvent("sections-changed", { detail }));
   }
 }

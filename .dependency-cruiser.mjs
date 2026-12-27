@@ -11,15 +11,17 @@ const ALLOWED = {
   popup: ["ui"],
   session: ["domain", "i18n"],
   gateway: ["domain", "session"],
-  features: ["floorplan", "domain", "i18n", "session", "ui", "popup"],
+  features: ["floorplan", "thermostat", "domain", "i18n", "session", "ui", "popup"],
   room: ["domain", "i18n", "session", "gateway", "features", "ui"],
   pairing: ["domain", "gateway", "ui"],
   offline: ["gateway", "ui"],
   lovelace: ["domain", "gateway", "room", "ui"],
   editor: ["domain", "gateway", "room", "ui"],
   floorplan: ["domain", "ui"],
-  areas: ["domain", "floorplan", "ui"],
-  entries: ["gateway", "room", "pairing", "offline", "lovelace", "editor", "areas"],
+  house3d: ["domain", "floorplan", "ui"],
+  thermostat: ["domain", "ui"],
+  areas: ["domain", "floorplan", "house3d", "thermostat", "ui"],
+  entries: ["gateway", "room", "pairing", "offline", "lovelace", "editor", "areas", "thermostat"],
 };
 
 /** npm packages that only some modules may use. */
@@ -36,9 +38,20 @@ const PACKAGES = {
     "lovelace",
     "editor",
     "floorplan",
+    "house3d",
+    "thermostat",
     "areas",
   ],
-  "@mdi/js": ["features", "popup", "offline", "editor", "floorplan", "areas"],
+  "@mdi/js": [
+    "features",
+    "popup",
+    "offline",
+    "editor",
+    "floorplan",
+    "house3d",
+    "thermostat",
+    "areas",
+  ],
 };
 
 const SRC = "^frontend/src";

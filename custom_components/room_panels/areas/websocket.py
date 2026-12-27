@@ -1,4 +1,4 @@
-"""Administrator commands for the Better Areas page."""
+"""Better Areas editor and thermostat commands."""
 
 from datetime import date
 from pathlib import Path
@@ -6,8 +6,10 @@ from typing import Any, get_args
 
 import probatio
 
+from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api as ws
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import STORAGE_DIR
 
 from .chauffage import convert, load
@@ -28,6 +30,11 @@ def async_register_areas(hass: HomeAssistant) -> None:
         handle_preview,
         handle_resume,
         handle_import,
+        handle_preset,
+        handle_hold,
+        handle_release,
+        handle_pause,
+        handle_thermostat,
     ):
         ws.async_register_command(hass, command)
 
@@ -164,6 +171,29 @@ def handle_resume(
     connection.send_result(msg["id"])
 
 
+@ws.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/areas/presets/set",
+        probatio.Required("area"): probatio.Any(str, None),
+        probatio.Required("preset"): str,
+        probatio.Required("temperature"): probatio.All(
+            probatio.Coerce(float), probatio.Range(min=0, max=100)
+        ),
+    }
+)
+@ws.require_admin
+@callback
+def handle_preset(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Change a temperature in Versatile Thermostat, at once."""
+    schedules = hass.data[DATA_AREAS].schedules
+    if schedules.set_preset(msg["area"], msg["preset"], msg["temperature"]):
+        connection.send_result(msg["id"])
+    else:
+        connection.send_error(msg["id"], "not_found", "Not in Versatile Thermostat")
+
+
 @ws.websocket_command({probatio.Required("type"): "room_panels/areas/schedules/import"})
 @ws.require_admin
 @ws.async_response
@@ -176,4 +206,107 @@ async def handle_import(
         connection.send_error(msg["id"], "not_found", "Chauffage is not installed")
         return
     house = hass.data[DATA_AREAS].snapshot()["house"]
+    if entries := hass.config_entries.async_entries("chauffage"):
+        data["options"] = entries[0].options
     connection.send_result(msg["id"], convert(data, house))
+
+
+def _thermostat(command: str, **options: Any) -> dict[Any, Any]:
+    return {
+        probatio.Required("type"): f"room_panels/areas/thermostat/{command}",
+        probatio.Required("entity_id"): cv.entity_domain("climate"),
+        **{probatio.Optional(k): v for k, v in options.items()},
+    }
+
+
+def _allowed(connection: ws.ActiveConnection, entity: str) -> bool:
+    return all(
+        connection.user.permissions.check_entity(entity, policy)
+        for policy in (POLICY_READ, POLICY_CONTROL)
+    )
+
+
+@ws.websocket_command(_thermostat("subscribe"))
+@callback
+def handle_thermostat(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Follow a single thermostat while the user may control it."""
+    runner = hass.data[DATA_AREAS].schedules
+    entity = msg["entity_id"]
+    key = msg["id"]
+    if not _allowed(connection, entity):
+        connection.send_error(key, "unauthorized", "Access denied")
+        return
+    last: object = object()
+
+    @callback
+    def send() -> None:
+        nonlocal last
+        result = runner.thermostat(entity) if _allowed(connection, entity) else None
+        if result != last:
+            last = result
+            connection.send_event(key, result)
+
+    connection.subscriptions[key] = runner.observe(send)
+    connection.send_result(key)
+    send()
+
+
+def _change(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    entity = msg["entity_id"]
+    key = msg["id"]
+    if not _allowed(connection, entity):
+        connection.send_error(key, "unauthorized", "Access denied")
+        return
+    runner = hass.data[DATA_AREAS].schedules
+    try:
+        area = runner.area_for(entity)
+        match msg["type"].rsplit("/", 1)[1]:
+            case "hold":
+                runner.hold(entity, msg)
+            case "release":
+                runner.resume("heating", area)
+            case "pause":
+                runner.pause(area, paused=msg["is_paused"])
+    except ValueError, OverflowError:
+        connection.send_error(key, "invalid", "Invalid heating schedule or hold")
+        return
+    connection.send_result(key)
+
+
+@ws.websocket_command(
+    _thermostat(
+        "hold",
+        value=str,
+        minutes=probatio.All(int, probatio.Range(min=1)),
+        until=probatio.Any(str, None),
+        end=probatio.In(["next"]),
+    )
+)
+@callback
+def handle_hold(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Set or extend a hold."""
+    _change(hass, connection, msg)
+
+
+@ws.websocket_command(_thermostat("release"))
+@callback
+def handle_release(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Release a hold."""
+    _change(hass, connection, msg)
+
+
+@ws.websocket_command({**_thermostat("pause"), probatio.Required("is_paused"): bool})
+@callback
+def handle_pause(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Pause or resume the area's schedule."""
+    _change(hass, connection, msg)

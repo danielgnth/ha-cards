@@ -1,18 +1,22 @@
 import type {
   AreaGroup,
   AreaInfo,
+  AreaSettings,
   House,
   Moment,
   ScheduleCondition,
   ScheduleDays,
+  ScheduleImport,
   ScheduleKind,
   ScheduleLayer,
   SchedulePart,
   ScheduleRow,
   SunEvent,
 } from "#domain";
+import { heatingValueColor } from "#thermostat";
 import { type AreasHass, entityFriendlyName } from "./hass";
-import { type AreasTexts, formatText } from "./texts";
+import { formatHeatingBarLabel } from "./schedule-heating";
+import { formatScheduleText, type ScheduleTexts } from "./schedule-texts";
 
 export const DAY_MINUTES = 1440;
 export const STEP_MINUTES = 5;
@@ -33,20 +37,18 @@ export const LAYER_COLORS: readonly string[] = [
   "#c49a6c",
 ];
 
-const PRESET_COLORS: Readonly<Record<string, string>> = {
-  comfort: "#b9701f",
-  eco: "#4c9f50",
-  frost: "#3f8fd2",
-  boost: "#e0533d",
-  home: "#c97a16",
-  sleep: "#6a6fc9",
-  activity: "#4c9f50",
-  away: "#6f7378",
-  none: "#6f7378",
-};
+export const ALL_WEEKDAYS: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
 
-const KNOWN_PRESETS = new Set(Object.keys(PRESET_COLORS));
-const ALL_WEEKDAYS: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
+/** What every week begins with. */
+const WORKDAYS_AND_WEEKEND: readonly (readonly number[])[] = [
+  [0, 1, 2, 3, 4],
+  [5, 6],
+];
+
+const usualWeek = (parts: readonly SchedulePart[]): ScheduleDays[] =>
+  WORKDAYS_AND_WEEKEND.map((days) => ({ days: [...days], parts: cloneParts(parts) }));
+
+export type DayQuickChoice = "every_day" | "weekdays_weekend" | "each_day";
 
 export interface TimelineSpan {
   readonly kind: "part" | "gap";
@@ -79,6 +81,21 @@ export interface ScheduleTarget {
 
 let scheduleIdCounter = 1;
 const makeScheduleId = (): string => `layer_${Date.now().toString(36)}_${scheduleIdCounter++}`;
+
+function cloneParts(parts: readonly SchedulePart[]): SchedulePart[] {
+  return parts.map((p) => ({
+    begin: { ...p.begin },
+    end: { ...p.end },
+    value: p.value,
+  }));
+}
+
+function cloneWeek(week: readonly ScheduleDays[]): ScheduleDays[] {
+  return week.map((entry) => ({
+    days: [...entry.days],
+    parts: cloneParts(entry.parts),
+  }));
+}
 
 export function snapMinute(minute: number, step = STEP_MINUTES): number {
   const clamped = Math.max(0, Math.min(DAY_MINUTES, minute));
@@ -132,16 +149,6 @@ export function normalizeMoment(moment: Moment): Moment {
   };
 }
 
-export function presetLabel(preset: string, texts: AreasTexts): string {
-  const key = `preset_${preset}` as keyof AreasTexts;
-  if (KNOWN_PRESETS.has(preset) && key in texts) return texts[key];
-  return preset ? preset.charAt(0).toUpperCase() + preset.slice(1) : preset;
-}
-
-export function presetColor(preset: string): string {
-  return PRESET_COLORS[preset] ?? "#6f7378";
-}
-
 export function shutterColor(value: string): string {
   const pos = Number(value);
   if (Number.isNaN(pos)) return "#5d6670";
@@ -150,112 +157,52 @@ export function shutterColor(value: string): string {
   return "#417491";
 }
 
-export function valueColor(kind: ScheduleKind, value: string): string {
-  if (kind === "heating") return presetColor(value);
-  if (kind === "shutters") return shutterColor(value);
-  return value === "on" ? "#0086ad" : "#5f5f5f";
+export function valueColor(
+  kind: ScheduleKind,
+  value: string,
+  temperature?: number | null,
+  unit?: string,
+): string {
+  if (kind === "heating") return heatingValueColor(value, temperature, unit);
+  return shutterColor(value);
 }
 
-export function valueLabel(kind: ScheduleKind, value: string, texts: AreasTexts): string {
-  if (kind === "heating") return presetLabel(value, texts);
-  if (kind === "shutters") {
-    const pos = Number(value);
-    if (pos === 100) return texts.sched_shutter_open;
-    if (pos === 0) return texts.sched_shutter_closed;
-    if (!Number.isNaN(pos)) return formatText(texts.sched_shutter_pos, { n: Math.round(pos) });
-    return value;
-  }
-  if (value === "on") return texts.sched_in_use_on;
-  if (value === "off") return texts.sched_in_use_off;
+export function valueLabel(
+  kind: ScheduleKind,
+  value: string,
+  texts: ScheduleTexts,
+  language = "en",
+): string {
+  if (kind === "heating") return formatHeatingBarLabel(value, texts, language);
+  const pos = Number(value);
+  if (pos === 100) return texts.sched_shutter_open;
+  if (pos === 0) return texts.sched_shutter_closed;
+  if (!Number.isNaN(pos))
+    return formatScheduleText(texts.sched_shutter_pos, { n: Math.round(pos) });
   return value;
 }
 
-const PREFERRED_PRESET_ORDER = [
-  "comfort",
-  "eco",
-  "frost",
-  "boost",
-  "home",
-  "away",
-  "sleep",
-  "activity",
-  "none",
-];
-
-function addClimatePresets(
-  found: Set<string>,
-  climateId: string | undefined,
-  source: AreasHass | undefined,
-): void {
-  if (!climateId) return;
-  const raw = source?.states[climateId]?.attributes["preset_modes"];
-  if (!Array.isArray(raw)) return;
-  for (const item of raw) {
-    if (typeof item === "string" && item) found.add(item);
-  }
-}
-
-function comparePresets(a: string, b: string): number {
-  const ia = PREFERRED_PRESET_ORDER.indexOf(a);
-  const ib = PREFERRED_PRESET_ORDER.indexOf(b);
-  if (ia !== -1 && ib !== -1) return ia - ib;
-  if (ia !== -1) return -1;
-  if (ib !== -1) return 1;
-  return a.localeCompare(b);
-}
-
-/** Collects the union of thermostat presets for a row target, plus any presets already used. */
-export function collectTargetPresets(
-  house: House,
-  target: string | null,
-  source: AreasHass | undefined,
-  extraUsed: readonly string[] = [],
-): string[] {
-  const found = new Set<string>();
-  for (const areaId of targetAreaIds(house, target)) {
-    addClimatePresets(found, house.areas[areaId]?.heating?.climate, source);
-  }
-  for (const used of extraUsed) {
-    if (used) found.add(used);
-  }
-  if (found.size === 0) return ["comfort", "eco", "frost", "boost"];
-  return [...found].sort(comparePresets);
-}
-
-function targetAreaIds(house: House, target: string | null): string[] {
-  if (target === null) return Object.keys(house.areas);
-  const group = house.groups.find((g) => g.id === target);
-  if (group) return [...group.areas];
-  return [target];
-}
-
-function matchingAreaIdsForKind(
-  house: House,
-  areas: readonly AreaInfo[],
-  kind: ScheduleKind,
-): Set<string> {
+function matchingAreaIdsForKind(house: House, kind: ScheduleKind): Set<string> {
   const ids = new Set<string>();
   if (kind === "heating") {
     for (const [id, settings] of Object.entries(house.areas)) {
       if (settings?.heating?.climate) ids.add(id);
     }
-  } else if (kind === "shutters") {
-    for (const opening of house.openings) {
-      if (opening.shutter) ids.add(opening.area);
-    }
   } else {
-    for (const area of areas) ids.add(area.id);
+    for (const opening of house.openings) {
+      if (opening.shutter && opening.area) ids.add(opening.area);
+    }
   }
   return ids;
 }
 
-/** Lists candidate areas and groups for a schedule kind, including any already referenced in rows. */
+/** Lists candidate areas and groups for a schedule kind. */
 export function scheduleTargetsForKind(
   house: House,
   areas: readonly AreaInfo[],
   kind: ScheduleKind,
 ): ScheduleTarget[] {
-  const areaMatches = matchingAreaIdsForKind(house, areas, kind);
+  const areaMatches = matchingAreaIdsForKind(house, kind);
   const useAll = areaMatches.size === 0;
   const result: ScheduleTarget[] = [];
   const seen = new Set<string>();
@@ -266,8 +213,7 @@ export function scheduleTargetsForKind(
     result.push({ id: area.id, name: area.name, isGroup: false });
   }
   for (const group of house.groups) {
-    const relevant =
-      kind === "in_use" || useAll || group.areas.some((member) => areaMatches.has(member));
+    const relevant = useAll || group.areas.some((member) => areaMatches.has(member));
     if (relevant && !seen.has(group.id)) {
       seen.add(group.id);
       result.push({ id: group.id, name: group.name, isGroup: true });
@@ -280,7 +226,7 @@ export function targetDisplayName(
   target: string | null,
   areas: readonly AreaInfo[],
   groups: readonly AreaGroup[],
-  texts: AreasTexts,
+  texts: ScheduleTexts,
 ): string {
   if (target === null) return texts.all_areas;
   return (
@@ -288,12 +234,12 @@ export function targetDisplayName(
   );
 }
 
-/** Formats a set of weekday numbers (0=Mon .. 6=Sun) concisely, e.g. "Mon–Fri" or "Sat, Sun". */
-export function formatDayGroup(days: readonly number[], texts: AreasTexts): string {
+/** Formats a set of weekday numbers (0=Mon .. 6=Sun) concisely, e.g. "Mon", "Tue–Fri", "Sat, Sun". */
+export function formatDayGroup(days: readonly number[], texts: ScheduleTexts): string {
   const sorted = [...new Set(days)].filter((d) => d >= 0 && d <= 6).sort((a, b) => a - b);
   if (sorted.length === 0) return "";
   if (sorted.length === 7) return texts.days_every;
-  const label = (d: number): string => texts[`day_${d}` as keyof AreasTexts];
+  const label = (d: number): string => texts[`day_${d}` as keyof ScheduleTexts];
   const runs: [number, number][] = [];
   for (const d of sorted) {
     const last = runs[runs.length - 1];
@@ -316,11 +262,34 @@ function partsSignature(parts: readonly SchedulePart[]): string {
   return JSON.stringify(parts);
 }
 
+/** Ensures every day belongs to at most one group, drops empty groups, and orders by first day. */
+export function normalizeWeek(week: readonly ScheduleDays[]): ScheduleDays[] {
+  const seen = new Set<number>();
+  const out: ScheduleDays[] = [];
+  for (const entry of week) {
+    const days = [...new Set(entry.days)]
+      .filter((d) => d >= 0 && d <= 6 && !seen.has(d))
+      .sort((a, b) => a - b);
+    if (days.length === 0) continue;
+    for (const d of days) seen.add(d);
+    out.push({ days, parts: entry.parts });
+  }
+  return out.sort((a, b) => (a.days[0] ?? 0) - (b.days[0] ?? 0));
+}
+
+/** Returns weekdays (0=Mon..6=Sun) not belonging to any group in `week`. */
+export function unassignedDays(week: readonly ScheduleDays[]): number[] {
+  const covered = new Set<number>();
+  for (const entry of week) {
+    for (const d of entry.days) covered.add(d);
+  }
+  return ALL_WEEKDAYS.filter((d) => !covered.has(d));
+}
+
 /** Merges day entries in a week whose parts are identical and sorts groups by first weekday. */
 export function joinEqualDays(week: readonly ScheduleDays[]): ScheduleDays[] {
   const groups = new Map<string, { days: number[]; parts: readonly SchedulePart[] }>();
-  for (const entry of week) {
-    if (entry.days.length === 0) continue;
+  for (const entry of normalizeWeek(week)) {
     const sig = partsSignature(entry.parts);
     const existing = groups.get(sig);
     if (existing) {
@@ -328,7 +297,7 @@ export function joinEqualDays(week: readonly ScheduleDays[]): ScheduleDays[] {
         if (!existing.days.includes(d)) existing.days.push(d);
       }
     } else {
-      groups.set(sig, { days: [...new Set(entry.days)], parts: entry.parts });
+      groups.set(sig, { days: [...entry.days], parts: entry.parts });
     }
   }
   return [...groups.values()]
@@ -339,24 +308,231 @@ export function joinEqualDays(week: readonly ScheduleDays[]): ScheduleDays[] {
     .sort((a, b) => (a.days[0] ?? 0) - (b.days[0] ?? 0));
 }
 
-/** Splits a single weekday out of its group into its own ScheduleDays entry (keeping its parts). */
-export function splitDayFromGroup(week: readonly ScheduleDays[], day: number): ScheduleDays[] {
+/** Finds indices of other groups in `week` that currently have identical parts to `groupIndex`. */
+export function findEqualDayGroups(week: readonly ScheduleDays[], groupIndex: number): number[] {
+  const source = week[groupIndex];
+  if (!source) return [];
+  const sig = partsSignature(source.parts);
+  const matches: number[] = [];
+  for (let i = 0; i < week.length; i++) {
+    if (i === groupIndex) continue;
+    const other = week[i];
+    if (other && partsSignature(other.parts) === sig) matches.push(i);
+  }
+  return matches;
+}
+
+/** Joins `sourceIndex` into `targetIndex`, keeping `targetIndex`'s parts. */
+export function mergeDayGroups(
+  week: readonly ScheduleDays[],
+  targetIndex: number,
+  sourceIndex: number,
+): ScheduleDays[] {
+  const target = week[targetIndex];
+  const source = week[sourceIndex];
+  if (!target || !source || targetIndex === sourceIndex) return [...week];
+  const next: ScheduleDays[] = [];
+  for (let i = 0; i < week.length; i++) {
+    if (i === sourceIndex) continue;
+    const entry = week[i];
+    if (!entry) continue;
+    if (i === targetIndex) {
+      next.push({
+        days: [...new Set([...target.days, ...source.days])].sort((a, b) => a - b),
+        parts: target.parts,
+      });
+    } else {
+      next.push(entry);
+    }
+  }
+  return normalizeWeek(next);
+}
+
+function removeDayFromGroup(
+  week: readonly ScheduleDays[],
+  groupIndex: number,
+  day: number,
+  allowUnassigned: boolean,
+): ScheduleDays[] {
+  const target = week[groupIndex];
+  if (!target) return [...week];
+  if (allowUnassigned) {
+    return normalizeWeek(
+      week
+        .map((entry, idx) =>
+          idx === groupIndex ? { ...entry, days: entry.days.filter((d) => d !== day) } : entry,
+        )
+        .filter((entry) => entry.days.length > 0),
+    );
+  }
+  if (target.days.length <= 1) return [...week];
+  return splitDaysOff(week, groupIndex, [day]);
+}
+
+function moveDayIntoGroup(
+  week: readonly ScheduleDays[],
+  groupIndex: number,
+  day: number,
+): ScheduleDays[] {
+  const next: ScheduleDays[] = [];
+  for (let i = 0; i < week.length; i++) {
+    const entry = week[i];
+    if (!entry) continue;
+    if (i === groupIndex) {
+      next.push({ days: [...entry.days, day].sort((a, b) => a - b), parts: entry.parts });
+    } else {
+      const remaining = entry.days.filter((d) => d !== day);
+      if (remaining.length > 0) next.push({ days: remaining, parts: entry.parts });
+    }
+  }
+  return normalizeWeek(next);
+}
+
+/**
+ * Toggles `day` inside group `groupIndex`:
+ * - If not in the group: moves `day` into this group and out of whichever other group had it.
+ * - If already in the group:
+ *   - When `allowUnassigned` (override): removes `day` from the group (leaving it unassigned).
+ *   - Otherwise (normal): splits `day` out into its own group (copying parts) if group has > 1 day.
+ */
+export function assignDayToGroup(
+  week: readonly ScheduleDays[],
+  groupIndex: number,
+  day: number,
+  allowUnassigned: boolean,
+): ScheduleDays[] {
+  const target = week[groupIndex];
+  if (!target || day < 0 || day > 6) return [...week];
+  return target.days.includes(day)
+    ? removeDayFromGroup(week, groupIndex, day, allowUnassigned)
+    : moveDayIntoGroup(week, groupIndex, day);
+}
+
+/**
+ * Splits `chosenDays` off into a new independent day group copied from `sourceGroupIndex`
+ * (or with `fallbackParts` when adding unassigned days in an override).
+ */
+export function splitDaysOff(
+  week: readonly ScheduleDays[],
+  sourceGroupIndex: number,
+  chosenDays: readonly number[],
+  fallbackParts: readonly SchedulePart[] = [],
+): ScheduleDays[] {
+  const picked = [...new Set(chosenDays)].filter((d) => d >= 0 && d <= 6).sort((a, b) => a - b);
+  if (picked.length === 0) return [...week];
+  const pickedSet = new Set(picked);
+  const source = week[sourceGroupIndex];
+  const templateParts = source ? cloneParts(source.parts) : cloneParts(fallbackParts);
+
   const next: ScheduleDays[] = [];
   for (const entry of week) {
-    if (!entry.days.includes(day) || entry.days.length <= 1) {
-      next.push(entry);
-      continue;
+    const remaining = entry.days.filter((d) => !pickedSet.has(d));
+    if (remaining.length > 0) {
+      next.push({ days: remaining, parts: entry.parts });
     }
-    next.push({
-      days: entry.days.filter((d) => d !== day),
-      parts: entry.parts,
-    });
-    next.push({
-      days: [day],
-      parts: entry.parts.map((p) => ({ begin: { ...p.begin }, end: { ...p.end }, value: p.value })),
-    });
   }
-  return next.sort((a, b) => (a.days[0] ?? 0) - (b.days[0] ?? 0));
+  next.push({ days: picked, parts: templateParts });
+  return normalizeWeek(next);
+}
+
+/** Applies a quick day-group choice: every day, weekdays + weekend, or each day. */
+export function applyDayQuickChoice(
+  week: readonly ScheduleDays[],
+  choice: DayQuickChoice,
+  allowUnassigned: boolean,
+): ScheduleDays[] {
+  const partsOf = (day: number): SchedulePart[] => {
+    const own = week.find((entry) => entry.days.includes(day));
+    const fallback = week[0];
+    return cloneParts(own?.parts ?? fallback?.parts ?? []);
+  };
+  if (choice === "every_day") {
+    const base = partsOf(0);
+    if (allowUnassigned && week.length === 0) return [];
+    return [{ days: [...ALL_WEEKDAYS], parts: base }];
+  }
+  if (choice === "weekdays_weekend") {
+    const weekdayParts = partsOf(0);
+    const weekendSource =
+      week.find((entry) => entry.days.includes(5)) ??
+      week.find((entry) => entry.days.includes(6)) ??
+      week[0];
+    const weekendParts = cloneParts(weekendSource?.parts ?? weekdayParts);
+    return [
+      { days: [0, 1, 2, 3, 4], parts: weekdayParts },
+      { days: [5, 6], parts: weekendParts },
+    ];
+  }
+  const days =
+    allowUnassigned && week.length > 0
+      ? ALL_WEEKDAYS.filter((d) => week.some((e) => e.days.includes(d)))
+      : ALL_WEEKDAYS;
+  return days.map((d) => ({ days: [d], parts: partsOf(d) }));
+}
+
+/** Updates only group `groupIndex` in `week`, never modifying any other day group. */
+export function updateGroupParts(
+  week: readonly ScheduleDays[],
+  groupIndex: number,
+  parts: readonly SchedulePart[],
+): ScheduleDays[] {
+  if (groupIndex < 0 || groupIndex >= week.length) return [...week];
+  return week.map((entry, idx) => (idx === groupIndex ? { ...entry, parts } : entry));
+}
+
+/** Copies the parts of `sourceGroupIndex` onto `targetDays` as an independent group. */
+export function copyDayGroupToDays(
+  week: readonly ScheduleDays[],
+  sourceGroupIndex: number,
+  targetDays: readonly number[],
+): ScheduleDays[] {
+  const source = week[sourceGroupIndex];
+  if (!source) return [...week];
+  const validTargets = [...new Set(targetDays)]
+    .filter((d) => d >= 0 && d <= 6 && !source.days.includes(d))
+    .sort((a, b) => a - b);
+  if (validTargets.length === 0) return [...week];
+  return splitDaysOff(week, sourceGroupIndex, validTargets);
+}
+
+/** Copies a whole row's week to one or more other targets in the same layer. */
+export function copyScheduleRow(
+  house: House,
+  layerId: string,
+  kind: ScheduleKind,
+  sourceTarget: string | null,
+  destinationTargets: readonly (string | null)[],
+): House {
+  const layer = house.schedules.find((l) => l.id === layerId);
+  const existing = layer?.rows[kind] ?? [];
+  const source = existing.find((r) => r.target === sourceTarget);
+  if (!layer || !source) return house;
+
+  const uniqueDests = [...new Set(destinationTargets)].filter((t) => t !== sourceTarget);
+  if (uniqueDests.length === 0) return house;
+
+  let nextRows = [...existing];
+  for (const dest of uniqueDests) {
+    const cloned = cloneWeek(source.week);
+    const idx = nextRows.findIndex((r) => r.target === dest);
+    if (idx >= 0) {
+      const current = nextRows[idx];
+      if (current) nextRows[idx] = { ...current, week: cloned };
+    } else {
+      const added: ScheduleRow = { target: dest, except_areas: [], week: cloned };
+      nextRows = dest === null ? [added, ...nextRows] : [...nextRows, added];
+    }
+  }
+  return updateScheduleLayer(house, layerId, { rows: { ...layer.rows, [kind]: nextRows } });
+}
+
+/** Splits a single weekday out of its group into its own ScheduleDays entry (keeping its parts). */
+export function splitDayFromGroup(week: readonly ScheduleDays[], day: number): ScheduleDays[] {
+  const idx = week.findIndex((entry) => entry.days.includes(day));
+  if (idx < 0) return [...week];
+  const entry = week[idx];
+  if (!entry || entry.days.length <= 1) return [...week];
+  return splitDaysOff(week, idx, [day]);
 }
 
 /** Toggles a weekday in the group containing `activeDay`: splits it out if present, joins it if not. */
@@ -365,30 +541,15 @@ export function toggleDayInGroup(
   activeDay: number,
   targetDay: number,
 ): { readonly week: ScheduleDays[]; readonly nextActiveDay: number } {
-  const current = week.find((entry) => entry.days.includes(activeDay));
+  const idx = week.findIndex((entry) => entry.days.includes(activeDay));
+  if (idx < 0) return { week: [...week], nextActiveDay: activeDay };
+  const current = week[idx];
   if (!current) return { week: [...week], nextActiveDay: activeDay };
-
-  if (current.days.includes(targetDay)) {
-    if (current.days.length <= 1) return { week: [...week], nextActiveDay: activeDay };
-    const split = splitDayFromGroup(week, targetDay);
-    return { week: split, nextActiveDay: targetDay };
-  }
-
-  const next: ScheduleDays[] = [];
-  for (const entry of week) {
-    if (entry === current) {
-      next.push({
-        days: [...entry.days, targetDay].sort((a, b) => a - b),
-        parts: entry.parts,
-      });
-    } else {
-      const remaining = entry.days.filter((d) => d !== targetDay);
-      if (remaining.length > 0) next.push({ days: remaining, parts: entry.parts });
-    }
-  }
+  const removing = current.days.includes(targetDay);
+  const next = assignDayToGroup(week, idx, targetDay, false);
   return {
-    week: next.sort((a, b) => (a.days[0] ?? 0) - (b.days[0] ?? 0)),
-    nextActiveDay: activeDay,
+    week: next,
+    nextActiveDay: removing && current.days.length > 1 ? targetDay : activeDay,
   };
 }
 
@@ -413,6 +574,18 @@ export function partitionDaysForRows(rows: readonly ScheduleRow[]): number[][] {
   return [...bySig.values()].sort((a, b) => (a[0] ?? 0) - (b[0] ?? 0));
 }
 
+/** Divides all weeks in the same places, so that rows can be shown day by day. */
+export function alignedRows(rows: readonly ScheduleRow[]): ScheduleRow[] {
+  const groups = partitionDaysForRows(rows);
+  return rows.map((row) => ({
+    ...row,
+    week: groups.flatMap((days) => {
+      const entry = row.week.find((e) => e.days.includes(days[0] ?? 0));
+      return entry ? [{ days, parts: entry.parts }] : [];
+    }),
+  }));
+}
+
 /** Updates parts for the shown `days`, splitting any broader day group first. */
 export function setPartsForDays(
   week: readonly ScheduleDays[],
@@ -434,7 +607,7 @@ export function setPartsForDays(
       next.push({ days: inside, parts });
     }
   }
-  const sorted = next.sort((a, b) => (a.days[0] ?? 0) - (b.days[0] ?? 0));
+  const sorted = normalizeWeek(next);
   return mergeEqual ? joinEqualDays(sorted) : sorted;
 }
 
@@ -540,10 +713,7 @@ function shiftMoment(moment: Moment, delta: number): Moment {
   };
 }
 
-/**
- * How far a whole part can move, in minutes. Neighbors that touch it get shorter or longer.
- * Nothing for a part between the edge of the day and a neighbor, which has only one handle.
- */
+/** How far a whole part can move, in minutes. Neighbors that touch it get shorter or longer. */
 export function moveRange(
   parts: readonly SchedulePart[],
   partIndex: number,
@@ -658,7 +828,6 @@ export function splitSpan(
   return { parts: coalesceParts(next), focusMinute: mid };
 }
 
-/** Keeps what is outside of a changed part. A neighbor shares its moment, so both follow the sun. */
 function cutAround(part: SchedulePart, changed: SchedulePart): SchedulePart[] {
   const [begin, end] = [resolveMomentMinute(changed.begin), resolveMomentMinute(changed.end)];
   const pieces: SchedulePart[] = [];
@@ -883,35 +1052,18 @@ export function starterNormalRow(
             { begin: { at: 6 * 60 + 30 }, end: { at: 22 * 60 }, value: dayVal },
             { begin: { at: 22 * 60 }, end: { at: DAY_MINUTES }, value: nightVal },
           ];
-    return { target: null, except_areas: [], week: [{ days: [...ALL_WEEKDAYS], parts }] };
+    return { target: null, except_areas: [], week: usualWeek(parts) };
   }
-  if (kind === "shutters") {
-    const sunrise: Moment = { at: 7 * 60, sun: "sunrise", not_before: 7 * 60 };
-    const sunset: Moment = { at: 18 * 60, sun: "sunset" };
-    return {
-      target: null,
-      except_areas: [],
-      week: [
-        {
-          days: [...ALL_WEEKDAYS],
-          parts: [
-            { begin: { at: 0 }, end: sunrise, value: "0" },
-            { begin: sunrise, end: sunset, value: "100" },
-            { begin: sunset, end: { at: DAY_MINUTES }, value: "0" },
-          ],
-        },
-      ],
-    };
-  }
+  const sunrise: Moment = { at: 7 * 60, sun: "sunrise", not_before: 7 * 60 };
+  const sunset: Moment = { at: 18 * 60, sun: "sunset" };
   return {
     target: null,
     except_areas: [],
-    week: [
-      {
-        days: [...ALL_WEEKDAYS],
-        parts: [{ begin: { at: 0 }, end: { at: DAY_MINUTES }, value: "on" }],
-      },
-    ],
+    week: usualWeek([
+      { begin: { at: 0 }, end: sunrise, value: "0" },
+      { begin: sunrise, end: sunset, value: "100" },
+      { begin: sunset, end: { at: DAY_MINUTES }, value: "0" },
+    ]),
   };
 }
 
@@ -934,27 +1086,12 @@ export function addScheduleRow(
   );
   const week: ScheduleDays[] =
     isNormal && target !== null && normalAll
-      ? normalAll.week.map((d) => ({
-          days: [...d.days],
-          parts: d.parts.map((p) => ({
-            begin: { ...p.begin },
-            end: { ...p.end },
-            value: p.value,
-          })),
-        }))
-      : isNormal
-        ? [
-            {
-              days: [...ALL_WEEKDAYS],
-              parts: [{ begin: { at: 0 }, end: { at: DAY_MINUTES }, value: defaultValue }],
-            },
-          ]
-        : [
-            {
-              days: [...ALL_WEEKDAYS],
-              parts: [{ begin: { at: 9 * 60 }, end: { at: 12 * 60 }, value: defaultValue }],
-            },
-          ];
+      ? cloneWeek(normalAll.week)
+      : usualWeek([
+          isNormal
+            ? { begin: { at: 0 }, end: { at: DAY_MINUTES }, value: defaultValue }
+            : { begin: { at: 9 * 60 }, end: { at: 12 * 60 }, value: defaultValue },
+        ]);
 
   const newRow: ScheduleRow = { target, except_areas: [], week };
   const nextRows = target === null ? [newRow, ...existing] : [...existing, newRow];
@@ -1033,13 +1170,55 @@ export function updateRowWeek(
   return updateScheduleLayer(house, layerId, { rows: { ...layer.rows, [kind]: nextRows } });
 }
 
+function definedNumbers(
+  source: Readonly<Partial<Record<string, number>>> | undefined,
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(source ?? {})) {
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
+function mergeImportedAreaPresets(
+  areas: House["areas"],
+  areaPresets: ScheduleImport["area_presets"] | undefined,
+): Record<string, AreaSettings> {
+  const next: Record<string, AreaSettings> = {};
+  for (const [id, settings] of Object.entries(areas)) {
+    if (settings !== undefined) next[id] = settings;
+  }
+  for (const [areaId, imported] of Object.entries(areaPresets ?? {})) {
+    const cleaned = definedNumbers(imported);
+    if (Object.keys(cleaned).length === 0) continue;
+    const prev = next[areaId] ?? {};
+    const prevHeating = prev.heating ?? {};
+    next[areaId] = {
+      ...prev,
+      heating: { ...prevHeating, presets: { ...(prevHeating.presets ?? {}), ...cleaned } },
+    };
+  }
+  return next;
+}
+
+/** Applies an imported Chauffage schedule, taking over schedules, presets, area presets, and by_hand. */
+export function applyScheduleImport(house: House, data: ScheduleImport): House {
+  return {
+    ...house,
+    schedules: data.schedules,
+    presets: { ...definedNumbers(house.presets), ...definedNumbers(data.presets) },
+    areas: mergeImportedAreaPresets(house.areas, data.area_presets),
+    by_hand: data.by_hand ?? house.by_hand,
+  };
+}
+
 /** Formats a ScheduleCondition in short plain words for the layers list. */
 export function formatCondition(
   condition: ScheduleCondition | null,
   areas: readonly AreaInfo[],
   groups: readonly AreaGroup[],
   source: AreasHass | undefined,
-  texts: AreasTexts,
+  texts: ScheduleTexts,
   language: string,
 ): string {
   if (!condition) return texts.sched_normal_when;
@@ -1048,38 +1227,39 @@ export function formatCondition(
     id ? targetDisplayName(id, areas, groups, texts) : "…";
   switch (condition.kind) {
     case "dates":
-      return formatText(texts.sched_when_dates, {
+      return formatScheduleText(texts.sched_when_dates, {
         from: formatShortDateTime(opts["from"], language),
         to: formatShortDateTime(opts["to"], language),
       });
     case "season":
-      return formatText(texts.sched_when_season, {
+      return formatScheduleText(texts.sched_when_season, {
         from: formatMonthDay(opts["from"], language),
         to: formatMonthDay(opts["to"], language),
       });
     case "calendar": {
       const calName = opts["entity"] ? entityFriendlyName(source, opts["entity"]) : "…";
       return opts["contains"]
-        ? formatText(texts.sched_when_calendar_contains, { text: opts["contains"], name: calName })
-        : formatText(texts.sched_when_calendar, { name: calName });
+        ? formatScheduleText(texts.sched_when_calendar_contains, {
+            text: opts["contains"],
+            name: calName,
+          })
+        : formatScheduleText(texts.sched_when_calendar, { name: calName });
     }
     case "manual":
       return texts.sched_cond_manual;
     case "state":
-      return formatText(texts.sched_when_state, {
+      return formatScheduleText(texts.sched_when_state, {
         entity: opts["entity"] ? entityFriendlyName(source, opts["entity"]) : "…",
         state: opts["state"] ?? "…",
       });
     case "occupied":
-      return formatText(texts.sched_when_occupied, { area: areaName(opts["area"]) });
+      return formatScheduleText(texts.sched_when_occupied, { area: areaName(opts["area"]) });
     case "unoccupied":
-      return formatText(texts.sched_when_unoccupied, { area: areaName(opts["area"]) });
-    case "in_use":
-      return formatText(texts.sched_when_in_use, { area: areaName(opts["area"]) });
+      return formatScheduleText(texts.sched_when_unoccupied, { area: areaName(opts["area"]) });
     case "nobody_home":
       return texts.sched_when_nobody_home;
     default:
-      return formatText(texts.sched_cond_unknown, { kind: condition.kind });
+      return formatScheduleText(texts.sched_cond_unknown, { kind: condition.kind });
   }
 }
 

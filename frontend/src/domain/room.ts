@@ -1,24 +1,56 @@
 import type { PlanBlock, Room, RoomEntity, RoomHeating, RoomSection } from "./protocol.generated";
+
 export function heatingEntityIds(heating: RoomHeating): string[] {
   const ids = [heating.climate?.entity, heating.temperature, heating.humidity];
   return ids.filter((id): id is string => Boolean(id));
 }
 
+function collectItemEntities(
+  items: PlanBlock["content"]["house"]["plans"][number]["items"],
+): string[] {
+  const out: string[] = [];
+  for (const item of items ?? []) {
+    if (item.entity && item.kind !== "light") out.push(item.entity);
+    for (const target of item.targets ?? []) {
+      if (target.x) out.push(target.x);
+      if (target.y) out.push(target.y);
+    }
+  }
+  return out;
+}
+
+function collectPlanEntityIds(house: PlanBlock["content"]["house"]): {
+  readonly indoorAreas: Set<string>;
+  readonly itemEntities: string[];
+} {
+  const indoorAreas = new Set<string>();
+  const itemEntities: string[] = [];
+  for (const plan of house.plans) {
+    for (const room of plan.rooms ?? []) {
+      if (room.kind === "room" && room.area) indoorAreas.add(room.area);
+    }
+    itemEntities.push(...collectItemEntities(plan.items));
+  }
+  return { indoorAreas, itemEntities };
+}
+
 export function planEntityIds({ content: { areas, house }, lights, covers }: PlanBlock): string[] {
-  const indoorAreas = new Set(
-    house.plans.flatMap((plan) =>
-      plan.rooms.filter((room) => !room.is_outdoors).map((room) => room.area),
-    ),
-  );
+  const { indoorAreas, itemEntities } = collectPlanEntityIds(house);
   const ids = [
     ...lights.map(id),
     ...covers.map(id),
+    ...itemEntities,
     house.alarm,
-    ...areas.flatMap((area) => [
-      area.temperature,
-      indoorAreas.has(area.id) ? area.occupancy : null,
-      house.areas[area.id]?.heating?.climate,
-    ]),
+    ...(house.trackers ?? []).map((t) => t.entity),
+    ...areas.flatMap((area) => {
+      const isIndoor = indoorAreas.has(area.id);
+      return [
+        area.temperature,
+        isIndoor ? area.occupancy : null,
+        house.areas[area.id]?.heating?.climate,
+        ...(isIndoor ? (house.areas[area.id]?.presence?.sensors ?? []) : []),
+      ];
+    }),
     ...house.openings.map((o) => o.contact),
   ];
   return ids.filter((entity): entity is string => Boolean(entity));
@@ -31,6 +63,7 @@ export function watchedEntityIds(room: Room): string[] {
   const ids = room.sections.flatMap(sectionIds);
   return [...new Set(ids)].sort();
 }
+
 function sectionIds(section: RoomSection): string[] {
   switch (section.kind) {
     case "lights":

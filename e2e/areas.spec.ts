@@ -72,18 +72,221 @@ test.afterEach(async ({ page }) => {
   });
 });
 
-test("draws a first plan from the areas of Home Assistant", async ({ page }) => {
-  await store(page, { areas: {}, groups: [], openings: [], plans: [] });
-  await button(page, "Start with my areas").click();
-  const plan = areas(page).locator("rp-floorplan");
-  await expect(plan).toBeVisible();
-  await expect(plan.getByText("Living Room")).toBeVisible();
+test("draws walls, divides them into rooms and places a device before choosing it", async ({
+  page,
+}, testInfo) => {
+  await store(page, { groups: [], openings: [], plans: [], trackers: [] });
+  await button(page, "Start with an empty floor").click();
+  const canvas = areas(page).locator("rp-plan-canvas");
+  await expect(canvas).toBeVisible();
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error("Not visible");
+  const click = async (x: number, y: number) => {
+    await page.mouse.move(box.x + x, box.y + y, { steps: 4 });
+    await page.mouse.down();
+    await page.mouse.up();
+  };
+  const tool = (name: string) =>
+    areas(page).getByRole("toolbar", { name: "Edit" }).getByRole("button", { name }).click();
+
+  // The wall tool is chosen already. Clicking the first corner again closes the outline.
+  await click(200, 200);
+  await click(700, 200);
+  await click(700, 550);
+  await click(200, 550);
+  await click(200, 200);
+  await click(450, 200);
+  await click(450, 550);
+  await page.keyboard.press("Enter");
+
+  await tool("Room");
+  await click(320, 380);
+  await areas(page).locator('.pick-btn[data-area="living_room"]').click();
+  await click(580, 380);
+  await areas(page).locator('.pick-btn[data-area="bedroom"]').click();
+
+  await tool("Device");
+  await click(320, 460);
+  await areas(page)
+    .locator("rp-entity-picker")
+    .getByRole("option", { name: /Ceiling/ })
+    .click();
+  await page.screenshot({ path: testInfo.outputPath("editor.png") });
+
   // Nothing is stored before saving.
   expect((await snapshot(page)).house["plans"]).toEqual([]);
   await button(page, "Save").click();
   await expect(button(page, "Save")).toHaveCount(0);
+  const [plan] = (await snapshot(page)).house["plans"] as [
+    { rooms: { area: string }[]; items: { entity: string }[] },
+  ];
+  expect(plan.rooms.map(({ area }) => area).sort()).toEqual(["bedroom", "living_room"]);
+  expect(plan.items.map(({ entity }) => entity)).toEqual(["light.ceiling"]);
+
   await open(page);
-  await expect(plan.getByText("Living Room")).toBeVisible();
+  await expect(areas(page).locator("rp-floorplan").getByText("Living Room")).toBeVisible();
+  await button(page, "3D").click();
+  await expect(areas(page).locator("rp-house-3d canvas")).toBeVisible();
+  await button(page, "2D").click();
+});
+
+test("a small roof is no obstacle, buildings turn, and floors begin with the walls below", async ({
+  page,
+}, testInfo) => {
+  const plans = async () =>
+    (await snapshot(page)).house as never as {
+      buildings: { id: string; angle?: number; roof?: { kind: string } }[];
+      plans: { name: string; level: number; walls: object[]; roofs: object[] }[];
+    };
+  await button(page, "Edit").click();
+  const topbar = areas(page).locator("rp-editor-topbar");
+  const inspector = areas(page).locator("rp-editor-inspector");
+  await topbar.getByRole("button", { name: "Upstairs" }).click();
+  await areas(page).getByRole("toolbar").getByRole("button", { name: "Small roof" }).click();
+  await areas(page).getByRole("button", { name: "Carport" }).click();
+  const lamp = areas(page).locator('rp-plan-canvas [data-hit="item"]').first();
+  const box = await lamp.boundingBox();
+  if (!box) throw new Error("Not visible");
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.click(x, y);
+  await expect(inspector.getByText("Support posts")).toBeVisible();
+  // What lies below it can still be chosen, and it can be deleted.
+  await page.mouse.click(x, y);
+  await expect(inspector.getByText("Support posts")).toHaveCount(0);
+  await expect(inspector.getByText("Desk").first()).toBeVisible();
+  await page.mouse.click(x, y + 40);
+  await expect(inspector.getByText("Support posts")).toBeVisible();
+  await page.keyboard.press("Delete");
+  await expect(areas(page).locator('rp-plan-canvas [data-hit="roof"]')).toHaveCount(0);
+
+  await topbar.getByRole("button", { name: "Add", exact: true }).click();
+  await topbar.getByRole("menuitem", { name: "Basement" }).click();
+  await topbar.getByRole("button", { name: "Add", exact: true }).last().click();
+  await inspector.getByRole("button", { name: "Move or turn the building" }).click();
+  const angle = inspector.getByRole("spinbutton", { name: /Rotation/ });
+  await angle.fill("30");
+  await angle.press("Enter");
+  const grip = await areas(page).locator('[data-grip="building-turn"] .grip-dot').boundingBox();
+  if (!grip) throw new Error("Not visible");
+  await page.mouse.move(grip.x + 5, grip.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(grip.x - 80, grip.y - 30, { steps: 6 });
+  await page.mouse.up();
+  await expect(angle).not.toHaveValue("30");
+
+  await topbar.getByRole("button", { name: "Roof" }).first().click();
+  await expect(areas(page).locator("rp-house-3d canvas")).toBeVisible();
+  await areas(page).locator("rp-editor-roof").getByRole("button", { name: "Hip" }).click();
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: testInfo.outputPath("roof.png") });
+  await button(page, "Save").click();
+  await expect(button(page, "Save")).toHaveCount(0);
+  const { buildings, plans: floors } = await plans();
+  expect(buildings[0]?.roof?.kind).toBe("hip");
+  expect((buildings[0]?.angle ?? 0) % 15).toBe(0);
+  expect(floors.find(({ level }) => level === -1)?.walls.length).toBeGreaterThan(3);
+});
+
+test("walls stay straight, balconies and windows change their size, and roofs carry panels", async ({
+  page,
+}, testInfo) => {
+  interface Point {
+    x: number;
+    y: number;
+  }
+  interface Floor {
+    level: number;
+    building: string | null;
+    walls: { begin: Point; end: Point }[];
+    rooms: { kind: string; railing?: string; outline: Point[] }[];
+  }
+  const drawn = async () =>
+    (await snapshot(page)).house as never as {
+      north: number;
+      buildings: { roof?: { color?: string; overhang?: number; parts?: { kind: string }[] } }[];
+      plans: Floor[];
+      openings: { id: string; place?: { width: number } }[];
+    };
+  const plan = areas(page).locator("rp-plan-canvas");
+  const topbar = areas(page).locator("rp-editor-topbar");
+  const pull = async (from: Locator, dx: number, dy: number, key?: string) => {
+    const box = await from.boundingBox();
+    if (!box) throw new Error("Not visible");
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    if (key) await page.keyboard.down(key);
+    await page.mouse.down();
+    await page.mouse.move(x + dx, y + dy, { steps: 6 });
+    await page.mouse.up();
+    if (key) await page.keyboard.up(key);
+  };
+  const before = await drawn();
+  await button(page, "Edit").click();
+  await topbar.getByRole("button", { name: "Ground floor" }).click();
+  // Whatever has been used last, a letter chooses a tool, and space moves the plan.
+  await areas(page).getByRole("toolbar").getByRole("button", { name: "Wall" }).click();
+  const hall = plan.getByText("Hall");
+  const was = await hall.boundingBox();
+  await pull(hall, 60, 20, "Space");
+  expect((await hall.boundingBox())?.x).toBeCloseTo((was?.x ?? 0) + 60, 0);
+  await page.keyboard.press("v");
+  await expect(
+    areas(page).getByRole("toolbar").getByRole("button", { name: "Select" }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  const opening = plan.locator('[data-hit="opening"] .hit-fill').first();
+  await opening.click();
+  const width = plan.locator(".grips-layer .dim-text");
+  const wide = await width.textContent();
+  await pull(plan.locator('[data-grip="opening-end"][data-extra="end"] .grip-dot'), -21, 4);
+  await expect(width).not.toHaveText(wide ?? "");
+
+  // An outer wall, which others divide into pieces.
+  await pull(plan.locator('[data-hit="wall"]').first(), 9, -33);
+
+  await topbar.getByRole("button", { name: "Upstairs" }).click();
+  const balcony = plan.locator(".ground-balcony");
+  await balcony.click();
+  await pull(plan.locator('[data-grip="poly-vertex"][data-extra="2"] .grip-dot'), -40, 45);
+  await areas(page).getByRole("combobox", { name: "Railing" }).selectOption("glass");
+
+  await topbar.getByRole("button", { name: "Outdoors" }).click();
+  await areas(page).getByRole("slider", { name: "North" }).focus();
+  await page.keyboard.press("ArrowRight");
+
+  await topbar.getByRole("button", { name: "Roof" }).first().click();
+  const roof = areas(page).locator("rp-editor-roof");
+  await expect(roof.locator("rp-house-3d canvas")).toBeVisible();
+  await page.waitForTimeout(600);
+  await roof.getByRole("button", { name: "Red" }).click();
+  await roof.getByRole("spinbutton", { name: /Overhang/ }).fill("0.8");
+  await roof.getByRole("button", { name: "Solar panels" }).click();
+  const picture = await roof.locator("rp-house-3d").boundingBox();
+  if (!picture) throw new Error("Not visible");
+  await page.mouse.click(picture.x + picture.width * 0.48, picture.y + picture.height * 0.4);
+  await roof.getByRole("spinbutton", { name: "Rows" }).fill("1");
+  await page.keyboard.press("Tab");
+  await page.screenshot({ path: testInfo.outputPath("panels.png") });
+  await button(page, "Save").click();
+  await expect(button(page, "Save")).toHaveCount(0);
+
+  const after = await drawn();
+  expect(after.north).toBe(before.north + 5);
+  expect(after.buildings[0]?.roof).toMatchObject({
+    color: "red",
+    overhang: 0.8,
+    parts: [{ kind: "solar", columns: 4, rows: 1 }],
+  });
+  const straight = after.plans.flatMap(({ walls }) => walls);
+  expect(straight.every(({ begin: a, end: b }) => a.x === b.x || a.y === b.y)).toBe(true);
+  const edited = after.plans.flatMap(({ rooms }) => rooms).find(({ kind }) => kind === "balcony");
+  expect(edited?.railing).toBe("glass");
+  const outline = edited?.outline ?? [];
+  expect(new Set(outline.map(({ x }) => x)).size).toBe(2);
+  expect(new Set(outline.map(({ y }) => y)).size).toBe(2);
+  expect(outline).not.toEqual(
+    before.plans.flatMap(({ rooms }) => rooms).find(({ kind }) => kind === "balcony")?.outline,
+  );
 });
 
 test("follows a light, and switches it on the plan", async ({ page }) => {
@@ -123,7 +326,7 @@ test("heats as scheduled, respects a change by hand, and moves no shutter", asyn
   await areas(page).getByText("What happens").click();
   await expect(areas(page).getByText(/Changed by hand/)).toBeVisible();
   expect(await preset()).toBe("away");
-  await button(page, "End").click();
+  await button(page, "Back to schedule").click();
   await expect.poll(preset).toBe(scheduled);
 });
 
@@ -144,7 +347,7 @@ test("moves a block of a schedule, and opens it from the result", async ({ page 
   await button(page, "Schedules").click();
   const bar = areas(page).locator("rp-schedule-bar").first();
   await bar.getByRole("button", { name: /Comfort/ }).click();
-  await expect(areas(page).getByText(/^Your usual week/)).toBeVisible();
+  await expect(areas(page).locator("rp-schedule-part-card")).toContainText("06:30 to 22:00");
 
   const block = bar.getByRole("button", { name: /Comfort/ });
   await expect(block).toHaveAttribute("aria-label", /06:30–22:00/);
@@ -316,12 +519,12 @@ test("focused text field survives an incoming save and preview reflects draft ed
     entity_id: "climate.heating",
     preset_mode: "away",
   });
-  await expect(button(page, "End")).toBeVisible();
+  await expect(button(page, "Back to schedule")).toBeVisible();
   await areas(page).getByRole("switch", { name: "My unsaved text" }).click();
   await expect(areas(page).getByText(/Trial preview/)).toBeVisible();
-  await expect(button(page, "End")).toHaveCount(0);
+  await expect(button(page, "Back to schedule")).toHaveCount(0);
   await button(page, "Back to now").click();
   await expect(areas(page).getByText(/Trial preview/)).toHaveCount(0);
-  await expect(button(page, "End")).toBeVisible();
+  await expect(button(page, "Back to schedule")).toBeVisible();
   await button(page, "Discard").click();
 });

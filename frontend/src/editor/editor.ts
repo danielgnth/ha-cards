@@ -6,6 +6,7 @@ import { type Connection, createGateway, type HomeAssistantGateway } from "#gate
 import { buttonReset, tokens } from "#ui";
 import { createEditorGateway, type EditorGateway, errorCode } from "./editor-gateway";
 import type { Hass } from "./hass";
+import type { LayoutKey } from "./layout";
 import type { RoomDraft } from "./protocol.generated";
 import type { Defaults } from "./shared-config";
 import { cardStyles } from "./styles";
@@ -94,7 +95,7 @@ export class RoomPanelsEditor extends LitElement {
       }
       .columns {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 512px);
+        grid-template-columns: minmax(0, 1fr) minmax(0, min(46%, 512px));
         align-items: start;
         gap: 16px;
       }
@@ -230,7 +231,7 @@ export class RoomPanelsEditor extends LitElement {
           ${this.renderTile(NEW_ROOM_KEY, texts.new_room, isLoaded && saved.length === 0 ? texts.empty : "")}
           ${this.renderTile(NEW_PAGE_KEY, texts.new_page, texts.new_page_help)}
         </nav>
-        <div class="columns">
+        <div class="columns" @layout-selected=${this.selectLayout}>
           ${defaults ? this.renderForm(defaults) : html`<div></div>`}
           ${this.renderSide()}
         </div>
@@ -284,6 +285,10 @@ export class RoomPanelsEditor extends LitElement {
         <rp-ripple></rp-ripple>
       </button>
     `;
+  }
+
+  private selectLayout({ detail }: CustomEvent<LayoutKey>) {
+    this.renderRoot.querySelector("rp-editor-preview")?.select(detail);
   }
 
   private renderSide(): TemplateResult {

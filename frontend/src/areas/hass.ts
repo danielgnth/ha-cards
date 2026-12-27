@@ -1,4 +1,12 @@
-import type { AreaInfo, EntityState, EntityStates, House, HouseHint } from "#domain";
+import type {
+  AreaInfo,
+  EntityState,
+  EntityStates,
+  House,
+  HouseHint,
+  ItemKind,
+  Opening,
+} from "#domain";
 
 export interface HassConnection {
   sendMessagePromise<T>(message: Record<string, unknown>): Promise<T>;
@@ -18,13 +26,16 @@ export interface HassDeviceEntry {
   readonly id: string;
   readonly name?: string | null;
   readonly name_by_user?: string | null;
+  readonly area_id?: string | null;
   readonly identifiers?: readonly (readonly [string, string])[];
 }
 
 export interface HassEntityRegistryEntry {
   readonly entity_id: string;
   readonly device_id?: string | null;
+  readonly area_id?: string | null;
   readonly translation_key?: string | null;
+  readonly platform?: string;
   readonly name?: string | null;
   readonly original_name?: string | null;
 }
@@ -33,6 +44,7 @@ export interface AreasHass {
   readonly connection: HassConnection;
   readonly locale: { readonly language: string };
   readonly config?: { readonly unit_system?: { readonly temperature?: string } };
+  readonly themes?: { readonly darkMode?: boolean };
   readonly states: Readonly<Record<string, RawEntityState | undefined>>;
   readonly devices?: Readonly<Record<string, HassDeviceEntry | undefined>>;
   readonly entities?: Readonly<Record<string, HassEntityRegistryEntry | undefined>>;
@@ -42,8 +54,7 @@ export function haTemperatureUnit(source: AreasHass | undefined): string {
   return source?.config?.unit_system?.temperature || "°C";
 }
 
-export type DeviceMetric =
-  "occupied" | "in_use" | "lights_on" | "openings_open" | "temperature" | "humidity";
+export type DeviceMetric = "occupied" | "lights_on" | "openings_open" | "temperature" | "humidity";
 
 export interface AreaDeviceEntity {
   readonly metric: DeviceMetric;
@@ -85,7 +96,19 @@ function addDeviceEntityIds(
   }
 }
 
-/** Collects every entity id referenced by a house, its areas, hints, and area devices. */
+function addPlanItemIds(ids: Set<string>, house: House): void {
+  for (const plan of house.plans) {
+    for (const item of plan.items ?? []) {
+      addIfPresent(ids, item.entity);
+      for (const target of item.targets ?? []) {
+        addIfPresent(ids, target.x);
+        addIfPresent(ids, target.y);
+      }
+    }
+  }
+}
+
+/** Collects every entity id referenced by a house, its areas, trackers, hints, and area devices. */
 export function collectHouseEntityIds(
   house: House,
   areas: readonly AreaInfo[],
@@ -94,6 +117,9 @@ export function collectHouseEntityIds(
 ): Set<string> {
   const ids = new Set<string>();
   addIfPresent(ids, house.alarm);
+  // Where the light comes from in 3D.
+  ids.add("sun.sun");
+  for (const tracker of house.trackers ?? []) addIfPresent(ids, tracker.entity);
   for (const area of areas) {
     addIfPresent(ids, area.temperature);
     addIfPresent(ids, area.humidity);
@@ -108,9 +134,7 @@ export function collectHouseEntityIds(
     addIfPresent(ids, opening.contact);
     addIfPresent(ids, opening.shutter);
   }
-  for (const plan of house.plans) {
-    for (const item of plan.items) ids.add(item.entity);
-  }
+  addPlanItemIds(ids, house);
   for (const hint of hints) {
     if (hint.subject.includes(".")) ids.add(hint.subject);
   }
@@ -118,10 +142,9 @@ export function collectHouseEntityIds(
   return ids;
 }
 
-const AREA_METRICS: readonly DeviceMetric[] = ["occupied", "in_use", "lights_on", "openings_open"];
+const AREA_METRICS: readonly DeviceMetric[] = ["occupied", "lights_on", "openings_open"];
 const GROUP_METRICS: readonly DeviceMetric[] = [
   "occupied",
-  "in_use",
   "lights_on",
   "openings_open",
   "temperature",
@@ -132,7 +155,6 @@ function metricOfEntity(entry: HassEntityRegistryEntry): DeviceMetric | undefine
   const key = entry.translation_key;
   if (
     key === "occupied" ||
-    key === "in_use" ||
     key === "lights_on" ||
     key === "openings_open" ||
     key === "temperature" ||
@@ -181,6 +203,15 @@ export function findAreaDevice(
     href: `/config/devices/device/${device.id}`,
     entities: ordered,
   };
+}
+
+/** Resolves the Home Assistant area id of `entityId` via the entity or its parent device. */
+export function entityHaAreaId(source: AreasHass | undefined, entityId: string): string | null {
+  const entry = source?.entities?.[entityId];
+  if (!entry) return null;
+  if (entry.area_id) return entry.area_id;
+  if (entry.device_id) return source?.devices?.[entry.device_id]?.area_id ?? null;
+  return null;
 }
 
 function hasAnyChange(
@@ -243,7 +274,11 @@ function matchesFilter(
   return typeof dc === "string" && classSet.has(dc);
 }
 
-/** Lists entities matching `domains` (and optional `deviceClasses`) for fallback pickers. */
+/** Whether an entity only sums up what others know, such as those of an area. */
+const isOwn = (source: AreasHass, id: string): boolean =>
+  source.entities?.[id]?.platform === "room_panels";
+
+/** Lists entities matching `domains` (and optional `deviceClasses`). */
 export function listDomainEntities(
   source: AreasHass | undefined,
   domains: readonly string[],
@@ -254,11 +289,62 @@ export function listDomainEntities(
   const classSet = deviceClasses ? new Set(deviceClasses) : undefined;
   const options: EntityOption[] = [];
   for (const [id, raw] of Object.entries(source.states)) {
-    if (!matchesFilter(id, raw, domainSet, classSet)) continue;
+    if (!matchesFilter(id, raw, domainSet, classSet) || isOwn(source, id)) continue;
     const friendly = raw.attributes["friendly_name"];
     options.push({ id, name: typeof friendly === "string" && friendly ? friendly : id });
   }
   return options.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Lists candidate entities appropriate for a placed `PlanItem` kind. */
+export function listItemEntities(source: AreasHass | undefined, kind: ItemKind): EntityOption[] {
+  switch (kind) {
+    case "light":
+      // Most switches are not lamps, so they come after all lights.
+      return [...listDomainEntities(source, ["light"]), ...listDomainEntities(source, ["switch"])];
+    case "motion":
+      return uniqueOrdered([
+        ...listDomainEntities(source, ["binary_sensor"], ["motion", "occupancy", "presence"]),
+        ...listDomainEntities(source, ["binary_sensor"]),
+      ]);
+    case "presence":
+      return uniqueOrdered([
+        ...listDomainEntities(source, ["binary_sensor"], ["occupancy", "presence", "motion"]),
+        ...listDomainEntities(source, ["binary_sensor"]),
+      ]);
+    case "bluetooth":
+      return listDomainEntities(source, ["sensor", "binary_sensor", "device_tracker"]);
+    case "thermostat":
+      return listDomainEntities(source, ["climate"]);
+    case "sensor":
+      return listDomainEntities(source, ["sensor", "binary_sensor"]);
+    case "camera":
+      return listDomainEntities(source, ["camera"]);
+    case "device":
+      return listDomainEntities(source, [
+        "switch",
+        "fan",
+        "media_player",
+        "lock",
+        "vacuum",
+        "humidifier",
+        "water_heater",
+        "cover",
+        "button",
+        "light",
+      ]);
+  }
+}
+
+function uniqueOrdered(items: readonly EntityOption[]): EntityOption[] {
+  const seen = new Set<string>();
+  const out: EntityOption[] = [];
+  for (const item of items) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    out.push(item);
+  }
+  return out;
 }
 
 /** Lists presence sensor candidates: motion/occupancy/presence first, then media players and device trackers. */
@@ -271,6 +357,14 @@ export function listPresenceEntities(source: AreasHass | undefined): EntityOptio
   const secondary = listDomainEntities(source, ["media_player", "device_tracker"]);
   return [...primary, ...secondary];
 }
+
+/** What the other openings have in the same place already. */
+export const usedBy = (
+  house: House,
+  opening: Opening,
+  field: "contact" | "shutter",
+): ReadonlySet<string> =>
+  new Set(house.openings.flatMap((other) => (other.id === opening.id ? [] : (other[field] ?? []))));
 
 export function entityFriendlyName(source: AreasHass | undefined, entityId: string): string {
   const friendly = source?.states[entityId]?.attributes["friendly_name"];

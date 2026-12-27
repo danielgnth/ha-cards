@@ -52,27 +52,27 @@ other controls too. Save to update open displays.
 Under **Customize the whole panel**, choose **Global** or **This room** for language, spacing, button
 sizes, clock, presets, notifications and tabs. Each panel has its own section order.
 
-| Setting                                   | Use                                                                                                                                         |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Area                                      | The home area of this display determines which open windows count as elsewhere.                                                             |
-| Arrangement                               | Drag the sections within and between two columns. Narrow displays show the left column first, then the right one                            |
-| Spacing                                   | At the very top, between the sections, and above popups that fill the display                                                               |
-| Button sizes                              | Of the buttons next to headings, such as “All off”, and of the tabs. Text and icons grow with them                                          |
-| Language                                  | Of the displays: German, English, or the one of Home Assistant (**Settings → System → General**). Also applies to tabs                      |
-| Clock                                     | In the top right, in the time zone of Home Assistant                                                                                        |
-| Scenes                                    | Order, name, icon and color can be set for each scene. The one activated last is highlighted, no matter how it was activated                |
-| Lights                                    | Lights, and switches such as smart plugs with a lamp. A switch looks and works like a light without a dimmer                                |
-| Light sections                            | Such as one for the ceiling and one for a corner, below each other, with a name and buttons of their own                                    |
-| Shutters                                  | The popup offers the favorite positions chosen in Home Assistant's own popup, or 75%, 50% and 25%                                           |
-| Buttons for all lights                    | “All off” and “All on” next to the heading. Can be left out                                                                                 |
-| Only the heading and buttons              | Hides the lights or the shutters. A tap on the heading shows them in a popup                                                                |
-| More buttons for all shutters             | Scenes, scripts, automations or buttons that move the shutters to other positions                                                           |
-| Other shutters for open all and close all | Only if these differ from the ones shown, for example slower variants                                                                       |
-| Heating sections                          | Each area gets a block with its thermostat and the temperature and humidity sensors set in Home Assistant. You can override the sensors.    |
-| Target next to the temperature            | What the thermostat heats to, in the heading of the heating. On unless switched off                                                         |
-| Presets                                   | Which presets to show, and in which order                                                                                                   |
-| Tabs                                      | Buttons at the top that open other rooms. For things outside the room, such as the garden, add a room for them and hide it from the sidebar |
-| Names on tabs                             | Or only icons. A room can have a shorter name for its tab, in its general settings                                                          |
+| Setting                                   | Use                                                                                                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Area                                      | The home area of this display determines which open windows count as elsewhere.                                                                         |
+| Arrangement                               | Drag the sections within and between two columns. Narrow displays show the left column first, then the right one. A section can also be as wide as both |
+| Spacing                                   | At the very top, between the sections, and above popups that fill the display                                                                           |
+| Button sizes                              | Of the buttons next to headings, such as “All off”, and of the tabs. Text and icons grow with them                                                      |
+| Language                                  | Of the displays: German, English, or the one of Home Assistant (**Settings → System → General**). Also applies to tabs                                  |
+| Clock                                     | In the top right, in the time zone of Home Assistant                                                                                                    |
+| Scenes                                    | Order, name, icon and color can be set for each scene. The one activated last is highlighted, no matter how it was activated                            |
+| Lights                                    | Lights, and switches such as smart plugs with a lamp. A switch looks and works like a light without a dimmer                                            |
+| Light sections                            | Such as one for the ceiling and one for a corner, below each other, with a name and buttons of their own                                                |
+| Shutters                                  | The popup offers the favorite positions chosen in Home Assistant's own popup, or 75%, 50% and 25%                                                       |
+| Buttons for all lights                    | “All off” and “All on” next to the heading. Can be left out                                                                                             |
+| Only the heading and buttons              | Hides the lights or the shutters. A tap on the heading shows them in a popup                                                                            |
+| More buttons for all shutters             | Scenes, scripts, automations or buttons that move the shutters to other positions                                                                       |
+| Other shutters for open all and close all | Only if these differ from the ones shown, for example slower variants                                                                                   |
+| Heating sections                          | Each area gets a block with its thermostat and the temperature and humidity sensors set in Home Assistant. You can override the sensors.                |
+| Target next to the temperature            | What the thermostat heats to, in the heading of the heating. On unless switched off                                                                     |
+| Presets                                   | Which presets to show, and in which order                                                                                                               |
+| Tabs                                      | Buttons at the top that open other rooms. For things outside the room, such as the garden, add a room for them and hide it from the sidebar             |
+| Names on tabs                             | Or only icons. A room can have a shorter name for its tab, in its general settings                                                                      |
 
 ### Floor plan
 
@@ -131,23 +131,33 @@ A notification cannot wake up a display whose screen is off.
 The second entry in the sidebar holds what is where in your home. Panels, schedules and automations
 build on it. Name, icon, floor, temperature and humidity of an area stay in Home Assistant itself.
 
-**Start with my areas** lays out your floors and areas and fills in lights, thermostats, motion sensors,
-windows and shutters. Drag the rooms to where they are, then save. Outdoors belongs to the ground floor,
-so house, garage and garden line up.
+**Plan** is a drawing board with its tools on the left: draw the walls, divide the rooms with more walls,
+then say which area each room is. Every floor has its own plan, any building can have several, and
+outdoors is a plan of its own around all of them.
 
-- **Windows and doors** have a width, one or two sashes, and a side to which they open. Give them their
-  contact and their shutter. The ring around a shutter shows how far it is closed.
+- **Windows, doors and garage doors** go onto a wall. Choose their contact and shutter afterwards. The
+  ring around a shutter shows how far it is closed.
+- **Devices** are placed first, then you choose which one it is: lights, thermostats, motion sensors,
+  mmWave radars and Bluetooth receivers.
+- **People and watches** appear where they are, from a radar with coordinates, from
+  [Bermuda](https://github.com/agittins/bermuda), or as the room that a sensor names.
+- **Furniture, stairs, trees, balconies and carports**, and the small roof above the entrance.
+- **Every building has a roof**, which follows its walls. Choose its shape, color, pitch and overhang, and place solar
+  panels, chimneys and roof windows on it. Turn whole buildings on the plot.
+- **Set where north is**, and the sun shines through your windows as it does right now.
+- **New floors** begin with the walls of the one below. Basements work as well.
+- **2D or 3D**, with the lights as they are right now. A tap switches one.
 - **Combine areas** that belong together, such as a guest room and its bathroom. Schedules, panels and
   automations can use them like one.
-- **Each area gets a device** with entities for automations: occupied, lights on, open windows, in use.
-- **To sort out** lists what is missing, such as a window without a contact.
-- **Plugins** switch parts on and off. **Alarm** shows which windows are secured and whether it is armed,
-  **In use** knows when an area is used at all.
+- **Each area gets a device** with entities for automations: occupied, lights on, open windows, and a
+  switch for its heating schedule.
 
 ### Schedules
 
-Heating, shutters and “in use” have one normal week. Set it once for all areas, and give only those a row
-of their own that differ.
+Heating and shutters have one normal week, divided as you like, such as Monday, Tuesday to Friday,
+Saturday and Sunday. Set it once for all areas, and give only those a row of their own that differ.
+Look at it room by room, or day by day with all rooms below each other.
+Heating takes a preset, a temperature, or off.
 
 **Overrides** hold nothing but what is different: _Winter_ closes the shutters at sunset, _Guests_ heats the
 guest room. They apply between dates, in a season, by a calendar, by a switch, or depending on your home.
@@ -156,8 +166,13 @@ result and where it comes from.
 
 - Shutters only move when something changes, never because you saved or restarted.
 - A shutter does not close while the contact of its door says that it is open.
-- Heating that you change by hand stays for two hours, or until you end that on the page.
-- While an area is not in use, it can have a preset and a shutter position of its own.
+- Heating that you change by hand stays for a while, and then the schedule goes on. How long is set once
+  for the house.
+- The popup of a thermostat shows the rest of the day below its dial, in Home Assistant and on displays.
+  There you extend a change by hand, keep it until the next part of the schedule, or end it.
+- With a [Versatile Thermostat](https://github.com/jmcollin78/versatile_thermostat), the temperatures of
+  the presets are its own numbers. Change them on either side. An override can change them while it applies.
+- `room_panels.hold_heating` and `room_panels.resume_heating` do the same in automations.
 
 If you use [Chauffage](https://github.com/armellarcier/ha-chauffage), the page offers to take over its weeks.
 Pause it for these thermostats before you save, or both will work against each other.

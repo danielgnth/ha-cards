@@ -86,7 +86,7 @@ export class RoomView extends LiveElement {
   protected override render(): TemplateResult {
     const { home } = this;
     return html`
-      <div class="page" style=${home ? measures(home) : nothing}>
+      <div part="page" class="page" style=${home ? measures(home) : nothing}>
         ${home ? this.renderTop(home) : nothing}
         <rp-room-content
           .gateway=${this.gateway}

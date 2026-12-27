@@ -1,31 +1,35 @@
 import {
+  mdiGarage,
+  mdiHomeOutline,
   mdiLightbulbOutline,
   mdiMotionSensor,
-  mdiPencilOutline,
-  mdiPlus,
+  mdiRedo,
   mdiThermometer,
-  mdiTrashCanOutline,
+  mdiTreeOutline,
   mdiUndo,
+  mdiWall,
   mdiWindowClosedVariant,
 } from "@mdi/js";
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import {
   type AreaInfo,
+  type Building,
   type EntityStates,
   type FloorInfo,
   type House,
   type HouseHint,
-  type OpeningKind,
+  isOutdoorsPlan,
   type Plan,
   type PlanViewTarget,
   type PluginKey,
+  roofOf,
   type ScheduleKind,
   type ScheduleState,
-  viewBounds,
 } from "#domain";
 import { ALL_LAYERS, type FloorplanLayers, type FloorplanSelection } from "#floorplan";
 import { buttonReset, tokens } from "#ui";
+import { type EditorTool, roofBuilding, roofPlanId } from "./editor-types";
 import {
   type AreaRegistryUpdate,
   createHouseGateway,
@@ -35,62 +39,58 @@ import {
 import {
   type AreasHass,
   collectHouseEntityIds,
-  entityFriendlyName,
   extractRelevantStates,
   haTemperatureUnit,
-  listDomainEntities,
   type RawEntityState,
 } from "./hass";
 import {
   addAreaGroup,
-  addLightToPlan,
-  addOpeningToPlan,
   addPlan,
-  addRoomToPlan,
   applyDraftHouse,
-  moveLightArea,
-  placeOpeningOnPlan,
-  removeLightFromPlan,
-  removePlan,
-  removeRoomFromPlan,
-  renamePlan,
+  ensureOutdoorsPlan,
   setAlarmEntity,
   togglePlugin,
-  unplaceOpening,
 } from "./house-edits";
 import { type HouseStore, sessionHouseStore } from "./house-store";
-import type { EditHouseDetail, LightMovedAreaDetail } from "./plan-editor-overlay";
 import { areasStyles } from "./styles";
-import { type AreasTexts, areasErrorText, formatText, textsFor } from "./texts";
+import { type AreasTexts, areasErrorText, textsFor } from "./texts";
 import "./detail-panel";
 import "./overview-panel";
-import "./plan-editor-overlay";
+import "./plan-editor";
 import "./plan-start";
 import "./plugins-view";
 import "./schedules-view";
 
 type SectionTab = "plan" | "schedules" | "plugins";
-
-type FloorAction =
-  | { readonly kind: "add" }
-  | { readonly kind: "rename"; readonly planId: string }
-  | { readonly kind: "remove"; readonly planId: string };
+type ViewDimension = "2d" | "3d";
 
 interface Notice {
   readonly kind: "ok" | "err";
   readonly text: string;
 }
 
-interface PendingLightMove {
-  readonly entity: string;
-  readonly fromAreaId: string;
-  readonly toAreaId: string;
+const VIEW_DIM_KEY = "rp-areas-view-dimension";
+
+function loadViewDimension(): ViewDimension {
+  try {
+    return window.localStorage.getItem(VIEW_DIM_KEY) === "3d" ? "3d" : "2d";
+  } catch {
+    return "2d";
+  }
+}
+
+function saveViewDimension(dim: ViewDimension): void {
+  try {
+    window.localStorage.setItem(VIEW_DIM_KEY, dim);
+  } catch {
+    // Ignore storage quota / private mode failures.
+  }
 }
 
 /**
  * The Better Areas sidebar page (`room-panels-areas`).
- * Hosts Plan (Live/Edit floor plan, area & group overview, hints, and details),
- * a hidden Schedules placeholder, and Plugins switches.
+ * Hosts Live (2D floorplan + on-demand 3D view + area overview/details),
+ * Edit (wall-based architectural floor plan editor), Schedules, and Plugins.
  */
 @customElement("room-panels-areas")
 export class RoomPanelsAreas extends LitElement {
@@ -109,9 +109,13 @@ export class RoomPanelsAreas extends LitElement {
         line-height: 1.4;
       }
       .shell {
-        max-width: 1400px;
+        max-width: 1440px;
         margin: 0 auto;
         padding: 0 16px 32px;
+      }
+      .shell.editing {
+        max-width: 100%;
+        padding: 0 12px 12px;
       }
       header {
         display: flex;
@@ -119,7 +123,7 @@ export class RoomPanelsAreas extends LitElement {
         align-items: center;
         gap: 4px 20px;
         min-height: var(--header-height, 56px);
-        margin-bottom: 14px;
+        margin-bottom: 12px;
         border-bottom: 1px solid var(--ba-line);
       }
       .brand {
@@ -168,11 +172,65 @@ export class RoomPanelsAreas extends LitElement {
         gap: 8px 16px;
         margin-bottom: 12px;
       }
+      .bar-left,
+      .bar-right {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      .bld-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px;
+        border-radius: 18px;
+        background: var(--ba-soft);
+      }
+      .bld-tag {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 0 6px 0 10px;
+        color: var(--ba-sub);
+        font-size: 12px;
+        font-weight: 500;
+        --rp-icon-size: 15px;
+      }
+      .bld-sep {
+        color: var(--ba-sub);
+        opacity: 0.45;
+      }
+      .plan-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 30px;
+        padding: 0 12px;
+        border-radius: 15px;
+        color: var(--ba-sub);
+        font-size: 13px;
+        font-weight: 500;
+        white-space: nowrap;
+        --rp-icon-size: 15px;
+      }
+      .plan-pill.standalone {
+        background: var(--ba-soft);
+      }
+      .plan-pill[aria-pressed="true"] {
+        background: var(--ba-pri);
+        color: #ffffff;
+      }
       .plan-layout {
         display: block;
       }
       .plan-left {
         min-width: 0;
+      }
+      .view-3d {
+        display: block;
+        width: 100%;
+        height: 540px;
       }
       .tools {
         display: flex;
@@ -202,8 +260,7 @@ export class RoomPanelsAreas extends LitElement {
           gap: 0 16px;
           align-items: start;
         }
-        .plan-layout > .bar,
-        .plan-layout > .floor-panel {
+        .plan-layout > .bar {
           grid-column: 1 / -1;
         }
         .info-grid {
@@ -211,54 +268,18 @@ export class RoomPanelsAreas extends LitElement {
           margin-top: 0;
         }
       }
-      .bar-left {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 6px 12px;
-      }
-      .floor-panel {
-        margin-bottom: 12px;
-      }
-      .floor-form {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px;
-      }
-      .floor-input {
-        width: auto;
-        min-width: 180px;
-        flex: 1;
-        max-width: 280px;
-      }
-      .floor-chips {
-        margin-bottom: 10px;
-      }
-      .btn-danger {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: 6px;
-        height: 34px;
-        padding: 0 14px;
-        border-radius: 17px;
-        background: var(--ba-danger);
-        color: #ffffff;
-        font-size: 13px;
-        font-weight: 500;
-        white-space: nowrap;
+      @media (max-width: 720px) {
+        .shell.editing {
+          padding: 0;
+        }
+        .view-3d {
+          height: 360px;
+        }
       }
       .loading {
         padding: 40px 16px;
         color: var(--ba-sub);
         text-align: center;
-      }
-      .add-light-select {
-        height: 32px;
-        width: auto;
-        max-width: 170px;
-        font-size: 13px;
       }
     `,
   ];
@@ -269,14 +290,18 @@ export class RoomPanelsAreas extends LitElement {
 
   @state() private tab: SectionTab = "plan";
   @state() private mode: "live" | "edit" = "live";
-  @state() private viewKey = "";
+  @state() private dimension: ViewDimension = loadViewDimension();
+  @state() private house3dLoaded = false;
+  @state() private activePlanId = "";
+  @state() private hasHighWalls = false;
+  /** The building whose roof is open, on top of the floor that was. */
+  @state() private roofId?: string | undefined;
+  @state() private initialEditorTool?: EditorTool;
+  @state() private editorHint = "";
   @state() private layers: FloorplanLayers = ALL_LAYERS;
   @state() private selected?: FloorplanSelection;
   @state() private notice?: Notice;
-  @state() private pendingLightMove?: PendingLightMove;
   @state() private drafting = false;
-  @state() private floorAction?: FloorAction;
-  @state() private floorDraftName = "";
   @state() private scheduleState?: ScheduleState;
   @state() private scheduleInitialKind?: ScheduleKind;
 
@@ -288,15 +313,6 @@ export class RoomPanelsAreas extends LitElement {
   private scheduleConnectToken = 0;
   private relevantStates: EntityStates = new Map();
   private relevantRaw: ReadonlyMap<string, RawEntityState | undefined> = new Map();
-  private cachedViews?: {
-    readonly plans: readonly Plan[];
-    readonly outdoorsLabel: string;
-    readonly options: readonly {
-      readonly key: string;
-      readonly name: string;
-      readonly target: PlanViewTarget;
-    }[];
-  };
 
   set hass(source: AreasHass) {
     const before = this.source;
@@ -312,6 +328,8 @@ export class RoomPanelsAreas extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener("keydown", this);
+    if (location.hash === "#schedules") this.tab = "schedules";
+    if (this.dimension === "3d") this.ensureHouse3dLoaded();
     if (this.gateway && this.activeGateway !== this.gateway) {
       this.connectGateway(this.gateway, this.gateway);
     } else if (this.store) {
@@ -337,21 +355,32 @@ export class RoomPanelsAreas extends LitElement {
   }
 
   handleEvent(event: Event): void {
-    if (event.type === "keydown") {
-      const key = event as KeyboardEvent;
-      if ((key.metaKey || key.ctrlKey) && key.key.toLowerCase() === "z" && !key.shiftKey) {
-        if (isEditableTarget(key)) return;
-        if (this.store?.canUndo) {
-          key.preventDefault();
-          this.store.undo();
-        }
-      }
+    if (event.type !== "keydown" || (this.tab === "plan" && this.mode === "edit")) return;
+    const key = event as KeyboardEvent;
+    if (!(key.metaKey || key.ctrlKey) || isEditableTarget(key)) return;
+    const lower = key.key.toLowerCase();
+    if (lower === "z" && key.shiftKey && this.store?.canRedo) {
+      key.preventDefault();
+      this.store.redo();
+    } else if (lower === "y" && this.store?.canRedo) {
+      key.preventDefault();
+      this.store.redo();
+    } else if (lower === "z" && !key.shiftKey && this.store?.canUndo) {
+      key.preventDefault();
+      this.store.undo();
     }
+  }
+
+  private ensureHouse3dLoaded(): void {
+    if (this.house3dLoaded) return;
+    void import("#house3d").then(() => {
+      this.house3dLoaded = true;
+    });
   }
 
   private attachStoreListener(): void {
     this.store?.attach(this, () => {
-      this.ensureValidView();
+      this.ensureValidPlan();
       this.syncRelevantStates();
       if (
         this.tab === "schedules" &&
@@ -371,7 +400,7 @@ export class RoomPanelsAreas extends LitElement {
     this.storeKey = key;
     this.store = sessionHouseStore(key, gateway);
     this.attachStoreListener();
-    this.ensureValidView();
+    this.ensureValidPlan();
     this.syncRelevantStates();
     this.reconnectStore();
   }
@@ -390,10 +419,8 @@ export class RoomPanelsAreas extends LitElement {
     if (!gateway?.subscribeSchedules) return;
     const token = ++this.scheduleConnectToken;
     void gateway
-      .subscribeSchedules((state) => {
-        if (token === this.scheduleConnectToken) {
-          this.scheduleState = state;
-        }
+      .subscribeSchedules((scheduleState) => {
+        if (token === this.scheduleConnectToken) this.scheduleState = scheduleState;
       })
       .then((unsub) => {
         if (token !== this.scheduleConnectToken) {
@@ -433,74 +460,32 @@ export class RoomPanelsAreas extends LitElement {
     return textsFor(this.language);
   }
 
-  private get viewOptions(): readonly {
-    readonly key: string;
-    readonly name: string;
-    readonly target: PlanViewTarget;
-  }[] {
-    const house = this.store?.house;
-    if (!house) return [];
-    const outdoorsLabel = this.texts.view_outdoors;
-    if (
-      this.cachedViews &&
-      this.cachedViews.plans === house.plans &&
-      this.cachedViews.outdoorsLabel === outdoorsLabel
-    ) {
-      return this.cachedViews.options;
-    }
-    const options: {
-      readonly key: string;
-      readonly name: string;
-      readonly target: PlanViewTarget;
-    }[] = [];
-    const groundWithOutdoors = house.plans.find((plan) =>
-      plan.rooms.some((room) => room.is_outdoors),
-    );
-    if (groundWithOutdoors) {
-      options.push({
-        key: `outdoors:${groundWithOutdoors.id}`,
-        name: outdoorsLabel,
-        target: { kind: "outdoors", planId: groundWithOutdoors.id },
-      });
-    }
-    for (const plan of house.plans) {
-      options.push({
-        key: `floor:${plan.id}`,
-        name: plan.name,
-        target: { kind: "floor", planId: plan.id },
-      });
-    }
-    this.cachedViews = { plans: house.plans, outdoorsLabel, options };
-    return options;
+  private ensureValidPlan(): void {
+    const plans = this.store?.house?.plans ?? [];
+    if (!this.store?.house?.buildings.some((b) => b.id === this.roofId && roofOf(b)))
+      this.roofId = undefined;
+    if (plans.length === 0) return;
+    if (plans.some((p) => p.id === this.activePlanId)) return;
+    const firstIndoor = plans.find((p) => !isOutdoorsPlan(p)) ?? plans[0];
+    if (firstIndoor) this.activePlanId = firstIndoor.id;
   }
 
-  private ensureValidView(): void {
-    const options = this.viewOptions;
-    if (options.length === 0) return;
-    if (options.some((o) => o.key === this.viewKey)) return;
-    // Prefer the first indoor floor plan as default view (matching the mock's Ground floor default).
-    const firstFloor = options.find((o) => o.target.kind === "floor") ?? options[0];
-    if (firstFloor) this.viewKey = firstFloor.key;
-  }
-
-  private currentViewOption():
-    | { readonly key: string; readonly name: string; readonly target: PlanViewTarget }
-    | undefined {
-    const options = this.viewOptions;
-    return options.find((o) => o.key === this.viewKey) ?? options[0];
+  private activePlan(): Plan | undefined {
+    const plans = this.store?.house?.plans ?? [];
+    return plans.find((p) => p.id === this.activePlanId) ?? plans[0];
   }
 
   protected override render(): TemplateResult {
     const { texts, store } = this;
     const snapshot = store?.currentSnapshot;
     const house = store?.house;
+    const isEditing = this.tab === "plan" && this.mode === "edit" && (house?.plans.length ?? 0) > 0;
 
     return html`
-      <div class="shell">
+      <div class="shell ${isEditing ? "editing" : ""}">
         ${this.renderHeader()}
         ${store?.hasConflict ? this.renderConflictBanner() : nothing}
         ${this.notice ? html`<div class="banner ${this.notice.kind === "ok" ? "ok-box" : "err-box"}">${this.notice.text}</div>` : nothing}
-        ${this.pendingLightMove ? this.renderLightMoveBanner() : nothing}
         ${
           !snapshot || !house
             ? html`<div class="loading">…</div>`
@@ -514,6 +499,7 @@ export class RoomPanelsAreas extends LitElement {
                       .source=${this.source}
                       @plugin-toggle=${this.onPluginToggle}
                       @alarm-change=${this.onAlarmChange}
+                      @house-edit=${this.onDetailHouseEdit}
                     ></rp-areas-plugins>
                   `
                 : html`
@@ -528,7 +514,7 @@ export class RoomPanelsAreas extends LitElement {
                       .initialKind=${this.scheduleInitialKind}
                       @house-edit=${this.onDetailHouseEdit}
                       @schedule-drag-begin=${this.onEditBegin}
-                      @schedule-drag-update=${this.onScheduleDragUpdate}
+                      @schedule-drag-update=${this.onHouseUpdate}
                       @schedule-drag-end=${this.onEditEnd}
                       @schedule-resume=${this.onScheduleResume}
                     ></rp-areas-schedules>
@@ -542,9 +528,13 @@ export class RoomPanelsAreas extends LitElement {
     const { texts, store } = this;
     const hasChanges = Boolean(store?.hasChanges);
     const canUndo = Boolean(store?.canUndo);
+    const canRedo = Boolean(store?.canRedo);
     const hasUndoHistory = Boolean(store?.hasUndoHistory);
     const isSaving = Boolean(store?.isSaving);
     const showSchedules = Boolean(store?.house?.plugins.includes("schedules"));
+    // The bar above the drawing has these buttons as well.
+    const isDrawing = this.tab === "plan" && this.mode === "edit";
+
     return html`
       <header>
         <div class="brand">
@@ -552,47 +542,40 @@ export class RoomPanelsAreas extends LitElement {
           <span>${texts.title}</span>
         </div>
         <nav class="tabs" aria-label=${texts.title}>
-          <button
-            class="tab"
-            aria-pressed=${this.tab === "plan"}
-            data-tab="plan"
-            @click=${this.selectTab}
-          >
+          <button class="tab" aria-pressed=${this.tab === "plan"} data-tab="plan" @click=${this.selectTab}>
             ${texts.tab_plan}
           </button>
           ${
             showSchedules
               ? html`
-                  <button
-                    class="tab"
-                    aria-pressed=${this.tab === "schedules"}
-                    data-tab="schedules"
-                    @click=${this.selectTab}
-                  >
+                  <button class="tab" aria-pressed=${this.tab === "schedules"} data-tab="schedules" @click=${this.selectTab}>
                     ${texts.tab_schedules}
                   </button>
                 `
               : nothing
           }
-          <button
-            class="tab"
-            aria-pressed=${this.tab === "plugins"}
-            data-tab="plugins"
-            @click=${this.selectTab}
-          >
+          <button class="tab" aria-pressed=${this.tab === "plugins"} data-tab="plugins" @click=${this.selectTab}>
             ${texts.tab_plugins}
           </button>
         </nav>
         ${
-          hasChanges || hasUndoHistory
+          hasChanges || ((hasUndoHistory || canRedo) && !isDrawing)
             ? html`
                 <div class="header-actions">
                   ${hasChanges ? html`<span class="unsaved-dot">${texts.unsaved}</span>` : nothing}
                   ${
-                    hasUndoHistory
+                    (hasUndoHistory || canRedo) && !isDrawing
                       ? html`
                           <button class="btn-ghost" ?disabled=${!canUndo} @click=${this.undo}>
                             <rp-icon .path=${mdiUndo}></rp-icon>${texts.undo}
+                          </button>
+                          <button
+                            class="btn-ghost"
+                            ?disabled=${!canRedo}
+                            aria-label=${texts.ed_redo}
+                            @click=${this.redo}
+                          >
+                            <rp-icon .path=${mdiRedo}></rp-icon>
                           </button>
                         `
                       : nothing
@@ -635,35 +618,13 @@ export class RoomPanelsAreas extends LitElement {
     `;
   }
 
-  private renderLightMoveBanner(): TemplateResult | typeof nothing {
-    const move = this.pendingLightMove;
-    if (!move) return nothing;
-    const { texts } = this;
-    const areas = this.store?.currentSnapshot?.areas ?? [];
-    const toName = areas.find((a) => a.id === move.toAreaId)?.name ?? move.toAreaId;
-    const lightName = entityFriendlyName(this.source, move.entity);
-    return html`
-      <div class="banner warn-box">
-        <span>${formatText(texts.move_light_prompt, { light: lightName, area: toName })}</span>
-        <div class="banner-actions">
-          <button class="btn-ghost" @click=${this.dismissLightMove}>
-            ${texts.move_light_keep}
-          </button>
-          <button class="btn-primary" @click=${this.confirmLightMove}>
-            ${formatText(texts.move_light_confirm, { area: toName })}
-          </button>
-        </div>
-      </div>
-    `;
-  }
-
   private renderPlanTab(
     house: House,
     areas: readonly AreaInfo[],
     floors: readonly FloorInfo[],
     hints: readonly HouseHint[],
   ): TemplateResult {
-    const { texts } = this;
+    const { texts, store } = this;
     if (house.plans.length === 0) {
       return html`
         <rp-areas-start
@@ -675,311 +636,273 @@ export class RoomPanelsAreas extends LitElement {
         ></rp-areas-start>
       `;
     }
-    const views = this.viewOptions;
-    const current = this.currentViewOption();
+
+    const plan = this.activePlan();
+    if (!plan) return html``;
+
+    if (this.mode === "edit") {
+      return html`
+        <rp-plan-editor
+          .house=${house}
+          .areas=${areas}
+          .floors=${floors}
+          .states=${this.relevantStates}
+          .planId=${plan.id}
+          .roofId=${this.roofId}
+          .initialTool=${this.initialEditorTool}
+          .bannerHint=${this.editorHint}
+          .canUndo=${Boolean(store?.canUndo)}
+          .canRedo=${Boolean(store?.canRedo)}
+          .source=${this.source}
+          .texts=${texts}
+          @house-edit=${this.onDetailHouseEdit}
+          @edit-begin=${this.onEditBegin}
+          @edit-update=${this.onHouseUpdate}
+          @edit-end=${this.onEditEnd}
+          @plan-change=${this.onEditorPlanChange}
+          @editor-undo=${this.undo}
+          @editor-redo=${this.redo}
+          @editor-done=${this.onEditorDone}
+        ></rp-plan-editor>
+      `;
+    }
+
+    const outdoors = isOutdoorsPlan(plan);
+    const is3d = this.dimension === "3d" || this.roofId !== undefined;
+    const target: PlanViewTarget = { kind: outdoors ? "outdoors" : "floor", planId: plan.id };
+    const viewName = outdoors ? texts.view_outdoors : plan.name;
 
     return html`
       <section class="plan-layout">
         <div class="bar">
-          <div class="bar-left">
-            <span class="seg" role="group">
-              ${views.map(
-                (opt) => html`
-                  <button
-                    aria-pressed=${opt.key === current?.key}
-                    data-view=${opt.key}
-                    @click=${this.selectView}
-                  >
-                    ${opt.name}
-                  </button>
-                `,
-              )}
+          <div class="bar-left">${this.renderLivePlanSwitcher(house, plan)}</div>
+          <div class="bar-right">
+            <span class="seg" role="group" aria-label="2D / 3D">
+              <button aria-pressed=${!is3d} data-dim="2d" @click=${this.selectDimension}>
+                ${texts.ed_view_2d}
+              </button>
+              <button aria-pressed=${is3d} data-dim="3d" @click=${this.selectDimension}>
+                ${texts.ed_view_3d}
+              </button>
             </span>
-            ${
-              this.mode === "edit"
-                ? html`
-                    <button class="lnk" data-floor-action="add" @click=${this.openFloorAction}>
-                      <rp-icon .path=${mdiPlus}></rp-icon>${texts.add_floor}
-                    </button>
-                    ${
-                      current
-                        ? html`
-                            <button
-                              class="lnk"
-                              data-floor-action="rename"
-                              @click=${this.openFloorAction}
-                            >
-                              <rp-icon .path=${mdiPencilOutline}></rp-icon>${texts.rename_floor}
-                            </button>
-                            <button
-                              class="lnk del"
-                              data-floor-action="remove"
-                              @click=${this.openFloorAction}
-                            >
-                              <rp-icon .path=${mdiTrashCanOutline}></rp-icon>${texts.remove_floor}
-                            </button>
-                          `
-                        : nothing
-                    }
-                  `
-                : nothing
-            }
+            <span class="seg" role="group">
+              <button aria-pressed="true" data-mode="live" @click=${this.selectMode}>
+                ${texts.mode_live}
+              </button>
+              <button aria-pressed="false" data-mode="edit" @click=${this.selectMode}>
+                ${texts.mode_edit}
+              </button>
+            </span>
           </div>
-          <span class="seg" role="group">
-            <button
-              aria-pressed=${this.mode === "live"}
-              data-mode="live"
-              @click=${this.selectMode}
-            >
-              ${texts.mode_live}
-            </button>
-            <button
-              aria-pressed=${this.mode === "edit"}
-              data-mode="edit"
-              @click=${this.selectMode}
-            >
-              ${texts.mode_edit}
-            </button>
-          </span>
         </div>
-
-        ${this.mode === "edit" && this.floorAction ? this.renderFloorActionPanel(house, floors) : nothing}
 
         <div class="plan-left">
           ${
-            current
-              ? html`
+            is3d
+              ? this.render3d(house, areas, outdoors || this.roofId ? null : plan.id)
+              : html`
                   <rp-floorplan
                     .house=${house}
                     .areas=${areas}
                     .states=${this.relevantStates}
-                    .view=${current.target}
+                    .view=${target}
                     .layers=${this.layers}
                     .selected=${this.selected}
-                    .mode=${this.mode}
                     .temperatureUnit=${haTemperatureUnit(this.source)}
                     @light-toggle=${this.onLightToggle}
-                    @light-select=${this.onLightSelect}
+                    @item-select=${this.onItemSelect}
                     @room-select=${this.onRoomSelect}
                     @opening-select=${this.onOpeningSelect}
                     @plan-background-tap=${this.clearSelection}
-                  >
-                    ${
-                      this.mode === "edit"
-                        ? html`
-                            <rp-areas-edit-overlay
-                              slot="overlay"
-                              .house=${house}
-                              .areas=${areas}
-                              .view=${current.target}
-                              .selected=${this.selected}
-                              .texts=${texts}
-                              @edit-begin=${this.onEditBegin}
-                              @edit-house=${this.onEditHouse}
-                              @edit-end=${this.onEditEnd}
-                              @edit-select=${this.onEditSelect}
-                              @edit-delete=${this.onEditDelete}
-                              @light-moved-area=${this.onLightMovedArea}
-                            ></rp-areas-edit-overlay>
-                          `
-                        : nothing
-                    }
-                  </rp-floorplan>
+                  ></rp-floorplan>
+                  ${this.renderLayerChips(house)}
                 `
-              : nothing
           }
-          ${this.renderToolbar(house, current?.target)}
         </div>
 
         <div class="info-grid">
           ${
-            this.selected && current
+            this.selected
               ? html`
                   <rp-areas-detail
                     .house=${house}
                     .areas=${areas}
                     .states=${this.relevantStates}
-                    .planId=${current.target.planId}
+                    .planId=${plan.id}
                     .selected=${this.selected}
-                    .mode=${this.mode}
                     .texts=${texts}
                     .source=${this.source}
-                    .hasOccupancy=${Boolean(this.store?.currentSnapshot?.has_occupancy)}
+                    .hasOccupancy=${Boolean(store?.currentSnapshot?.has_occupancy)}
                     @select-item=${this.onSelectItem}
                     @house-edit=${this.onDetailHouseEdit}
-                    @house-edit-update=${this.onScheduleDragUpdate}
+                    @house-edit-update=${this.onHouseUpdate}
                     @edit-begin=${this.onEditBegin}
                     @edit-end=${this.onEditEnd}
                     @area-registry-update=${this.onAreaRegistryUpdate}
                     @entity-area-change=${this.onEntityAreaChange}
                     @suggest-area=${this.onSuggestArea}
-                    @place-light=${this.onPlaceLight}
-                    @place-opening=${this.onPlaceOpening}
+                    @place-light=${this.onEnterEditForPlacement}
+                    @place-opening=${this.onEnterEditForOpening}
                     @cover-position=${this.onCoverPosition}
                     @open-schedule=${this.onOpenSchedule}
                   ></rp-areas-detail>
                 `
-              : current
-                ? html`
-                    <rp-areas-overview
-                      .house=${house}
-                      .areas=${areas}
-                      .hints=${hints}
-                      .states=${this.relevantStates}
-                      .view=${current.target}
-                      .viewName=${current.name}
-                      .texts=${texts}
-                      .source=${this.source}
-                      @select-item=${this.onSelectItem}
-                      @create-group=${this.onCreateGroup}
-                      @entity-area-change=${this.onEntityAreaChange}
-                      @place-area=${this.onPlaceArea}
-                      @place-opening=${this.onPlaceOpening}
-                      @open-schedule=${this.onOpenSchedule}
-                    ></rp-areas-overview>
-                  `
-                : nothing
+              : html`
+                  <rp-areas-overview
+                    .house=${house}
+                    .areas=${areas}
+                    .hints=${hints}
+                    .states=${this.relevantStates}
+                    .view=${target}
+                    .viewName=${viewName}
+                    .texts=${texts}
+                    .source=${this.source}
+                    @select-item=${this.onSelectItem}
+                    @create-group=${this.onCreateGroup}
+                    @entity-area-change=${this.onEntityAreaChange}
+                    @place-area=${this.onEnterEditForRoom}
+                    @place-opening=${this.onEnterEditForOpening}
+                    @open-schedule=${this.onOpenSchedule}
+                  ></rp-areas-overview>
+                `
           }
         </div>
       </section>
     `;
   }
 
-  private renderFloorActionPanel(
-    house: House,
-    floors: readonly FloorInfo[],
-  ): TemplateResult | typeof nothing {
-    const action = this.floorAction;
-    if (!action) return nothing;
+  /** One floor, or everything from outside. */
+  private render3d(house: House, areas: readonly AreaInfo[], planId: string | null) {
     const { texts } = this;
-
-    if (action.kind === "add") {
-      const usedFloors = new Set(house.plans.map((p) => p.floor).filter(Boolean));
-      const availableFloors = floors.filter((f) => !usedFloors.has(f.id));
-      return html`
-        <div class="card floor-panel">
-          ${
-            availableFloors.length > 0
-              ? html`
-                  <div class="chips floor-chips">
-                    ${availableFloors.map(
-                      (floor) => html`
-                        <button
-                          class="chip"
-                          data-floor-id=${floor.id}
-                          data-floor-name=${floor.name}
-                          @click=${this.addKnownFloor}
-                        >
-                          <rp-icon .path=${mdiPlus}></rp-icon>${floor.name}
-                        </button>
-                      `,
-                    )}
-                  </div>
-                `
-              : nothing
-          }
-          <div class="floor-form">
-            <input
-              class="field floor-input"
-              type="text"
-              placeholder=${texts.floor_name_placeholder}
-              aria-label=${texts.floor_name_placeholder}
-              .value=${this.floorDraftName}
-              @input=${this.onFloorDraftInput}
-              @keydown=${this.onFloorInputKey}
-            />
-            <button
-              class="btn-primary"
-              ?disabled=${!this.floorDraftName.trim()}
-              @click=${this.confirmFloorAction}
-            >
-              ${texts.add}
-            </button>
-            <button class="btn-ghost" @click=${this.cancelFloorAction}>${texts.cancel}</button>
-          </div>
-        </div>
-      `;
-    }
-
-    if (action.kind === "rename") {
-      return html`
-        <div class="card floor-panel">
-          <div class="floor-form">
-            <input
-              class="field floor-input"
-              type="text"
-              aria-label=${texts.floor_name_placeholder}
-              .value=${this.floorDraftName}
-              @input=${this.onFloorDraftInput}
-              @keydown=${this.onFloorInputKey}
-            />
-            <button
-              class="btn-primary"
-              ?disabled=${!this.floorDraftName.trim()}
-              @click=${this.confirmFloorAction}
-            >
-              ${texts.save}
-            </button>
-            <button class="btn-ghost" @click=${this.cancelFloorAction}>${texts.cancel}</button>
-          </div>
-        </div>
-      `;
-    }
-
-    const plan = house.plans.find((p) => p.id === action.planId);
-    if (!plan) return nothing;
+    if (!this.house3dLoaded) return html`<div class="loading">…</div>`;
     return html`
-      <div class="banner warn-box floor-panel" role="alert">
-        <span>${formatText(texts.remove_floor_confirm, { name: plan.name })}</span>
-        <div class="banner-actions">
-          <button class="btn-ghost" @click=${this.cancelFloorAction}>${texts.cancel}</button>
-          <button class="btn-danger" @click=${this.confirmFloorAction}>
-            ${texts.confirm_remove}
-          </button>
-        </div>
+      <rp-house-3d
+        class="view-3d"
+        .house=${house}
+        .areas=${areas}
+        .states=${this.relevantStates}
+        .planId=${planId}
+        .hasHighWalls=${this.hasHighWalls}
+        .temperatureUnit=${haTemperatureUnit(this.source)}
+        .unavailableText=${texts.ed_3d_unavailable}
+        @light-toggle=${this.onLightToggle}
+        @item-select=${this.onItemSelect}
+      ></rp-house-3d>
+      ${
+        planId
+          ? html`
+              <div class="tools">
+                <button class="chip" aria-pressed=${this.hasHighWalls} @click=${this.toggleWalls}>
+                  <rp-icon .path=${mdiWall}></rp-icon>${texts.ed_high_walls}
+                </button>
+              </div>
+            `
+          : nothing
+      }
+    `;
+  }
+
+  private renderLivePlanSwitcher(house: House, active: Plan): TemplateResult {
+    const buildings = house.buildings ?? [];
+    const outdoorsPlan = house.plans.find((p) => isOutdoorsPlan(p));
+    const orphanPlans = house.plans.filter(
+      (p) => !isOutdoorsPlan(p) && !buildings.some((b) => b.id === p.building),
+    );
+    return html`
+      ${buildings.map((building) => this.renderBuildingPills(house, building, active.id))}
+      ${
+        orphanPlans.length > 0
+          ? html`
+              <span class="seg" role="group">
+                ${orphanPlans.map(
+                  (plan) => html`
+                    <button
+                      aria-pressed=${plan.id === active.id}
+                      data-plan=${plan.id}
+                      @click=${this.selectLivePlan}
+                    >
+                      ${plan.name}
+                    </button>
+                  `,
+                )}
+              </span>
+            `
+          : nothing
+      }
+      ${
+        outdoorsPlan
+          ? html`
+              <button
+                class="plan-pill standalone"
+                aria-pressed=${!this.roofId && outdoorsPlan.id === active.id}
+                data-plan=${outdoorsPlan.id}
+                @click=${this.selectLivePlan}
+              >
+                <rp-icon .path=${mdiTreeOutline}></rp-icon>
+                ${this.texts.view_outdoors}
+              </button>
+            `
+          : nothing
+      }
+    `;
+  }
+
+  private renderBuildingPills(
+    house: House,
+    building: Building,
+    activeId: string,
+  ): TemplateResult | typeof nothing {
+    const plans = house.plans
+      .filter((p) => p.building === building.id)
+      .sort((a, b) => a.level - b.level);
+    if (plans.length === 0) return nothing;
+    const icon = building.kind === "garage" ? mdiGarage : mdiHomeOutline;
+    const showName = (house.buildings?.length ?? 0) > 1;
+    return html`
+      <div class="bld-group" role="group" aria-label=${building.name}>
+        ${
+          showName
+            ? html`
+                <span class="bld-tag">
+                  <rp-icon .path=${icon}></rp-icon>
+                  <span>${building.name}</span>
+                  <span class="bld-sep" aria-hidden="true">›</span>
+                </span>
+              `
+            : nothing
+        }
+        ${plans.map(
+          (plan) => html`
+            <button
+              class="plan-pill"
+              aria-pressed=${!this.roofId && plan.id === activeId}
+              data-plan=${plan.id}
+              @click=${this.selectLivePlan}
+            >
+              ${plan.name}
+            </button>
+          `,
+        )}
+        ${
+          roofOf(building)
+            ? html`
+                <button
+                  class="plan-pill"
+                  aria-pressed=${building.id === this.roofId}
+                  data-plan=${roofPlanId(building.id)}
+                  @click=${this.selectLivePlan}
+                >
+                  ${this.texts.ed_tool_roof}
+                </button>
+              `
+            : nothing
+        }
       </div>
     `;
   }
 
-  private renderToolbar(house: House, target?: PlanViewTarget): TemplateResult {
+  private renderLayerChips(house: House): TemplateResult {
     const { texts } = this;
-    if (this.mode === "edit") {
-      const lights = listDomainEntities(this.source, ["light", "switch"]);
-      const placed = new Set(house.plans.flatMap((p) => p.items.map((i) => i.entity)));
-      const availableLights = lights.filter((l) => !placed.has(l.id));
-      return html`
-        <div class="tools">
-          <button class="lnk" @click=${this.onAddRoom}>
-            <rp-icon .path=${mdiPlus}></rp-icon>${texts.add_room}
-          </button>
-          <button class="lnk" data-kind="window" @click=${this.onAddOpening}>
-            <rp-icon .path=${mdiPlus}></rp-icon>${texts.add_window}
-          </button>
-          <button class="lnk" data-kind="door" @click=${this.onAddOpening}>
-            <rp-icon .path=${mdiPlus}></rp-icon>${texts.add_door}
-          </button>
-          <button class="lnk" data-kind="passage" @click=${this.onAddOpening}>
-            <rp-icon .path=${mdiPlus}></rp-icon>${texts.add_passage}
-          </button>
-          ${
-            availableLights.length > 0 && target
-              ? html`
-                  <select
-                    class="field add-light-select"
-                    aria-label=${texts.add_light}
-                    @change=${this.onAddLightFromSelect}
-                  >
-                    <option value="">+ ${texts.add_light}</option>
-                    ${availableLights.map((l) => html`<option value=${l.id}>${l.name}</option>`)}
-                  </select>
-                `
-              : nothing
-          }
-          <span>${texts.edit_hint}</span>
-        </div>
-      `;
-    }
-
     const layerItems: readonly (readonly [keyof FloorplanLayers, string, string, boolean])[] = [
       ["lights", texts.layer_lights, mdiLightbulbOutline, house.plugins.includes("lights")],
       ["climate", texts.layer_climate, mdiThermometer, true],
@@ -1021,11 +944,31 @@ export class RoomPanelsAreas extends LitElement {
     this.notice = undefined;
   }
 
-  private selectView(event: Event): void {
-    const key = (event.currentTarget as HTMLElement).dataset["view"];
-    if (!key) return;
-    this.viewKey = key;
+  private selectLivePlan(event: Event): void {
+    const planId = (event.currentTarget as HTMLElement).dataset["plan"];
+    if (!planId) return;
+    this.openPlan(planId);
+  }
+
+  private openPlan(id: string): void {
+    this.roofId = roofBuilding(id);
+    if (this.roofId) this.ensureHouse3dLoaded();
+    else this.activePlanId = id;
     this.selected = undefined;
+  }
+
+  private toggleWalls(): void {
+    this.hasHighWalls = !this.hasHighWalls;
+  }
+
+  private selectDimension(event: Event): void {
+    const dim = (event.currentTarget as HTMLElement).dataset["dim"] as ViewDimension | undefined;
+    if (!dim) return;
+    this.dimension = dim;
+    // A roof can only be seen from outside.
+    if (dim === "2d") this.roofId = undefined;
+    saveViewDimension(dim);
+    if (dim === "3d") this.ensureHouse3dLoaded();
   }
 
   private selectMode(event: Event): void {
@@ -1035,7 +978,24 @@ export class RoomPanelsAreas extends LitElement {
       | undefined;
     if (!mode) return;
     this.mode = mode;
-    if (mode !== "edit") this.floorAction = undefined;
+    if (mode === "edit") {
+      const plan = this.activePlan();
+      this.initialEditorTool = plan && (plan.walls ?? []).length === 0 ? "wall" : "select";
+      this.editorHint =
+        plan && (plan.walls ?? []).length === 0 ? this.texts.ed_empty_wall_hint : "";
+    } else {
+      this.editorHint = "";
+    }
+  }
+
+  private onEditorDone(): void {
+    this.mode = "live";
+    this.editorHint = "";
+    this.selected = undefined;
+  }
+
+  private onEditorPlanChange({ detail: planId }: CustomEvent<string>): void {
+    this.openPlan(planId);
   }
 
   private onStartDraft(): void {
@@ -1050,10 +1010,11 @@ export class RoomPanelsAreas extends LitElement {
         const current = this.store?.house ?? house;
         const merged = applyDraftHouse(current, drafted);
         this.store?.edit(merged);
+        this.ensureValidPlan();
+        this.initialEditorTool = "wall";
+        this.editorHint = this.texts.ed_empty_wall_hint;
         this.mode = "edit";
         this.selected = undefined;
-        this.ensureValidView();
-        this.notice = { kind: "ok", text: this.texts.draft_ready };
       } finally {
         this.drafting = false;
       }
@@ -1065,101 +1026,43 @@ export class RoomPanelsAreas extends LitElement {
     const floors = this.store?.currentSnapshot?.floors ?? [];
     if (!house) return;
     const first = floors[0];
-    const { house: next, plan } = addPlan(
-      house,
-      first?.name ?? this.texts.default_floor_name,
-      first?.id ?? null,
-    );
+    const { house: next, plan } = addPlan(house, {
+      name: first?.name ?? this.texts.default_floor_name,
+      floor: first?.id ?? null,
+    });
     this.notice = undefined;
     this.store?.edit(next);
-    this.viewKey = `floor:${plan.id}`;
+    this.activePlanId = plan.id;
+    this.roofId = undefined;
+    this.initialEditorTool = "wall";
+    this.editorHint = this.texts.ed_empty_wall_hint;
     this.mode = "edit";
     this.selected = undefined;
   }
 
-  private openFloorAction(event: Event): void {
-    const kind = (event.currentTarget as HTMLElement).dataset["floorAction"] as
-      | FloorAction["kind"]
-      | undefined;
-    const current = this.currentViewOption();
-    const house = this.store?.house;
-    if (!kind || !house) return;
-    if (kind === "add") {
-      this.floorAction = { kind: "add" };
-      this.floorDraftName = "";
-      return;
-    }
-    if (!current) return;
-    const plan = house.plans.find((p) => p.id === current.target.planId);
-    if (!plan) return;
-    this.floorAction = { kind, planId: plan.id };
-    this.floorDraftName = plan.name;
+  private onEnterEditForRoom(): void {
+    this.roofId = undefined;
+    this.initialEditorTool = "room";
+    this.editorHint = "";
+    this.mode = "edit";
   }
 
-  private addKnownFloor(event: Event): void {
-    const el = event.currentTarget as HTMLElement;
-    const floorId = el.dataset["floorId"] ?? null;
-    const name = el.dataset["floorName"]?.trim();
-    const house = this.store?.house;
-    if (!house || !name) return;
-    const { house: next, plan } = addPlan(house, name, floorId);
-    this.notice = undefined;
-    this.floorAction = undefined;
-    this.floorDraftName = "";
-    this.store?.edit(next);
-    this.viewKey = `floor:${plan.id}`;
-    this.selected = undefined;
+  private onEnterEditForOpening({ detail }: CustomEvent<{ readonly openingId: string }>): void {
+    this.roofId = undefined;
+    const opening = this.store?.house?.openings.find((o) => o.id === detail.openingId);
+    this.initialEditorTool =
+      opening?.kind === "door" || opening?.kind === "garage" || opening?.kind === "passage"
+        ? "door"
+        : "window";
+    this.editorHint = "";
+    this.mode = "edit";
   }
 
-  private onFloorDraftInput(event: Event): void {
-    this.floorDraftName = (event.currentTarget as HTMLInputElement).value;
-  }
-
-  private onFloorInputKey(event: KeyboardEvent): void {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      this.confirmFloorAction();
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      this.cancelFloorAction();
-    }
-  }
-
-  private cancelFloorAction(): void {
-    this.floorAction = undefined;
-    this.floorDraftName = "";
-  }
-
-  private confirmFloorAction(): void {
-    const action = this.floorAction;
-    const house = this.store?.house;
-    if (!action || !house) return;
-    if (action.kind === "add") {
-      const name = this.floorDraftName.trim();
-      if (!name) return;
-      const { house: next, plan } = addPlan(house, name, null);
-      this.notice = undefined;
-      this.floorAction = undefined;
-      this.floorDraftName = "";
-      this.store?.edit(next);
-      this.viewKey = `floor:${plan.id}`;
-      this.selected = undefined;
-      return;
-    }
-    if (action.kind === "rename") {
-      const name = this.floorDraftName.trim();
-      if (!name) return;
-      this.notice = undefined;
-      this.floorAction = undefined;
-      this.floorDraftName = "";
-      this.store?.edit(renamePlan(house, action.planId, name));
-      return;
-    }
-    this.notice = undefined;
-    this.floorAction = undefined;
-    this.selected = undefined;
-    this.store?.edit(removePlan(house, action.planId));
-    this.ensureValidView();
+  private onEnterEditForPlacement(): void {
+    this.roofId = undefined;
+    this.initialEditorTool = "device";
+    this.editorHint = "";
+    this.mode = "edit";
   }
 
   private toggleLayer(event: Event): void {
@@ -1178,8 +1081,14 @@ export class RoomPanelsAreas extends LitElement {
     void this.attempt(() => this.activeGateway?.toggleLight(detail.entity));
   }
 
-  private onLightSelect({ detail }: CustomEvent<{ readonly entity: string }>): void {
-    this.selected = { kind: "light", entity: detail.entity };
+  private onItemSelect({
+    detail,
+  }: CustomEvent<{ readonly itemId?: string; readonly entity?: string }>): void {
+    if (detail.itemId) {
+      this.selected = { kind: "item", id: detail.itemId };
+    } else if (detail.entity) {
+      this.selected = { kind: "light", entity: detail.entity };
+    }
   }
 
   private onRoomSelect({
@@ -1202,35 +1111,35 @@ export class RoomPanelsAreas extends LitElement {
 
   private onSelectItem({ detail }: CustomEvent<FloorplanSelection | undefined>): void {
     this.selected = detail;
-    if (detail) this.switchViewForSelection(detail);
+    if (detail) this.switchPlanForSelection(detail);
   }
 
-  private switchViewForSelection(selection: FloorplanSelection): void {
+  private switchPlanForSelection(selection: FloorplanSelection): void {
     const house = this.store?.house;
     if (!house) return;
     let plan: Plan | undefined;
-    let isOutdoors = false;
     if (selection.kind === "area") {
       plan = house.plans.find((p) => p.rooms.some((r) => r.area === selection.id));
-      const room = plan?.rooms.find((r) => r.area === selection.id);
-      isOutdoors = Boolean(room?.is_outdoors);
     } else if (selection.kind === "opening") {
       const opening = house.openings.find((o) => o.id === selection.id);
       if (opening?.place) {
-        plan = house.plans.find((p) => p.rooms.some((r) => r.id === opening.place?.room));
+        plan = house.plans.find((p) => p.id === opening.place?.plan);
       }
     } else if (selection.kind === "light") {
       plan = house.plans.find((p) => p.items.some((i) => i.entity === selection.entity));
+    } else if (selection.kind === "item") {
+      plan = house.plans.find((p) => p.items.some((i) => i.id === selection.id));
     } else if (selection.kind === "group") {
       const group = house.groups.find((g) => g.id === selection.id);
       if (group) {
-        plan = house.plans.find((p) => p.rooms.some((r) => group.areas.includes(r.area)));
+        plan = house.plans.find((p) =>
+          p.rooms.some((r) => r.area !== null && group.areas.includes(r.area)),
+        );
       }
     }
-    if (!plan) return;
-    const targetKey = isOutdoors ? `outdoors:${plan.id}` : `floor:${plan.id}`;
-    if (this.viewOptions.some((o) => o.key === targetKey)) {
-      this.viewKey = targetKey;
+    if (plan) {
+      this.activePlanId = plan.id;
+      this.roofId = undefined;
     }
   }
 
@@ -1239,57 +1148,17 @@ export class RoomPanelsAreas extends LitElement {
     this.store?.beginTransaction();
   }
 
-  private onEditHouse({ detail }: CustomEvent<EditHouseDetail>): void {
-    this.store?.updateTransaction(detail.house);
+  private onHouseUpdate({ detail }: CustomEvent<House>): void {
+    this.store?.updateTransaction(detail);
   }
 
   private onEditEnd(): void {
     this.store?.endTransaction();
   }
 
-  private onEditSelect({ detail }: CustomEvent<FloorplanSelection | undefined>): void {
-    this.selected = detail;
-  }
-
-  private onEditDelete({ detail }: CustomEvent<FloorplanSelection>): void {
-    const house = this.store?.house;
-    const planId = this.currentViewOption()?.target.planId;
-    if (!house || !planId) return;
-    this.notice = undefined;
-    if (detail.kind === "area" && detail.roomId) {
-      this.store?.edit(removeRoomFromPlan(house, planId, detail.roomId));
-    } else if (detail.kind === "opening") {
-      this.store?.edit(unplaceOpening(house, detail.id));
-    } else if (detail.kind === "light") {
-      this.store?.edit(removeLightFromPlan(house, planId, detail.entity));
-    }
-    this.selected = undefined;
-  }
-
-  private onLightMovedArea({ detail }: CustomEvent<LightMovedAreaDetail>): void {
-    this.pendingLightMove = detail;
-  }
-
-  private dismissLightMove(): void {
-    this.pendingLightMove = undefined;
-  }
-
-  private confirmLightMove(): void {
-    const move = this.pendingLightMove;
-    const house = this.store?.house;
-    if (!move || !house) return;
-    this.pendingLightMove = undefined;
-    this.store?.edit(moveLightArea(house, move.entity, move.toAreaId));
-    void this.attempt(() => this.activeGateway?.setEntityArea(move.entity, move.toAreaId));
-  }
-
   private onDetailHouseEdit({ detail }: CustomEvent<House>): void {
     this.notice = undefined;
     this.store?.edit(detail);
-  }
-
-  private onScheduleDragUpdate({ detail }: CustomEvent<House>): void {
-    this.store?.updateTransaction(detail);
   }
 
   private onScheduleResume({
@@ -1316,132 +1185,6 @@ export class RoomPanelsAreas extends LitElement {
     if (!house) return;
     this.notice = undefined;
     this.store?.edit(setAlarmEntity(house, detail));
-  }
-
-  private onAddRoom(): void {
-    const house = this.store?.house;
-    const current = this.currentViewOption();
-    const areas = this.store?.currentSnapshot?.areas ?? [];
-    if (!house || !current) return;
-    const plan = house.plans.find((p) => p.id === current.target.planId);
-    if (!plan) return;
-    const placedAreas = new Set(plan.rooms.map((r) => r.area));
-    const chosenArea = areas.find((a) => !placedAreas.has(a.id)) ?? areas[0];
-    if (!chosenArea) return;
-    const bounds = viewBounds(plan, current.target);
-    const { house: next, room } = addRoomToPlan(
-      house,
-      plan.id,
-      chosenArea.id,
-      current.target.kind === "outdoors",
-      bounds,
-    );
-    this.notice = undefined;
-    this.store?.edit(next);
-    this.selected = { kind: "area", id: room.area, roomId: room.id };
-  }
-
-  private onAddOpening(event: Event): void {
-    const kind = (event.currentTarget as HTMLElement).dataset["kind"] as OpeningKind | undefined;
-    const house = this.store?.house;
-    const current = this.currentViewOption();
-    if (!kind || !house || !current) return;
-    const plan = house.plans.find((p) => p.id === current.target.planId);
-    if (!plan) return;
-    const sel = this.selected;
-    const targetRoom =
-      (sel?.kind === "area"
-        ? plan.rooms.find((r) => r.id === sel.roomId || r.area === sel.id)
-        : undefined) ??
-      plan.rooms.find((r) => !r.is_outdoors) ??
-      plan.rooms[0];
-    if (!targetRoom) return;
-    const defaultName =
-      kind === "door"
-        ? this.texts.new_door
-        : kind === "passage"
-          ? this.texts.new_passage
-          : this.texts.new_window;
-    const added = addOpeningToPlan(house, plan.id, kind, targetRoom.id, defaultName);
-    if (!added) return;
-    this.notice = undefined;
-    this.store?.edit(added.house);
-    this.selected = { kind: "opening", id: added.opening.id };
-  }
-
-  private onAddLightFromSelect(event: Event): void {
-    const select = event.currentTarget as HTMLSelectElement;
-    const entity = select.value;
-    if (!entity) return;
-    select.value = "";
-    const house = this.store?.house;
-    const current = this.currentViewOption();
-    if (!house || !current) return;
-    const plan = house.plans.find((p) => p.id === current.target.planId);
-    if (!plan) return;
-    const sel = this.selected;
-    const targetRoom =
-      (sel?.kind === "area"
-        ? plan.rooms.find((r) => r.id === sel.roomId || r.area === sel.id)
-        : undefined) ?? plan.rooms[0];
-    const bounds = viewBounds(plan, current.target);
-    const x = targetRoom ? targetRoom.x + targetRoom.width / 2 : bounds.x + bounds.width / 2;
-    const y = targetRoom ? targetRoom.y + targetRoom.height / 2 : bounds.y + bounds.height / 2;
-    this.notice = undefined;
-    this.store?.edit(addLightToPlan(house, plan.id, entity, x, y, targetRoom?.area));
-    this.selected = { kind: "light", entity };
-  }
-
-  private onPlaceLight({
-    detail,
-  }: CustomEvent<{ readonly entity: string; readonly areaId: string }>): void {
-    const house = this.store?.house;
-    const current = this.currentViewOption();
-    if (!house || !current) return;
-    const plan =
-      house.plans.find((p) => p.rooms.some((r) => r.area === detail.areaId)) ??
-      house.plans.find((p) => p.id === current.target.planId);
-    if (!plan) return;
-    const room = plan.rooms.find((r) => r.area === detail.areaId);
-    const x = room ? room.x + room.width * 0.65 : 10;
-    const y = room ? room.y + room.height * 0.5 : 10;
-    this.notice = undefined;
-    this.store?.edit(addLightToPlan(house, plan.id, detail.entity, x, y, detail.areaId));
-    this.mode = "edit";
-    this.selected = { kind: "light", entity: detail.entity };
-  }
-
-  private onPlaceArea({ detail }: CustomEvent<{ readonly areaId: string }>): void {
-    const house = this.store?.house;
-    const current = this.currentViewOption();
-    if (!house || !current) return;
-    const plan = house.plans.find((p) => p.id === current.target.planId);
-    if (!plan) return;
-    const bounds = viewBounds(plan, current.target);
-    const { house: next, room } = addRoomToPlan(
-      house,
-      plan.id,
-      detail.areaId,
-      current.target.kind === "outdoors",
-      bounds,
-    );
-    this.notice = undefined;
-    this.store?.edit(next);
-    this.mode = "edit";
-    this.selected = { kind: "area", id: room.area, roomId: room.id };
-  }
-
-  private onPlaceOpening({ detail }: CustomEvent<{ readonly openingId: string }>): void {
-    const house = this.store?.house;
-    const current = this.currentViewOption();
-    if (!house || !current) return;
-    const placed = placeOpeningOnPlan(house, current.target.planId, detail.openingId);
-    if (!placed) return;
-    this.notice = undefined;
-    this.store?.edit(placed.house);
-    this.viewKey = `floor:${placed.planId}`;
-    this.mode = "edit";
-    this.selected = { kind: "opening", id: detail.openingId };
   }
 
   private onCreateGroup(): void {
@@ -1482,9 +1225,13 @@ export class RoomPanelsAreas extends LitElement {
     this.store?.undo();
   }
 
+  private redo(): void {
+    this.notice = undefined;
+    this.store?.redo();
+  }
+
   private discard(): void {
     this.notice = undefined;
-    this.pendingLightMove = undefined;
     this.store?.discard();
   }
 
@@ -1513,6 +1260,15 @@ export class RoomPanelsAreas extends LitElement {
       this.notice = { kind: "err", text: areasErrorText(this.texts, errorCode(error)) };
     }
   }
+
+  /** Ensures an outdoors plan exists when invoked programmatically. */
+  ensureOutdoors(): Plan | undefined {
+    const house = this.store?.house;
+    if (!house) return undefined;
+    const { house: next, plan } = ensureOutdoorsPlan(house, this.texts.view_outdoors);
+    if (next !== house) this.store?.edit(next);
+    return plan;
+  }
 }
 
 function isEditableTarget(event: KeyboardEvent): boolean {
@@ -1520,7 +1276,7 @@ function isEditableTarget(event: KeyboardEvent): boolean {
   for (const node of path) {
     if (!(node instanceof HTMLElement)) continue;
     if (node.isContentEditable) return true;
-    if (node.tagName === "TEXTAREA") return true;
+    if (node.tagName === "TEXTAREA" || node.tagName === "SELECT") return true;
     if (node.tagName === "INPUT") {
       const type = (node as HTMLInputElement).type.toLowerCase();
       if (!["button", "checkbox", "radio", "range", "reset", "submit"].includes(type)) {

@@ -1,7 +1,7 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { CLIMATE_PRESETS } from "#domain";
-import { entitiesField, entityField, type Field, field, sliderField, switchField } from "./fields";
+import { entitiesField, entityField, type Field, field, switchField } from "./fields";
 import type { Hass } from "./hass";
 import type { DraftDoorbell, RoomDraft, SharedConfig } from "./protocol.generated";
 import { LANGUAGES, OPENING_DOMAINS } from "./protocol.generated";
@@ -11,22 +11,8 @@ import type { EditorTexts } from "./texts";
 import "./choice";
 import "./fields";
 import "./items";
-
 import "./list";
-
-/** Groups that are nothing but a form. */
-const FORMS = {
-  clock: [switchField("clock")],
-  spacing: [
-    sliderField("top_spacing", "px", [0, 40, 2]),
-    sliderField("section_spacing", "px", [0, 40, 2]),
-    sliderField("popup_spacing", "px", [0, 120, 2]),
-  ],
-  sizes: [
-    sliderField("button_size", "px", [24, 72, 2]),
-    sliderField("tab_size", "px", [24, 72, 2]),
-  ],
-} satisfies Partial<Record<Group, readonly Field<keyof SharedConfig>[]>>;
+import "./notification-controls";
 
 /**
  * One group of settings that exist globally and for each room. Fires
@@ -96,17 +82,13 @@ export class EditorShared extends LitElement {
     `;
   }
 
-  private renderGroup(): TemplateResult {
+  private renderGroup(): TemplateResult | typeof nothing {
     const { group, texts } = this;
     switch (group) {
       case "clock":
-        return this.renderFields(FORMS.clock);
       case "spacing":
-        return html`${this.renderFields(FORMS.spacing)}
-          <p>${texts.spacing_help}</p>`;
       case "sizes":
-        return html`${this.renderFields(FORMS.sizes)}
-          <p>${texts.sizes_help}</p>`;
+        return nothing;
       case "language":
         return html`${this.renderFields([this.languageField])}
           <p>${texts.language_help}</p>`;
@@ -166,10 +148,8 @@ export class EditorShared extends LitElement {
   private renderNotifications(): TemplateResult {
     const { texts, config } = this;
     return html`
-      ${this.renderFields([
-        sliderField("openings_after", "min", [0, 60, 5]),
-        ...(config.openings_after ? [entitiesField("openings_ignored", OPENING_DOMAINS)] : []),
-      ])}
+      <rp-notification-controls .texts=${texts} .config=${config} @shared-changed=${this.changeFields}></rp-notification-controls>
+      ${config.openings_after ? this.renderFields([entitiesField("openings_ignored", OPENING_DOMAINS)]) : nothing}
       <rp-editor-items
         data-list="doorbells"
         .hass=${this.hass}
@@ -178,15 +158,14 @@ export class EditorShared extends LitElement {
         .items=${config.doorbells ?? []}
         @items-changed=${this.changeDoorbells}
       ></rp-editor-items>
-      ${this.renderFields([
-        switchField("announce"),
-        ...(config.announce
-          ? [
-              sliderField("announce_volume", "%", [5, 100, 5]),
-              entityField("tts_engine", { domain: "tts" }),
-            ]
-          : []),
-      ])}
+      ${this.renderFields([switchField("announce")])}
+      ${
+        config.announce
+          ? html`
+        <rp-notification-controls .volume=${true} .texts=${texts} .config=${config} @shared-changed=${this.changeFields}></rp-notification-controls>
+        ${this.renderFields([entityField("tts_engine", { domain: "tts" })])}`
+          : nothing
+      }
       <p>${texts.notifications_help}</p>
     `;
   }

@@ -1,6 +1,7 @@
 """The house, stored independently of the Room Panels config entry."""
 
 from collections.abc import Iterable
+from copy import deepcopy
 import logging
 import math
 from typing import Any, Final, cast, get_args
@@ -12,10 +13,13 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import Store
 
 from . import house as h
+from .migration import migrate, tie_railings
 from .schedule import DAY
 
 _LOGGER = logging.getLogger(__name__)
 
+VERSION: Final = 2
+MINOR_VERSION: Final = 2
 KEY: Final = "room_panels.areas"
 INVALID: Final = f"{KEY}.invalid"
 
@@ -53,17 +57,15 @@ _MINUTE = p.All(_integer, p.Range(min=0, max=DAY))
 _ENTITY = p.All(str, cv.entity_id)
 _NULLABLE = p.Any(None, str)
 
+_PRESETS = {_ID: p.All(_NUMBER, p.Range(min=0, max=100))}
 _SETTINGS = _fields(
     h.AreaSettings,
     lights=[_fields(h.AreaLight, entity=_ENTITY, name=str, icon=str)],
-    heating=_fields(h.AreaHeating, climate=_ENTITY),
+    heating=_fields(h.AreaHeating, climate=_ENTITY, presets=_PRESETS),
     presence=_fields(
         h.AreaPresence,
         sensors=p.All([_ENTITY], p.Unique()),
         clear_after=p.All(_integer, p.Range(min=0, max=2**31 - 1)),
-    ),
-    in_use=_fields(
-        h.AreaUse, heating=str, shutters=p.All(_integer, p.Range(min=0, max=100))
     ),
 )
 _GROUP = _fields(
@@ -71,8 +73,9 @@ _GROUP = _fields(
 )
 _PLACE = _fields(
     h.OpeningPlace,
-    room=_ID,
-    side=p.In(get_args(h.Side.__value__)),
+    plan=_ID,
+    wall=_ID,
+    side=p.In(get_args(h.WallSide.__value__)),
     at=_NUMBER,
     width=_SIZE,
 )
@@ -80,7 +83,9 @@ _OPENING = _fields(
     h.Opening,
     id=_ID,
     kind=p.In(get_args(h.OpeningKind.__value__)),
-    area=_ID,
+    area=p.Any(None, _ID),
+    sill=_NUMBER,
+    height=_SIZE,
     name=str,
     contact=_ENTITY,
     shutter=_ENTITY,
@@ -90,27 +95,86 @@ _OPENING = _fields(
     hinge=p.In(get_args(h.Hinge.__value__)),
     is_alarmed=bool,
 )
+_POINT = _fields(h.PlanPoint, x=_NUMBER, y=_NUMBER)
+_WALL = _fields(
+    h.Wall,
+    id=_ID,
+    kind=p.In(get_args(h.WallKind.__value__)),
+    begin=_POINT,
+    end=_POINT,
+    height=_SIZE,
+)
 _ROOM = _fields(
     h.PlanRoom,
     id=_ID,
-    area=_ID,
-    x=_NUMBER,
-    y=_NUMBER,
-    width=_SIZE,
-    height=_SIZE,
-    is_outdoors=bool,
+    area=p.Any(None, _ID),
+    kind=p.In(get_args(h.RoomKind.__value__)),
+    name=str,
+    outline=p.All([_POINT], p.Length(min=3)),
+    railing=p.In(get_args(h.RailingKind.__value__)),
+    floor=p.In(get_args(h.FloorKind.__value__)),
 )
 _ITEM = _fields(
     h.PlanItem,
-    entity=_ENTITY,
+    id=_ID,
+    kind=p.In(get_args(h.ItemKind.__value__)),
+    entity=p.Any(None, _ENTITY),
     x=_NUMBER,
     y=_NUMBER,
+    height=_NUMBER,
+    targets=[_fields(h.ItemTarget, x=_ENTITY, y=_ENTITY)],
     shape=p.In(get_args(h.GlowShape.__value__)),
     reach=_SIZE,
     angle=p.All(_integer, p.Range(min=0, max=360)),
     direction=_integer,
 )
-_PLAN = _fields(h.Plan, id=_ID, name=str, floor=_NULLABLE, rooms=[_ROOM], items=[_ITEM])
+_BOX = {
+    "id": _ID,
+    "x": _NUMBER,
+    "y": _NUMBER,
+    "width": _SIZE,
+    "depth": _SIZE,
+    "angle": _integer,
+}
+_OBJECT = _fields(
+    h.PlanObject, **_BOX, kind=p.In(get_args(h.ObjectKind.__value__)), height=_SIZE
+)
+_ROOF = _fields(
+    h.Roof,
+    **_BOX,
+    kind=p.In(get_args(h.RoofKind.__value__)),
+    base=_NUMBER,
+    rise=_NUMBER,
+    has_posts=bool,
+    color=p.In(get_args(h.RoofColor.__value__)),
+)
+_PANELS = p.All(_integer, p.Range(min=1, max=40))
+_ROOF_PART = _fields(
+    h.RoofPart,
+    id=_ID,
+    kind=p.In(get_args(h.RoofPartKind.__value__)),
+    x=_NUMBER,
+    y=_NUMBER,
+    columns=_PANELS,
+    rows=_PANELS,
+    is_landscape=bool,
+    angle=p.All(_integer, p.Range(min=0, max=359)),
+    height=_SIZE,
+)
+_PLAN = _fields(
+    h.Plan,
+    id=_ID,
+    name=str,
+    floor=_NULLABLE,
+    building=p.Any(None, _ID),
+    level=_integer,
+    height=_SIZE,
+    walls=[_WALL],
+    rooms=[_ROOM],
+    items=[_ITEM],
+    objects=[_OBJECT],
+    roofs=[_ROOF],
+)
 _MOMENT = _fields(
     h.Moment,
     at=_MINUTE,
@@ -132,6 +196,7 @@ _ROW = _fields(
     week=[_DAYS],
 )
 _CONDITION = _fields(h.ScheduleCondition, kind=_ID, options={str: str})
+_CHANGE = _fields(h.PresetChange, target=p.Any(None, _ID), temperatures=_PRESETS)
 _LAYER = _fields(
     h.ScheduleLayer,
     id=_ID,
@@ -140,6 +205,7 @@ _LAYER = _fields(
     is_enabled=bool,
     condition=p.Any(None, _CONDITION),
     rows={p.In(get_args(h.ScheduleKind.__value__)): [_ROW]},
+    presets=[_CHANGE],
 )
 _SCHEMA = p.Schema(
     _fields(
@@ -149,8 +215,35 @@ _SCHEMA = p.Schema(
         groups=[_GROUP],
         openings=[_OPENING],
         plans=[_PLAN],
+        buildings=[
+            _fields(
+                h.Building,
+                id=_ID,
+                name=str,
+                kind=p.In(get_args(h.BuildingKind.__value__)),
+                angle=p.All(_integer, p.Range(min=0, max=359)),
+                pivot=_POINT,
+                roof=_fields(
+                    h.BuildingRoof,
+                    kind=p.In(get_args(h.RoofKind.__value__)),
+                    pitch=p.All(_integer, p.Range(min=5, max=60)),
+                    turns=p.All(_integer, p.Range(min=0, max=3)),
+                    color=p.In(get_args(h.RoofColor.__value__)),
+                    overhang=p.All(_NUMBER, p.Range(min=0, max=3)),
+                    parts=[_ROOF_PART],
+                ),
+            )
+        ],
+        trackers=[_fields(h.Tracker, id=_ID, name=str, icon=_NULLABLE, entity=_ENTITY)],
+        presets=_PRESETS,
+        by_hand=_fields(
+            h.ByHand,
+            minutes=p.All(_integer, p.Range(min=5, max=7 * DAY)),
+            end=p.In(get_args(h.HoldEnd.__value__)),
+        ),
         schedules=[_LAYER],
         alarm=p.Any(None, _ENTITY),
+        north=p.All(_integer, p.Range(min=0, max=359)),
     )
 )
 
@@ -163,7 +256,12 @@ def empty_house() -> h.House:
         "groups": [],
         "openings": [],
         "plans": [],
+        "buildings": [],
+        "trackers": [],
+        "presets": {"frost": 7, "eco": 17, "comfort": 20, "boost": 22},
+        "by_hand": {"minutes": 120, "end": "duration"},
         "alarm": None,
+        "north": 0,
         "schedules": [
             {
                 "id": "normal",
@@ -197,13 +295,24 @@ def checked_house(data: object) -> h.House:
     for settings in house["areas"].values():
         _unique("light", (light["entity"] for light in settings.get("lights", [])))
     _unique("plan", (plan["id"] for plan in house["plans"]))
-    rooms = _unique(
-        "room", (room["id"] for plan in house["plans"] for room in plan["rooms"])
-    )
+    buildings = _unique("building", (b["id"] for b in house["buildings"]))
+    _unique("tracker", (t["id"] for t in house["trackers"]))
+    plans = house["plans"]
+    if sum(pn["building"] is None for pn in plans) > 1 or any(
+        pn["building"] is not None and pn["building"] not in buildings for pn in plans
+    ):
+        msg = "Unknown building or multiple outdoor plans"
+        raise p.Invalid(msg)
+    for key in ("rooms", "items", "walls", "objects", "roofs"):
+        _unique(key, (entry["id"] for plan in plans for entry in plan[key]))
+    walls = {(plan["id"], wall["id"]) for plan in plans for wall in plan["walls"]}
     _unique("opening", (opening["id"] for opening in house["openings"]))
     for opening in house["openings"]:
-        if (place := opening.get("place")) and place["room"] not in rooms:
-            msg = f"Opening {opening['id']} refers to unknown room {place['room']}"
+        if (place := opening.get("place")) and (
+            place["plan"],
+            place["wall"],
+        ) not in walls:
+            msg = "Unknown wall"
             raise p.Invalid(msg)
         if opening["kind"] == "passage" and (
             "contact" in opening or "shutter" in opening
@@ -222,13 +331,60 @@ def checked_house(data: object) -> h.House:
     return house
 
 
+def _readable[T](parts: list[T], schema: p.Schema) -> list[T]:
+    result = []
+    for part in parts:
+        try:
+            schema(part)
+        except p.Invalid:
+            continue
+        result.append(part)
+    return result
+
+
+class _Storage(Store[h.House]):
+    """Whatever has been drawn stays usable: `tests/house-*.json` never change.
+
+    New fields are optional, or get their default here with the next minor version.
+    """
+
+    async def _async_migrate_func(
+        self, old_major_version: int, _old_minor_version: int, old_data: dict[str, Any]
+    ) -> h.House:
+        if old_major_version == VERSION:
+            tie_railings(old_data)
+            return cast(h.House, {"north": 0, **old_data})
+        if (
+            old_major_version != 1
+            or not {"areas", "plans", "openings", "plugins", "schedules"}
+            <= old_data.keys()
+        ):
+            return cast(h.House, old_data)
+        try:
+            converted = migrate(self.hass, deepcopy(old_data), empty_house())
+            for plan in converted["plans"]:
+                plan["items"] = _readable(plan["items"], p.Schema(_ITEM))
+            converted["openings"] = _readable(converted["openings"], p.Schema(_OPENING))
+            return checked_house(converted)
+        except (
+            KeyError,
+            AttributeError,
+            TypeError,
+            ValueError,
+            OverflowError,
+            p.Invalid,
+        ):
+            # Preserve the original when even the schedules or settings are damaged.
+            return cast(h.House, old_data)
+
+
 class HouseStore:
     """Keep the current house and coalesce writes to disk."""
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Open the versioned store."""
         self._hass = hass
-        self._store = Store[h.House](hass, 1, KEY)
+        self._store = _Storage(hass, VERSION, KEY, minor_version=MINOR_VERSION)
         self.house = empty_house()
 
     async def async_load(self) -> None:

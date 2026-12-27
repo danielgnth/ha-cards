@@ -5,6 +5,7 @@ from dataclasses import dataclass, fields, replace
 from functools import cache
 from typing import Any, Self, get_args, get_type_hints
 
+from .areas.house import Plan
 from .drafts import Language, Visibility
 from .protocol import (
     Column,
@@ -153,7 +154,7 @@ def visible_plan(content: PlanContent, can_read: Callable[[str], bool]) -> PlanC
         if "shutter" in opening and not can_read(opening["shutter"]):
             shown.pop("shutter")
         openings.append(shown)
-    plan = house["plans"][0]
+    plans = _visible_plans(house["plans"], can_read)
     return {
         **content,
         "areas": areas,
@@ -164,9 +165,8 @@ def visible_plan(content: PlanContent, can_read: Callable[[str], bool]) -> PlanC
             "alarm": house["alarm"]
             if house["alarm"] and can_read(house["alarm"])
             else None,
-            "plans": [
-                {**plan, "items": [i for i in plan["items"] if can_read(i["entity"])]}
-            ],
+            "plans": plans,
+            "trackers": [t for t in house["trackers"] if can_read(t["entity"])],
         },
     }
 
@@ -282,3 +282,21 @@ def language_or(language: Language, system: str) -> str:
 def css_color(color: Sequence[int] | None) -> str | None:
     """Return a color from a form as displays use it."""
     return f"rgb({', '.join(map(str, color))})" if color else None
+
+
+def _visible_plans(source: list[Plan], can_read: Callable[[str], bool]) -> list[Plan]:
+    plans = []
+    for plan in source:
+        displayed = plan.copy()
+        displayed["items"] = []
+        for item in plan["items"]:
+            if not item["entity"] or not can_read(item["entity"]):
+                continue
+            visible = item.copy()
+            if "targets" in item:
+                visible["targets"] = [
+                    t for t in item["targets"] if can_read(t["x"]) and can_read(t["y"])
+                ]
+            displayed["items"].append(visible)
+        plans.append(displayed)
+    return plans

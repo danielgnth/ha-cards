@@ -126,7 +126,7 @@ ROOM_FIELDS.update(
                     {
                         "kind": probatio.In(SECTIONS),
                         "id": cv.string,
-                        "column": probatio.In(("left", "right")),
+                        "column": probatio.In(("left", "right", "full")),
                     }
                 ),
                 **_optional(SECTION_FIELDS),
@@ -189,6 +189,15 @@ def clean_config(config: Mapping[str, Any]) -> RoomDraftConfig:
             for item in section.get("items", [])
         ):
             raise InvalidRoomError("invalid")
+    # Each full-width section ends a pair of columns. Keep either side stable.
+    sections = cleaned.get("sections", [])
+    start = 0
+    for end in range(len(sections) + 1):
+        if end == len(sections) or sections[end]["column"] == "full":
+            sections[start:end] = sorted(
+                sections[start:end], key=lambda row: row["column"] == "right"
+            )
+            start = end + 1
     return cleaned
 
 

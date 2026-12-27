@@ -26,6 +26,16 @@ const section = (page: Page, kind: string) =>
   editor(page).locator(`rp-editor-section[data-kind="${kind}"]`);
 const customize = (page: Page, kind: string, index = 0) =>
   section(page, kind).nth(index).locator("summary").click();
+const layoutField = (page: Page, key: string) =>
+  editor(page).locator(`rp-editor-layout [data-field="${key}"]`);
+const preset = (page: Page, name: string) =>
+  editor(page).locator("rp-editor-layout .tiles").getByRole("button", { name, exact: true });
+async function customValue(page: Page, value: string) {
+  const input = editor(page).locator("rp-editor-layout input");
+  if (!(await input.count())) await preset(page, "Custom").click();
+  await input.fill(value);
+  await input.press("Enter");
+}
 const panel = (page: Page) => editor(page).locator(".panel-options > summary").click();
 const add = (page: Page, kind: string) =>
   editor(page).locator(`.add button[data-kind="${kind}"]`).click();
@@ -160,7 +170,11 @@ test("splits the lights into two sections", async ({ page }, testInfo) => {
 
   // Drag a light from one section to the other.
   const lists = lighting.locator('rp-editor-items[data-list="lights"]');
-  await lists.nth(1).scrollIntoViewIfNeeded();
+  // Keep the entire gesture clear of the auto-scroll zones at both viewport edges.
+  await page.setViewportSize({ width: 1500, height: 1600 });
+  await section(page, "lights")
+    .first()
+    .evaluate((element) => element.scrollIntoView({ block: "start" }));
   await drag(
     page,
     lists.nth(0).locator('li[data-key="light.strip"] .handle'),
@@ -244,11 +258,12 @@ test("changes the size of the buttons and tabs", async ({ page }, testInfo) => {
   const tab = preview(page).locator("rp-tabs button").first();
   expect([await height(button), await height(tab)]).toEqual([32, 36]);
   await panel(page);
-  await group(page, "sizes").getByRole("radio", { name: "This room" }).click();
-  for (const slider of await group(page, "sizes").getByRole("slider").all()) {
-    await slider.focus();
-    for (let step = 0; step < 8; step++) await page.keyboard.press("ArrowRight");
-  }
+  await layoutField(page, "button_size").click();
+  await preset(page, "Large").click();
+  await expect.poll(() => height(button)).toBe(44);
+  await customValue(page, "48");
+  await layoutField(page, "tab_size").click();
+  await customValue(page, "52");
   await expect.poll(() => height(button)).toBe(48);
   await expect.poll(() => height(tab)).toBe(52);
   // Still in one line, and nothing is cut off.
@@ -285,10 +300,11 @@ test("sets up notifications and shows a test", async ({ page, context }, testInf
   await expect(card.locator("li")).toHaveCount(1);
 
   // The volume only matters if something is spoken.
-  const sliders = card.getByRole("slider");
-  await expect(sliders).toHaveCount(1);
+  await card.getByRole("button", { name: "Custom" }).click();
+  await expect(card.getByRole("spinbutton")).toHaveCount(1);
   await card.locator("ha-switch").click();
-  await expect(sliders).toHaveCount(2);
+  await card.getByRole("button", { name: "70 %", exact: true }).click();
+  await expect(card.getByRole("spinbutton").last()).toHaveValue("70");
   await page.screenshot({ path: testInfo.outputPath("editor-volume.png"), fullPage: true });
   await editor(page).locator(".discard").click();
 });
@@ -303,6 +319,9 @@ test("creates and deletes a room", async ({ page }) => {
   await editor(page).locator(".save").click();
   await expect(editor(page).getByRole("link", { name: /\/wall\/guest_room$/ })).toBeVisible();
   await expect(preview(page).getByText("Nothing to control yet")).toBeVisible();
+  await expect(
+    editor(page).locator("rp-editor-preview").getByRole("button", { name: "Popup" }),
+  ).toBeDisabled();
 
   await editor(page).locator(".delete").click();
   await expect(editor(page).getByText("Really delete?")).toBeVisible();
@@ -343,10 +362,45 @@ test("shows the size of the chosen display", async ({ page }, testInfo) => {
   await page.screenshot({ path: testInfo.outputPath("editor-popup.png") });
 });
 
+test("shows read-only bands and opens a popup automatically or manually", async ({ page }) => {
+  const side = editor(page).locator("rp-editor-preview");
+  const popup = side.getByRole("button", { name: "Popup" });
+  const dialog = preview(page).getByRole("dialog");
+  await side.getByRole("button", { name: "Spacing" }).click();
+  const gap = side.locator(".band.active").first();
+  await expect(gap).toHaveText("12 px");
+  await expect(gap).toHaveCSS("pointer-events", "none");
+  await panel(page);
+  await layoutField(page, "popup_spacing").click();
+  await expect(dialog).toBeVisible();
+  await expect(gap).toHaveText("24 px");
+  const aligned = async () => {
+    const band = await gap.boundingBox();
+    const sheet = await dialog.boundingBox();
+    return band && sheet && Math.abs(band.y + band.height - sheet.y) < 1;
+  };
+  expect(await aligned()).toBe(true);
+  await preset(page, "Roomy").click();
+  await expect(gap).toHaveText("48 px");
+  await expect.poll(aligned).toBe(true);
+  await side.locator("select").selectOption("1");
+  await expect.poll(aligned).toBe(true);
+  await layoutField(page, "tab_size").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(gap).toHaveText("36 px");
+  await popup.click();
+  await expect(dialog).toBeVisible();
+  await layoutField(page, "clock").click();
+  await expect(dialog).toBeVisible();
+  await popup.click();
+  await expect(dialog).toHaveCount(0);
+  await editor(page).locator(".discard").click();
+});
+
 test("arranges the sections by dragging and with buttons", async ({ page }) => {
   const layout = editor(page).locator("rp-editor-sections");
   const sections = (side: string): Locator =>
-    layout.locator(`rp-editor-list[data-side="${side}"] li`);
+    layout.locator(`rp-editor-list[data-side="${side}"] li[data-key]`);
   const names = (side: string): Promise<(string | null)[]> =>
     sections(side).evaluateAll((items) => items.map((item) => item.getAttribute("data-key")));
   await editor(page)
@@ -369,12 +423,15 @@ test("arranges the sections by dragging and with buttons", async ({ page }) => {
   await expect(columns.nth(0).locator("rp-climate")).toHaveCount(1);
 
   // And back with the button.
-  await layout
-    .locator('li[data-key="climate"]')
-    .getByRole("button", { name: "Move to the other column" })
-    .click();
+  await sectionTool(layout, "climate", "Move to the other column").click();
   await expect.poll(() => names("right")).toEqual(["climate", "covers"]);
   await expect(columns.nth(1).locator("rp-climate")).toHaveCount(1);
+
+  // As wide as both columns, above them.
+  await customize(page, "climate");
+  await section(page, "climate").getByRole("radio", { name: "Full, at the top" }).click();
+  await expect.poll(() => names("top")).toEqual(["climate"]);
+  await expect.poll(() => names("right")).toEqual(["covers"]);
   await editor(page).locator(".discard").click();
   await expect.poll(() => names("right")).toEqual(["covers", "climate"]);
   await expect(columns.nth(0).locator("rp-climate")).toHaveCount(0);
@@ -388,8 +445,10 @@ test("rooms follow the global settings or have their own", async ({ page }, test
   // This room has its own setting, the clock is on.
   await expect(clock).toBeVisible();
   await panel(page);
-  await group(page, "clock").getByRole("radio", { name: "Global" }).click();
+  const own = editor(page).locator('[data-card="layout"]');
+  await own.getByRole("radio", { name: "Global" }).click();
   await expect(clock).toHaveCount(0);
+  await expect(own.locator("rp-editor-layout")).toHaveCount(0);
 
   const space = (): Promise<string> =>
     preview(page)
@@ -398,10 +457,10 @@ test("rooms follow the global settings or have their own", async ({ page }, test
       .evaluate((column) => getComputedStyle(column).rowGap);
   expect(await space()).toBe("12px");
   await roomCard(page, "Global settings").click();
-  await group(page, "clock").locator("ha-switch").click();
-  const spacing = group(page, "spacing").getByRole("slider");
-  await spacing.nth(1).focus();
-  await page.keyboard.press("Home");
+  await layoutField(page, "clock").click();
+  await preset(page, "Shown").click();
+  await layoutField(page, "section_spacing").click();
+  await customValue(page, "0");
   await expect.poll(space).toBe("0px");
   await expect(roomCard(page, "Global settings")).toContainText("Not saved");
   await page.screenshot({ path: testInfo.outputPath("global.png"), fullPage: true });
@@ -413,10 +472,9 @@ test("rooms follow the global settings or have their own", async ({ page }, test
   await expect(clock).toBeVisible();
   expect(await space()).toBe("0px");
   await panel(page);
-  await group(page, "spacing").getByRole("radio", { name: "This room" }).click();
+  await own.getByRole("radio", { name: "This room" }).click();
   expect(await space()).toBe("0px");
-  await group(page, "spacing").getByRole("slider").nth(1).focus();
-  await page.keyboard.press("End");
+  await customValue(page, "40");
   await expect.poll(space).toBe("40px");
   await page.screenshot({ path: testInfo.outputPath("room.png"), fullPage: true });
   await editor(page).locator(".discard").click();
@@ -424,9 +482,10 @@ test("rooms follow the global settings or have their own", async ({ page }, test
 
   // As it was, for the other tests.
   await roomCard(page, "Global settings").click();
-  await group(page, "clock").locator("ha-switch").click();
-  await group(page, "spacing").getByRole("slider").nth(1).focus();
-  for (let step = 0; step < 6; step++) await page.keyboard.press("ArrowRight");
+  await layoutField(page, "clock").click();
+  await preset(page, "Hidden").click();
+  await layoutField(page, "section_spacing").click();
+  await preset(page, "Normal").click();
   await expect.poll(space).toBe("12px");
   await editor(page).locator(".save").click();
   await expect(editor(page).getByText("Saved.")).toBeVisible();

@@ -7,9 +7,11 @@ from unittest.mock import patch
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.room_panels.areas.manager import DATA_AREAS
 from custom_components.room_panels.assets import Assets
 from custom_components.room_panels.const import DOMAIN
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import area_registry as ar
 
 ROOM = {
     "name": "Living room",
@@ -68,3 +70,12 @@ async def loaded(hass: HomeAssistant, entry: MockConfigEntry) -> MockConfigEntry
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
+
+
+@pytest.fixture
+async def manager(hass, loaded, freezer):
+    await hass.config.async_set_time_zone("UTC")
+    freezer.move_to("2026-12-25 11:59:00+00:00")
+    ar.async_get(hass).async_create("Office")
+    await hass.async_block_till_done()
+    return hass.data[DATA_AREAS]

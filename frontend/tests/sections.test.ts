@@ -1,6 +1,6 @@
 import type { LitElement } from "lit";
 import { expect, test, vi } from "vitest";
-import { type PlanBlock, watchedEntityIds } from "#domain";
+import { type Plan, type PlanBlock, type Wall, watchedEntityIds } from "#domain";
 import { loadPlan } from "#features";
 import { editItems, shown, withSuggestion } from "../src/editor/draft";
 import type { DraftSection, Sources } from "../src/editor/protocol.generated";
@@ -22,6 +22,25 @@ const sources: Sources = {
     items: { lights: id === "a" ? [one, two] : [two] },
   })),
   plans: [],
+};
+
+/** One square room with sides of 4 metres. */
+const floorOf = (area: string, items: Plan["items"] = []): Plan => {
+  const corners = [
+    { x: 0, y: 0 },
+    { x: 4, y: 0 },
+    { x: 4, y: 4 },
+    { x: 0, y: 4 },
+  ];
+  const walls = corners.map((begin, i): Wall => {
+    const end = corners[(i + 1) % 4] ?? begin;
+    return { id: `wall${i}`, kind: "outer", begin, end };
+  });
+  return {
+    ...{ id: "floor", name: "Floor", building: "house", floor: null, level: 0, height: 2.6 },
+    rooms: [{ id: "r1", kind: "room", area, outline: corners }],
+    ...{ walls, items, objects: [], roofs: [] },
+  };
 };
 
 test("hiding a light leaves its neighbours live and explicitly placing it restores it", () => {
@@ -72,17 +91,14 @@ test("a light changes its own plan button without redrawing the floor or its nei
         plugins: ["lights"],
         areas: {},
         alarm: null,
-        groups: [],
-        schedules: [],
-        openings: [],
+        ...{ buildings: [], trackers: [], openings: [] },
         plans: [
-          {
-            id: "floor",
-            name: "Floor",
-            floor: null,
-            rooms: [{ id: "a", area: "a", x: 0, y: 0, width: 8, height: 8, is_outdoors: false }],
-            items: lights.map(({ entity }, index) => ({ entity, x: 2 + index * 3, y: 3 })),
-          },
+          floorOf(
+            "a",
+            lights.map(({ entity }, index) => ({
+              ...{ id: entity, kind: "light", entity, x: 1 + index * 1.5, y: 1.5 },
+            })),
+          ),
         ],
       },
     },
@@ -161,6 +177,9 @@ test("following an area on a covers section clears old cover_targets", async () 
 });
 
 test("outdoor-only plan excludes area occupancy from watchedEntityIds", () => {
+  const { rooms, ...yard } = floorOf("yard");
+  const lawn = rooms.map((room) => ({ ...room, kind: "lawn" as const }));
+  const outdoors: Plan = { ...yard, building: null, walls: [], rooms: lawn };
   const block: PlanBlock = {
     id: "out",
     kind: "plan",
@@ -186,20 +205,8 @@ test("outdoor-only plan excludes area occupancy from watchedEntityIds", () => {
         plugins: ["presence"],
         areas: {},
         alarm: null,
-        groups: [],
-        schedules: [],
-        openings: [],
-        plans: [
-          {
-            id: "floor",
-            name: "Floor",
-            floor: null,
-            rooms: [
-              { id: "r_yard", area: "yard", x: 0, y: 0, width: 10, height: 6, is_outdoors: true },
-            ],
-            items: [],
-          },
-        ],
+        ...{ buildings: [], trackers: [], openings: [] },
+        plans: [outdoors],
       },
     },
   };
@@ -234,8 +241,7 @@ test("removing and restoring a selected shutter on rp-area-plan does not reopen 
         plugins: ["openings"],
         areas: {},
         alarm: null,
-        groups: [],
-        schedules: [],
+        ...{ buildings: [], trackers: [] },
         openings: withShutter
           ? [
               {
@@ -243,19 +249,11 @@ test("removing and restoring a selected shutter on rp-area-plan does not reopen 
                 kind: "window",
                 area: "a",
                 shutter: "cover.win",
-                place: { room: "r1", side: "top", at: 4, width: 2 },
+                place: { plan: "floor", wall: "wall0", at: 2, width: 1, side: "right" },
               },
             ]
           : [],
-        plans: [
-          {
-            id: "floor",
-            name: "Floor",
-            floor: null,
-            rooms: [{ id: "r1", area: "a", x: 0, y: 0, width: 8, height: 8, is_outdoors: false }],
-            items: [],
-          },
-        ],
+        plans: [floorOf("a")],
       },
     },
   });

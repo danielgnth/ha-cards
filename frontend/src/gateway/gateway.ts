@@ -7,6 +7,7 @@ import type {
   PanelNotification,
   Room,
   RoomSummary,
+  ThermostatSchedule,
 } from "#domain";
 import type { House, StreamMessage } from "#session";
 import { decodeEntitiesEvent, type EntitiesEvent } from "./entity-events";
@@ -129,6 +130,49 @@ export function createGateway(connection: Connection): HomeAssistantGateway {
       connection
         .sendMessagePromise({ type: "camera/webrtc/candidate", entity_id, session_id, candidate })
         .catch(() => undefined);
+    },
+
+    watchThermostatSchedule: (entity_id, onSchedule) => {
+      let isOver = false;
+      const end = connection.subscribeMessage<ThermostatSchedule | null>(
+        (schedule) => {
+          if (!isOver) onSchedule(schedule ?? null);
+        },
+        { type: "room_panels/areas/thermostat/subscribe", entity_id },
+        { resubscribe: true },
+      );
+      end.catch(() => {
+        if (!isOver) onSchedule(null);
+      });
+      return () => {
+        isOver = true;
+        end.then((unsubscribe) => unsubscribe()).catch(() => undefined);
+      };
+    },
+
+    holdThermostat: async (entity_id, hold) => {
+      try {
+        await connection.sendMessagePromise({
+          type: "room_panels/areas/thermostat/hold",
+          entity_id,
+          ...hold,
+        });
+        return true;
+      } catch {
+        return false;
+      }
+    },
+
+    releaseThermostat: async (entity_id) => {
+      try {
+        await connection.sendMessagePromise({
+          type: "room_panels/areas/thermostat/release",
+          entity_id,
+        });
+        return true;
+      } catch {
+        return false;
+      }
     },
 
     callService: async (domain, service, entityIds, data) => {

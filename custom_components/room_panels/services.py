@@ -6,13 +6,19 @@ from uuid import uuid4
 
 import probatio
 
+from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from homeassistant.helpers.service import async_set_service_schema
+from homeassistant.helpers.service import (
+    async_extract_entity_ids,
+    async_set_service_schema,
+)
+from homeassistant.util import dt as dt_util
 from homeassistant.util.yaml import load_yaml_dict
 
+from .areas.manager import DATA_AREAS
 from .const import DOMAIN, SIGNAL_ROOMS_CHANGED
 from .models import RoomConfig, css_color
 from .notifications import DATA_NOTIFICATIONS, Notification
@@ -83,6 +89,22 @@ async def async_register_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, SERVICE_NOTIFY, notify, _NOTIFY_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_DISMISS, dismiss, _DISMISS_SCHEMA)
 
+    hass.services.async_register(
+        DOMAIN,
+        "hold_heating",
+        _heating,
+        probatio.Schema(
+            {
+                **cv.ENTITY_SERVICE_FIELDS,
+                probatio.Required("value"): cv.string,
+                probatio.Exclusive("duration", "end"): cv.positive_time_period,
+                probatio.Exclusive("until", "end"): cv.datetime,
+            }
+        ),
+    )
+    hass.services.async_register(
+        DOMAIN, "resume_heating", _heating, probatio.Schema(cv.ENTITY_SERVICE_FIELDS)
+    )
     descriptions = await hass.async_add_executor_job(load_yaml_dict, _DESCRIPTIONS)
 
     @callback
@@ -115,9 +137,49 @@ def _describe(hass: HomeAssistant, descriptions: dict[str, Any]) -> None:
         for room in hass.data[DATA_REGISTRY].rooms.values()
     ]
     for service, description in descriptions.items():
+        if service not in (SERVICE_NOTIFY, SERVICE_DISMISS):
+            continue
         fields = description["fields"]
         select = {**fields[ATTR_ROOMS]["selector"]["select"], "options": options}
         rooms = {**fields[ATTR_ROOMS], "selector": {"select": select}}
         async_set_service_schema(
             hass, DOMAIN, service, {"fields": {**fields, ATTR_ROOMS: rooms}}
         )
+
+
+async def _heating(call: ServiceCall) -> None:
+    hass = call.hass
+    runner = hass.data[DATA_AREAS].schedules
+    targets = {
+        e for e in await async_extract_entity_ids(call) if e.startswith("climate.")
+    }
+    if not targets:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="invalid_heating"
+        )
+    if user_id := call.context.user_id:
+        user = await hass.auth.async_get_user(user_id)
+        if not user or any(
+            not user.permissions.check_entity(entity, policy)
+            for entity in targets
+            for policy in (POLICY_READ, POLICY_CONTROL)
+        ):
+            raise Unauthorized
+    options = dict(call.data)
+    if duration := options.get("duration"):
+        options["until"] = (dt_util.utcnow() + duration).isoformat()
+    elif until := options.get("until"):
+        options["until"] = until.isoformat()
+    try:
+        areas = {entity: runner.area_for(entity) for entity in targets}
+        for entity, area in areas.items():
+            if call.service == "hold_heating":
+                runner.hold(entity, options)
+            else:
+                runner.resume("heating", area)
+                if area in runner.heating.paused:
+                    runner.pause(area, paused=False)
+    except (ValueError, OverflowError) as err:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="invalid_heating"
+        ) from err

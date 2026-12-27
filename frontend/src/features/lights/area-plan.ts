@@ -4,6 +4,7 @@ import { customElement, property, state } from "lit/decorators.js";
 import {
   type CoverCommand,
   type EntityState,
+  isOutdoorsPlan,
   lightView,
   type PlanBlock,
   type PlanViewTarget,
@@ -45,7 +46,7 @@ export class AreaPlan extends RoomElement {
     super.willUpdate(changed);
     if (changed.has("section")) {
       this.view = {
-        kind: this.section.content.outdoors ? "outdoors" : "floor",
+        kind: this.section.content.outdoors || isOutdoorsPlan(this.plan) ? "outdoors" : "floor",
         planId: this.plan.id,
       };
       if (this.shutter && !this.section.covers.some((i) => i.entity === this.shutter)) {
@@ -101,8 +102,9 @@ export class AreaPlan extends RoomElement {
     void this.popup.open((event.currentTarget as LightTile).light.entity);
   }
   private areaOf(entity: string): string | undefined {
-    const item = this.plan.items.find((i) => i.entity === entity);
-    return item && roomAt(this.plan, [item.x, item.y])?.area;
+    const item = this.plan.items.find((i) => i.kind === "light" && i.entity === entity);
+    const area = item ? roomAt(this.plan, [item.x, item.y])?.area : undefined;
+    return area ?? undefined;
   }
   private inArea(area: string): readonly RoomEntity[] {
     return this.section.lights.filter((i) => this.areaOf(i.entity) === area);
@@ -115,7 +117,7 @@ export class AreaPlan extends RoomElement {
     else void this.session.actions.setPower([id], !lightView(this.entity(id)).isOn);
   }
   private tapRoom({ detail }: CustomEvent<{ areaId: string }>): void {
-    if (!this.held && this.section.tap === "room") this.switchArea(detail.areaId);
+    if (!this.held && this.section.tap === "room" && detail.areaId) this.switchArea(detail.areaId);
   }
   private switchArea(area: string): void {
     const ids = this.inArea(area).map((i) => i.entity);

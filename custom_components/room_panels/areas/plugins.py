@@ -7,9 +7,7 @@ from datetime import datetime
 import logging
 from typing import ClassVar, Literal
 
-from custom_components.room_panels.const import DOMAIN
 from homeassistant.core import HomeAssistant, State, valid_entity_id
-from homeassistant.helpers import entity_registry as er
 
 from .house import (
     AreaInfo,
@@ -17,14 +15,17 @@ from .house import (
     House,
     PluginKey,
     ScheduleCondition,
-    ScheduleKind,
 )
-from .schedule import Segment
 
 _LOGGER = logging.getLogger(__name__)
 
 type Metric = Literal[
-    "lights_on", "openings_open", "occupied", "in_use", "temperature", "humidity"
+    "lights_on",
+    "openings_open",
+    "occupied",
+    "heating_schedule",
+    "temperature",
+    "humidity",
 ]
 
 
@@ -34,6 +35,8 @@ class Summary:
 
     metric: Metric
     sources: Mapping[str, int]
+    trackers: frozenset[str] = frozenset()
+    locations: tuple[tuple[str, frozenset[str], int], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +63,6 @@ class Conditions:
     occupied: Mapping[str, bool]
     controlled: frozenset[str] = frozenset()
     """What schedules move. A condition on it would never come to rest."""
-    in_use: dict[str, bool] = field(default_factory=dict)
     entities: set[str] = field(default_factory=set)
     domains: set[str] = field(default_factory=set)
     boundaries: set[datetime] = field(default_factory=set)
@@ -78,17 +80,13 @@ class Conditions:
 
     def is_fed_back(self, entity: str) -> bool:
         """Return whether schedules change it themselves."""
-        entry = er.async_get(self.hass).async_get(entity)
-        return entity in self.controlled or bool(
-            entry and entry.platform == DOMAIN and entry.unique_id.endswith("_in_use")
-        )
+        return entity in self.controlled
 
 
 class Plugin:
     """Hooks run in registration order. Modified settings are never stored.
 
-    Schedule conditions can be contributed like device entities, and the segments
-    from day_of can be modified in the same order as area settings.
+    Schedule conditions can be contributed like device entities.
     """
 
     key: ClassVar[PluginKey]
@@ -105,16 +103,6 @@ class Plugin:
     ) -> bool:
         """Test one of this plugin's conditions."""
         return False
-
-    def modify_segments(
-        self,
-        _area: str,
-        _kind: ScheduleKind,
-        segments: list[Segment],
-        _usage: list[Segment],
-    ) -> list[Segment]:
-        """Adjust a day's schedule."""
-        return segments
 
     def contribute(
         self, _target: Target, _settings: Mapping[str, AreaSettings]
@@ -170,19 +158,6 @@ class Plugins:
                 if plugin.applies(key, condition, facts):
                     return True
         return False
-
-    def modify_segments(
-        self,
-        area: str,
-        kind: ScheduleKind,
-        segments: list[Segment],
-        usage: list[Segment],
-    ) -> list[Segment]:
-        """Let plugins adjust the day's segments in order."""
-        for plugin in self._active:
-            with self._guard(plugin):
-                segments = plugin.modify_segments(area, kind, segments, usage)
-        return segments
 
     def contribute(
         self, target: Target, settings: Mapping[str, AreaSettings]

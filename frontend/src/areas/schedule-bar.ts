@@ -1,8 +1,10 @@
 import { mdiWhiteBalanceSunny } from "@mdi/js";
-import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { css, html, LitElement, nothing, type PropertyValues, svg, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type { ScheduleKind, SchedulePart, ScheduleSegment } from "#domain";
+import { formatDegreeRange } from "#thermostat";
 import { buttonReset, type Drag, startDrag, trackPointer } from "#ui";
+import { type DayTemperatureTrace, traceToSvgPath } from "./schedule-history";
 import {
   type BarHandle,
   barHandles,
@@ -17,11 +19,12 @@ import {
   valueColor,
   valueLabel,
 } from "./schedule-logic";
+import type { ScheduleTexts } from "./schedule-texts";
 import { areasStyles } from "./styles";
-import type { AreasTexts } from "./texts";
 
 export interface BarSelectDetail {
   readonly target: string | null;
+  readonly groupIndex?: number;
   readonly begin: number;
   readonly end: number;
   readonly partIndex: number | null;
@@ -29,6 +32,7 @@ export interface BarSelectDetail {
 
 export interface BarPartsChangeDetail {
   readonly target: string | null;
+  readonly groupIndex?: number;
   readonly parts: readonly SchedulePart[];
   readonly focusMinute: number;
 }
@@ -41,7 +45,6 @@ export interface BarOpenDetail {
   readonly end: number;
 }
 
-/** A press on a part. It only moves once the finger does, so a tap still selects it. */
 interface PartPress {
   readonly id: number;
   readonly x: number;
@@ -64,9 +67,8 @@ interface ActiveHandleDrag {
 }
 
 /**
- * Renders one 24-hour schedule row: label on the left, track on the right.
- * Supports read-only resolved segments (with origin underline) and interactive editing
- * (ghost lower layers, clickable parts & gaps, 5-minute drag/touch/keyboard handles).
+ * Renders one 24-hour schedule row: label on the left, track on the right, and an optional
+ * thin measured temperature history sparkline directly underneath.
  */
 @customElement("rp-schedule-bar")
 export class ScheduleBar extends LitElement {
@@ -92,6 +94,30 @@ export class ScheduleBar extends LitElement {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+      }
+      .label-btn {
+        justify-self: end;
+        max-width: 100%;
+        padding: 4px 8px;
+        margin-right: -4px;
+        border-radius: 8px;
+        color: var(--ba-fg);
+        font-weight: 500;
+        font-size: 13px;
+        text-align: right;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .label-btn:hover {
+        background: var(--ba-soft);
+      }
+      .label-btn[aria-expanded="true"] {
+        background: rgba(3, 155, 229, 0.16);
+        color: var(--ba-pri);
+      }
+      .track-col {
+        min-width: 0;
       }
       .track-wrap {
         position: relative;
@@ -127,6 +153,11 @@ export class ScheduleBar extends LitElement {
       }
       .st b {
         font-weight: 600;
+        flex: none;
+      }
+      .st-lbl {
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .st.editable {
         cursor: pointer;
@@ -189,28 +220,67 @@ export class ScheduleBar extends LitElement {
         pointer-events: none;
         z-index: 10;
       }
+      .hist-row {
+        display: grid;
+        grid-template-columns: var(--sched-label-w, 104px) minmax(0, 1fr);
+        align-items: center;
+        gap: 10px;
+        margin-top: 2px;
+      }
+      .hist-range {
+        font-size: 10px;
+        color: var(--ba-sub);
+        text-align: right;
+        white-space: nowrap;
+      }
+      .hist-svg {
+        display: block;
+        width: 100%;
+        height: 18px;
+        border-radius: 4px;
+        background: rgba(127, 127, 127, 0.07);
+      }
+      .hist-path {
+        fill: none;
+        stroke: var(--ba-pri);
+        stroke-width: 1.75;
+        vector-effect: non-scaling-stroke;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
       @media (max-width: 520px) {
-        .label {
+        .label,
+        .label-btn {
           font-size: 12px;
         }
         .st {
           padding: 0 4px;
           font-size: 11px;
         }
+        .st-time,
+        .st-narrow {
+          display: none;
+        }
       }
     `,
   ];
 
   @property({ type: String }) label = "";
+  @property({ type: Boolean }) labelInteractive = false;
+  @property({ type: Boolean }) labelExpanded = false;
   @property({ attribute: false }) target: string | null = null;
+  @property({ attribute: false }) groupIndex?: number;
   @property({ attribute: false }) kind: ScheduleKind = "heating";
   @property({ type: Boolean }) editable = false;
   @property({ attribute: false }) parts: readonly SchedulePart[] = [];
   @property({ attribute: false }) ghost: readonly GhostSegment[] = [];
   @property({ attribute: false }) segments: readonly ScheduleSegment[] = [];
   @property({ attribute: false }) layerColors: ReadonlyMap<string, string> = new Map();
+  @property({ attribute: false }) colorForValue?: (value: string) => string;
+  @property({ attribute: false }) historyTrace?: DayTemperatureTrace | null;
   @property({ attribute: false }) selectedBegin?: number;
-  @property({ attribute: false }) texts!: AreasTexts;
+  @property({ attribute: false }) texts!: ScheduleTexts;
+  @property({ type: String }) language = "en";
 
   @state() private dragMinute?: number;
   @state() private dragText = "";
@@ -245,38 +315,99 @@ export class ScheduleBar extends LitElement {
   protected override render(): TemplateResult {
     return html`
       <div class="sl">
-        <span class="label" title=${this.label}>${this.label}</span>
-        <div
-          class="track-wrap"
-          @pointerdown=${this.onPointerDown}
-          @pointermove=${this.onPointerMove}
-          @pointerup=${this.onPointerEnd}
-          @pointercancel=${this.onPointerEnd}
-          @lostpointercapture=${this.onPointerEnd}
-        >
-          <div class="tr">
-            ${this.editable ? this.renderEditableTrack() : this.renderResolvedTrack()}
+        ${
+          this.labelInteractive
+            ? html`
+                <button
+                  class="label-btn"
+                  aria-expanded=${this.labelExpanded}
+                  title=${this.label}
+                  @click=${this.onLabelClick}
+                >
+                  ${this.label}
+                </button>
+              `
+            : html`<span class="label" title=${this.label}>${this.label}</span>`
+        }
+        <div class="track-col">
+          <div
+            class="track-wrap"
+            @pointerdown=${this.onPointerDown}
+            @pointermove=${this.onPointerMove}
+            @pointerup=${this.onPointerEnd}
+            @pointercancel=${this.onPointerEnd}
+            @lostpointercapture=${this.onPointerEnd}
+          >
+            <div class="tr">
+              ${this.editable ? this.renderEditableTrack() : this.renderResolvedTrack()}
+            </div>
+            ${
+              this.dragMinute !== undefined
+                ? html`
+                    <span class="drag-tip" style="left:${pct(this.dragMinute)}">
+                      ${this.dragText || formatMinute(this.dragMinute)}
+                    </span>
+                  `
+                : nothing
+            }
           </div>
-          ${
-            this.dragMinute !== undefined
-              ? html`
-                  <span class="drag-tip" style="left:${pct(this.dragMinute)}">
-                    ${this.dragText || formatMinute(this.dragMinute)}
-                  </span>
-                `
-              : nothing
-          }
         </div>
+      </div>
+      ${this.historyTrace ? this.renderHistoryStrip(this.historyTrace) : nothing}
+    `;
+  }
+
+  private renderHistoryStrip(trace: DayTemperatureTrace): TemplateResult {
+    const path = traceToSvgPath(trace, DAY_MINUTES, 18, 2.5);
+    const range = formatDegreeRange([trace.min, trace.max], this.language);
+    return html`
+      <div class="hist-row" aria-label=${`${this.texts.history_toggle}: ${range}`}>
+        <span class="hist-range">${range}</span>
+        <svg class="hist-svg" viewBox="0 0 1440 18" preserveAspectRatio="none" aria-hidden="true">
+          ${svg`<path class="hist-path" d=${path} />`}
+        </svg>
       </div>
     `;
   }
 
+  private resolveColor(value: string): string {
+    return this.colorForValue ? this.colorForValue(value) : valueColor(this.kind, value);
+  }
+
+  private renderSegmentContent(
+    begin: number,
+    end: number,
+    value: string,
+    hasSun: boolean,
+  ): TemplateResult | typeof nothing {
+    const duration = end - begin;
+    const label = valueLabel(this.kind, value, this.texts, this.language);
+    const fullMin = (6 + label.length) * 16 + 32;
+    const labelMin = label.length * 16 + 32;
+    const narrowClass = duration < label.length * 36 + 60 ? "st-lbl st-narrow" : "st-lbl";
+    if (duration >= fullMin) {
+      return html`
+        ${hasSun ? html`<rp-icon .path=${mdiWhiteBalanceSunny}></rp-icon>` : nothing}
+        <b class="st-time">${formatMinute(begin)}</b>
+        <span class=${narrowClass}>${label}</span>
+      `;
+    }
+    if (duration >= labelMin) {
+      return html`
+        ${hasSun ? html`<rp-icon .path=${mdiWhiteBalanceSunny}></rp-icon>` : nothing}
+        <b class=${narrowClass}>${label}</b>
+      `;
+    }
+    return hasSun ? html`<rp-icon .path=${mdiWhiteBalanceSunny}></rp-icon>` : nothing;
+  }
+
   private renderResolvedTrack(): TemplateResult {
-    const { kind, texts, layerColors } = this;
+    const { kind, texts, layerColors, language } = this;
     return html`
       ${this.segments.map((seg) => {
-        const bg = valueColor(kind, seg.value);
+        const bg = this.resolveColor(seg.value);
         const origin = seg.layer ? (layerColors.get(seg.layer) ?? "#8d8d8d") : "#d8d8d8";
+        const label = valueLabel(kind, seg.value, texts, language);
         return html`
           <button
             class="st editable"
@@ -285,11 +416,11 @@ export class ScheduleBar extends LitElement {
             data-row=${seg.row ?? ""}
             data-begin=${seg.begin}
             data-end=${seg.end}
-            aria-label="${this.label}: ${formatMinute(seg.begin)}–${formatMinute(seg.end)} ${valueLabel(kind, seg.value, texts)}"
+            title="${formatMinute(seg.begin)}–${formatMinute(seg.end)} · ${label}"
+            aria-label="${this.label}: ${formatMinute(seg.begin)}–${formatMinute(seg.end)} ${label}"
             @click=${this.onSegmentClick}
           >
-            <b>${formatMinute(seg.begin)}</b>
-            <span>${valueLabel(kind, seg.value, texts)}</span>
+            ${this.renderSegmentContent(seg.begin, seg.end, seg.value, false)}
             <i class="org" style="background:${origin}"></i>
           </button>
         `;
@@ -298,7 +429,7 @@ export class ScheduleBar extends LitElement {
   }
 
   private renderEditableTrack(): TemplateResult {
-    const { kind, texts, parts, ghost } = this;
+    const { parts, ghost } = this;
     const spans = partsToSpans(parts);
     const handles = barHandles(spans);
     return html`
@@ -310,10 +441,9 @@ export class ScheduleBar extends LitElement {
                   (seg) => html`
                     <div
                       class="st"
-                      style="left:${pct(seg.begin)};width:${pct(seg.end - seg.begin)};background:${valueColor(kind, seg.value)}"
+                      style="left:${pct(seg.begin)};width:${pct(seg.end - seg.begin)};background:${this.resolveColor(seg.value)}"
                     >
-                      <b>${formatMinute(seg.begin)}</b>
-                      <span>${valueLabel(kind, seg.value, texts)}</span>
+                      ${this.renderSegmentContent(seg.begin, seg.end, seg.value, false)}
                     </div>
                   `,
                 )}
@@ -327,13 +457,12 @@ export class ScheduleBar extends LitElement {
   }
 
   private renderEditableSpan(span: ReturnType<typeof partsToSpans>[number]): TemplateResult {
-    const { kind, texts } = this;
+    const { kind, texts, language } = this;
     const isSelected = this.selectedBegin !== undefined && this.selectedBegin === span.begin;
     const part = span.part;
-    const bg = part ? valueColor(kind, part.value) : "";
-    const aria = part
-      ? `${this.label}: ${formatMinute(span.begin)}–${formatMinute(span.end)} ${valueLabel(kind, part.value, texts)}`
-      : `${this.label}: ${formatMinute(span.begin)}–${formatMinute(span.end)} ${texts.sched_as_below}`;
+    const bg = part ? this.resolveColor(part.value) : "";
+    const textLabel = part ? valueLabel(kind, part.value, texts, language) : texts.sched_as_below;
+    const aria = `${this.label}: ${formatMinute(span.begin)}–${formatMinute(span.end)} ${textLabel}`;
     const isMovable = span.partIndex !== null && moveRange(this.parts, span.partIndex);
     const style = `left:${pct(span.begin)};width:${pct(span.end - span.begin)};${bg ? `background:${bg}` : ""}`;
     return html`
@@ -343,19 +472,12 @@ export class ScheduleBar extends LitElement {
         data-begin=${span.begin}
         data-end=${span.end}
         data-part=${span.partIndex ?? ""}
+        title="${formatMinute(span.begin)}–${formatMinute(span.end)} · ${textLabel}"
         aria-label=${aria}
         @click=${this.onSpanClick}
         @keydown=${this.onSpanKeyDown}
       >
-        ${
-          part
-            ? html`
-                ${part.begin.sun ? html`<rp-icon .path=${mdiWhiteBalanceSunny}></rp-icon>` : nothing}
-                <b>${formatMinute(span.begin)}</b>
-                <span>${valueLabel(kind, part.value, texts)}</span>
-              `
-            : nothing
-        }
+        ${part ? this.renderSegmentContent(span.begin, span.end, part.value, Boolean(part.begin.sun)) : nothing}
       </button>
     `;
   }
@@ -379,6 +501,14 @@ export class ScheduleBar extends LitElement {
     `;
   }
 
+  private onLabelClick(): void {
+    this.dispatchEvent(
+      new CustomEvent("bar-label-click", {
+        detail: { target: this.target, groupIndex: this.groupIndex },
+      }),
+    );
+  }
+
   private onSpanClick(event: Event): void {
     if (this.skipNextClick) {
       this.skipNextClick = false;
@@ -391,7 +521,7 @@ export class ScheduleBar extends LitElement {
     const partIndex = rawPart !== undefined && rawPart !== "" ? Number(rawPart) : null;
     this.dispatchEvent(
       new CustomEvent<BarSelectDetail>("bar-select", {
-        detail: { target: this.target, begin, end, partIndex },
+        detail: { target: this.target, groupIndex: this.groupIndex, begin, end, partIndex },
       }),
     );
   }
@@ -489,7 +619,7 @@ export class ScheduleBar extends LitElement {
     const focusMinute = parts[partIndex]?.begin.at ?? 0;
     this.dispatchEvent(
       new CustomEvent<BarPartsChangeDetail>("bar-parts-change", {
-        detail: { target: this.target, parts, focusMinute },
+        detail: { target: this.target, groupIndex: this.groupIndex, parts, focusMinute },
       }),
     );
   }
@@ -503,11 +633,7 @@ export class ScheduleBar extends LitElement {
     event.stopPropagation();
     const pointer = startDrag(event, track);
     if (!pointer) return;
-    this.activeDrag = {
-      pointer,
-      handle,
-      startParts: this.parts,
-    };
+    this.activeDrag = { pointer, handle, startParts: this.parts };
     this.dragMinute = handle.minute;
     this.dispatchEvent(new CustomEvent("bar-drag-begin"));
   }
@@ -525,8 +651,7 @@ export class ScheduleBar extends LitElement {
       this.dispatchEvent(new CustomEvent("bar-drag-end"));
       return;
     }
-    const { x } = drag.pointer.position(event);
-    const rawMinute = x * DAY_MINUTES;
+    const rawMinute = drag.pointer.position(event).x * DAY_MINUTES;
     const nextParts = moveHandle(drag.startParts, drag.handle, rawMinute);
     const clamped = Math.max(
       drag.handle.min,
@@ -539,44 +664,14 @@ export class ScheduleBar extends LitElement {
         : (drag.startParts[drag.handle.leftPartIndex ?? -1]?.begin.at ?? clamped);
     this.dispatchEvent(
       new CustomEvent<BarPartsChangeDetail>("bar-parts-change", {
-        detail: { target: this.target, parts: nextParts, focusMinute },
+        detail: { target: this.target, groupIndex: this.groupIndex, parts: nextParts, focusMinute },
       }),
     );
   }
 
   private onPointerEnd(event: PointerEvent): void {
     if (this.press?.id === event.pointerId) {
-      const press = this.press;
-      this.press = undefined;
-      this.dragMinute = undefined;
-      this.dragText = "";
-      const wrap = event.currentTarget as Element;
-      if (typeof wrap.hasPointerCapture === "function" && wrap.hasPointerCapture(press.id)) {
-        wrap.releasePointerCapture(press.id);
-      }
-      this.dispatchEvent(new CustomEvent("bar-drag-end"));
-      const isTap =
-        !press.isMoving &&
-        event.type === "pointerup" &&
-        Math.hypot(event.clientX - press.x, event.clientY - press.y) < MOVE_THRESHOLD_PX;
-      if (press.isMoving || isTap) {
-        this.skipNextClick = true;
-        queueMicrotask(() => {
-          this.skipNextClick = false;
-        });
-      }
-      if (isTap) {
-        this.dispatchEvent(
-          new CustomEvent<BarSelectDetail>("bar-select", {
-            detail: {
-              target: this.target,
-              begin: press.begin,
-              end: press.end,
-              partIndex: press.partIndex,
-            },
-          }),
-        );
-      }
+      this.finishPress(this.press, event);
       return;
     }
     const drag = this.activeDrag;
@@ -584,6 +679,40 @@ export class ScheduleBar extends LitElement {
     this.activeDrag = undefined;
     this.dragMinute = undefined;
     this.dispatchEvent(new CustomEvent("bar-drag-end"));
+  }
+
+  private finishPress(press: PartPress, event: PointerEvent): void {
+    this.press = undefined;
+    this.dragMinute = undefined;
+    this.dragText = "";
+    const wrap = event.currentTarget as Element;
+    if (typeof wrap.hasPointerCapture === "function" && wrap.hasPointerCapture(press.id)) {
+      wrap.releasePointerCapture(press.id);
+    }
+    this.dispatchEvent(new CustomEvent("bar-drag-end"));
+    const isTap =
+      !press.isMoving &&
+      event.type === "pointerup" &&
+      Math.hypot(event.clientX - press.x, event.clientY - press.y) < MOVE_THRESHOLD_PX;
+    if (press.isMoving || isTap) {
+      this.skipNextClick = true;
+      queueMicrotask(() => {
+        this.skipNextClick = false;
+      });
+    }
+    if (isTap) {
+      this.dispatchEvent(
+        new CustomEvent<BarSelectDetail>("bar-select", {
+          detail: {
+            target: this.target,
+            groupIndex: this.groupIndex,
+            begin: press.begin,
+            end: press.end,
+            partIndex: press.partIndex,
+          },
+        }),
+      );
+    }
   }
 
   private onHandleKeyDown(event: KeyboardEvent): void {
@@ -607,7 +736,12 @@ export class ScheduleBar extends LitElement {
     this.dispatchEvent(new CustomEvent("bar-drag-begin"));
     this.dispatchEvent(
       new CustomEvent<BarPartsChangeDetail>("bar-parts-change", {
-        detail: { target: this.target, parts: nextParts, focusMinute: targetMinute },
+        detail: {
+          target: this.target,
+          groupIndex: this.groupIndex,
+          parts: nextParts,
+          focusMinute: targetMinute,
+        },
       }),
     );
     this.dispatchEvent(new CustomEvent("bar-drag-end"));

@@ -1,15 +1,14 @@
 import { describe, expect, test, vi } from "vitest";
 import {
   addAreaGroup,
-  addLightToPlan,
-  addOpeningToPlan,
+  addBuilding,
+  addItemToPlan,
   addPlan,
-  addRoomToPlan,
   applyDraftHouse,
+  attachExistingOpeningToPlan,
   type HouseGateway,
   HouseStore,
   moveLightArea,
-  placeOpeningOnPlan,
   removeOpening,
   removePlan,
   removeRoomFromPlan,
@@ -17,41 +16,71 @@ import {
   togglePlugin,
   updateRoomInPlan,
 } from "#areas";
-import type { House, HouseSnapshot } from "#domain";
+import type { House, HouseSnapshot, PlanRoom, Wall } from "#domain";
 
+/** Two rooms next to each other, 4 and 3 metres wide. */
 function sampleHouse(): House {
   return {
-    plugins: ["lights", "heating", "openings", "presence", "alarm"],
+    ...EMPTY,
     areas: {
       living: { lights: [{ entity: "light.living" }], heating: { climate: "climate.living" } },
       kitchen: {},
     },
-    groups: [],
     openings: [
       {
-        id: "w1",
-        kind: "window",
-        area: "living",
-        name: "Living window",
-        place: { room: "r_living", side: "top", at: 4, width: 2 },
+        ...{ id: "w1", kind: "window", area: "living", name: "Living window" },
+        place: { plan: "ground", wall: "north", at: 2, width: 1, side: "right" },
       },
     ],
+    buildings: [{ id: "house", name: "House", kind: "house" }],
     plans: [
       {
-        id: "ground",
-        name: "Ground floor",
-        floor: "ground",
-        rooms: [
-          { id: "r_living", area: "living", x: 0, y: 0, width: 8, height: 6, is_outdoors: false },
-          { id: "r_kitchen", area: "kitchen", x: 8, y: 0, width: 6, height: 6, is_outdoors: false },
+        ...{ id: "ground", name: "Ground floor", building: "house", floor: "ground", level: 0 },
+        height: 2.6,
+        walls: [
+          wall("north", 0, 0, 4, 0),
+          wall("north_east", 4, 0, 7, 0),
+          wall("east", 7, 0, 7, 3),
+          wall("south_east", 7, 3, 4, 3),
+          wall("south", 4, 3, 0, 3),
+          wall("west", 0, 3, 0, 0),
+          wall("middle", 4, 0, 4, 3),
         ],
-        items: [{ entity: "light.living", x: 4, y: 3 }],
+        rooms: [room("r_living", "living", 0, 4), room("r_kitchen", "kitchen", 4, 3)],
+        items: [{ id: "lamp", kind: "light", entity: "light.living", x: 2, y: 1.5 }],
+        ...{ objects: [], roofs: [] },
       },
     ],
-    schedules: [],
     alarm: "alarm_control_panel.home",
   };
 }
+
+const EMPTY: House = {
+  plugins: ["lights", "heating", "openings", "presence", "alarm"],
+  ...{ areas: {}, groups: [], openings: [], buildings: [], plans: [], trackers: [] },
+  ...{
+    presets: {},
+    by_hand: { minutes: 120, end: "duration" },
+    north: 0,
+    schedules: [],
+    alarm: null,
+  },
+};
+
+const wall = (id: string, x0: number, y0: number, x1: number, y1: number): Wall => ({
+  ...{ id, kind: id === "middle" ? "inner" : "outer" },
+  ...{ begin: { x: x0, y: y0 }, end: { x: x1, y: y1 } },
+});
+
+const room = (id: string, area: string, x: number, width: number): PlanRoom => ({
+  ...{ id, kind: "room", area },
+  outline: [
+    { x, y: 0 },
+    { x: x + width, y: 0 },
+    { x: x + width, y: 3 },
+    { x, y: 3 },
+  ],
+});
 
 function sampleSnapshot(revision = 1, house = sampleHouse()): HouseSnapshot {
   return {
@@ -178,9 +207,10 @@ describe("HouseStore", () => {
 
     // Continuous drag transaction coalesces multiple intermediate updates into a single undo entry.
     store.beginTransaction();
-    store.updateTransaction(addLightToPlan(must(store.house), "ground", "light.a", 2, 2));
-    store.updateTransaction(addLightToPlan(must(store.house), "ground", "light.a", 3, 2));
-    store.updateTransaction(addLightToPlan(must(store.house), "ground", "light.a", 4, 2));
+    for (const x of [2, 3, 4]) {
+      const { house } = addItemToPlan(first, "ground", "light", x, 2, { entity: "light.a" });
+      store.updateTransaction(house);
+    }
     store.endTransaction();
 
     expect(store.house?.plans[0]?.items.find((i) => i.entity === "light.a")?.x).toBe(4);
@@ -302,186 +332,86 @@ describe("HouseStore", () => {
 });
 
 describe("house-edits helpers", () => {
-  test("adds and removes rooms, openings, lights, groups, and moves light areas", () => {
-    let house = sampleHouse();
-    const added = addRoomToPlan(house, "ground", "kitchen", false, {
-      x: 0,
-      y: 0,
-      width: 20,
-      height: 16,
-    });
-    house = added.house;
-    expect(house.plans[0]?.rooms).toHaveLength(3);
+  test("removing a room keeps its window, and its light can move to another area", () => {
+    const house = removeRoomFromPlan(sampleHouse(), "ground", "r_living");
+    expect(house.plans[0]?.rooms).toHaveLength(1);
+    expect(house.openings).toHaveLength(1);
+    expect(removeOpening(house, "w1").openings).toEqual([]);
 
-    const opened = must(addOpeningToPlan(house, "ground", "door", added.room.id, "Side door"));
-    house = opened.house;
-    expect(house.openings).toHaveLength(2);
+    const moved = moveLightArea(house, "light.living", "kitchen");
+    expect(moved.areas["living"]?.lights).toEqual([]);
+    expect(moved.areas["kitchen"]?.lights).toEqual([{ entity: "light.living" }]);
 
-    // Removing the room detaches openings attached to it without deleting them.
-    house = removeRoomFromPlan(house, "ground", added.room.id);
-    expect(house.openings).toHaveLength(2);
-    expect(house.openings.find((o) => o.id === opened.opening.id)?.place).toBeUndefined();
-
-    house = removeOpening(house, opened.opening.id);
-    house = removeOpening(house, "w1");
-    expect(house.openings).toHaveLength(0);
-
-    house = moveLightArea(house, "light.living", "kitchen");
-    expect(house.areas["living"]?.lights).toEqual([]);
-    expect(house.areas["kitchen"]?.lights).toEqual([{ entity: "light.living" }]);
-
-    const grouped = addAreaGroup(house, "Main", ["living", "kitchen"]);
-    expect(grouped.house.groups).toHaveLength(1);
-    expect(grouped.group.areas).toEqual(["living", "kitchen"]);
+    const { house: grouped, group } = addAreaGroup(house, "Main", ["living", "kitchen"]);
+    expect(grouped.groups).toEqual([group]);
+    expect(group.areas).toEqual(["living", "kitchen"]);
   });
 
-  test("adds, renames, removes floors without deleting openings, places openings, and merges drafts", () => {
-    const base = sampleHouse();
-    const added = addPlan(base, "Upstairs", "up");
-    expect(added.house.plans).toHaveLength(2);
-    expect(added.plan.floor).toBe("up");
+  test("a floor that is removed keeps its windows, which can be placed again", () => {
+    const { house, plan } = addPlan(sampleHouse(), {
+      name: "Upstairs",
+      floor: "up",
+      building: "house",
+    });
+    expect(plan).toMatchObject({ floor: "up", level: 1 });
+    expect(renamePlan(house, plan.id, "First floor").plans[1]?.name).toBe("First floor");
 
-    const renamed = renamePlan(added.house, added.plan.id, "First floor");
-    expect(renamed.plans[1]?.name).toBe("First floor");
-
-    // Removing Ground floor removes its rooms & items, detaches w1's place, keeps w1 itself.
-    const removed = removePlan(renamed, "ground");
+    const removed = removePlan(house, "ground");
     expect(removed.plans).toHaveLength(1);
-    expect(removed.openings).toHaveLength(1);
-    expect(removed.openings[0]?.id).toBe("w1");
+    expect(removed.openings[0]).toMatchObject({ id: "w1", name: "Living window" });
     expect(removed.openings[0]?.place).toBeUndefined();
-
-    // Place w1 back once a room exists on the remaining plan.
-    const withRoom = addRoomToPlan(removed, added.plan.id, "living", false, {
-      x: 0,
-      y: 0,
-      width: 10,
-      height: 10,
-    });
-    const placed = must(placeOpeningOnPlan(withRoom.house, added.plan.id, "w1"));
-    expect(placed.planId).toBe(added.plan.id);
-    expect(placed.house.openings[0]?.place?.room).toBe(withRoom.room.id);
-
-    // applyDraftHouse keeps current plugins, groups, schedules and alarm.
-    const current: House = {
-      plugins: ["lights", "alarm"],
-      areas: {},
-      groups: [{ id: "g1", name: "Suite", icon: null, areas: ["living"] }],
-      openings: [],
-      plans: [],
-      schedules: [
-        {
-          id: "normal",
-          name: "Normal",
-          color: null,
-          is_enabled: true,
-          condition: null,
-          rows: {},
-        },
-      ],
-      alarm: "alarm_control_panel.custom",
-    };
-    const merged = applyDraftHouse(current, base);
-    expect(merged.plans).toEqual(base.plans);
-    expect(merged.areas).toEqual(base.areas);
-    expect(merged.openings).toEqual(base.openings);
-    expect(merged.plugins).toEqual(current.plugins);
-    expect(merged.groups).toEqual(current.groups);
-    expect(merged.schedules).toEqual(current.schedules);
-    expect(merged.alarm).toBe("alarm_control_panel.custom");
+    const place = must(sampleHouse().openings[0]?.place);
+    const placed = attachExistingOpeningToPlan(removed, "w1", place, null);
+    expect(placed.openings[0]).toMatchObject({ area: "living", place });
   });
 
-  test("applyDraftHouse keeps existing area settings and openings, and attaches drafted places by contact or shutter", () => {
+  test("without floors, there is no building, and none hangs in the air", () => {
+    const { house: two, plan: garage } = addBuilding(sampleHouse(), "Garage", "garage", "Floor");
+    expect(removePlan(two, garage.id).buildings).toEqual(sampleHouse().buildings);
+    const { house, plan } = addPlan(two, { name: "Upstairs", building: "house" });
+    const lower = addPlan(house, { name: "Basement", building: "house", isBelow: true });
+    const removed = removePlan(lower.house, "ground");
+    const levels = removed.plans.map(({ id, level }) => [id, level]);
+    expect(levels).toContainEqual([plan.id, 0]);
+    expect(levels).toContainEqual([lower.plan.id, -1]);
+  });
+
+  test("starting with the areas of Home Assistant keeps everything that is there", () => {
     const current: House = {
-      plugins: ["lights", "openings"],
-      areas: {
-        living: {
-          lights: [{ entity: "light.custom" }],
-          heating: { climate: "climate.custom" },
-        },
-        kitchen: {},
-      },
+      ...EMPTY,
+      ...{ plugins: ["lights", "alarm"], alarm: "alarm_control_panel.custom" },
+      areas: { living: { lights: [{ entity: "light.custom" }] }, kitchen: {} },
       groups: [{ id: "g1", name: "Suite", icon: null, areas: ["living"] }],
       openings: [
-        {
-          id: "my_win",
-          kind: "window",
-          area: "living",
-          name: "My living window",
-          contact: "binary_sensor.living_contact",
-        },
-        {
-          id: "my_shutter",
-          kind: "door",
-          area: "living",
-          name: "My patio door",
-          shutter: "cover.patio",
-        },
+        { id: "mine", kind: "window", area: "living", contact: "binary_sensor.living_contact" },
+        { id: "door", kind: "door", area: "living", shutter: "cover.patio" },
       ],
-      plans: [],
-      schedules: [],
-      alarm: null,
     };
     const drafted: House = {
-      plugins: ["lights"],
+      ...sampleHouse(),
       areas: {
         living: { lights: [{ entity: "light.draft_living" }] },
         kitchen: { lights: [{ entity: "light.draft_kitchen" }] },
-        hall: { lights: [{ entity: "light.draft_hall" }] },
       },
-      groups: [],
       openings: [
-        {
-          id: "draft_o1",
-          kind: "window",
-          area: "living",
-          contact: "binary_sensor.living_contact",
-          shutter: "cover.new_paired",
-          place: { room: "r_living", side: "top", at: 2, width: 2 },
-        },
-        {
-          id: "draft_o2",
-          kind: "window",
-          area: "living",
-          shutter: "cover.patio",
-          place: { room: "r_living", side: "right", at: 3, width: 2 },
-        },
-        {
-          id: "draft_o3",
-          kind: "window",
-          area: "kitchen",
-          contact: "binary_sensor.kitchen_contact",
-          place: { room: "r_kitchen", side: "top", at: 2, width: 2 },
-        },
+        { id: "d1", kind: "window", area: "living", contact: "binary_sensor.living_contact" },
+        { id: "d2", kind: "window", area: "living", shutter: "cover.patio" },
+        { id: "d3", kind: "window", area: "kitchen", contact: "binary_sensor.kitchen" },
       ],
-      plans: sampleHouse().plans,
-      schedules: [],
-      alarm: null,
     };
-
     const merged = applyDraftHouse(current, drafted);
-    // Existing non-empty area settings win; empty or missing areas get drafted settings.
     expect(merged.areas["living"]).toEqual(current.areas["living"]);
     expect(merged.areas["kitchen"]).toEqual(drafted.areas["kitchen"]);
-    expect(merged.areas["hall"]).toEqual(drafted.areas["hall"]);
-    // Existing unplaced openings stay intact and inherit drafted places matching contact or shutter.
-    expect(merged.openings.map((o) => o.id)).toEqual(["my_win", "my_shutter", "draft_o3"]);
-    expect(merged.openings[0]).toEqual({
-      ...current.openings[0],
-      place: { room: "r_living", side: "top", at: 2, width: 2 },
-    });
-    expect(merged.openings[1]).toEqual({
-      ...current.openings[1],
-      place: { room: "r_living", side: "right", at: 3, width: 2 },
-    });
-    expect(merged.openings[2]).toEqual(drafted.openings[2]);
+    expect(merged.openings.map(({ id }) => id)).toEqual(["mine", "door", "d3"]);
+    expect(merged.plans).toEqual(drafted.plans);
+    for (const key of ["plugins", "groups", "schedules", "alarm"] as const) {
+      expect(merged[key]).toEqual(current[key]);
+    }
   });
 
   test("changing a room area moves its attached openings to the new area", () => {
-    const house = sampleHouse();
-    expect(house.openings[0]?.area).toBe("living");
-    const moved = updateRoomInPlan(house, "ground", "r_living", { area: "kitchen" });
-    expect(moved.plans[0]?.rooms[0]?.area).toBe("kitchen");
-    expect(moved.openings[0]?.area).toBe("kitchen");
+    const moved = updateRoomInPlan(sampleHouse(), "ground", "r_living", { area: "study" });
+    expect(moved.plans[0]?.rooms[0]?.area).toBe("study");
+    expect(moved.openings[0]?.area).toBe("study");
   });
 });

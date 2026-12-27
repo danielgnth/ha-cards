@@ -8,6 +8,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
+from .areas.entity import AreaEntity, setup_entities
 from .areas.manager import DATA_AREAS
 from .areas.runner import Runner
 from .const import DOMAIN
@@ -21,6 +22,7 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Follow additions, removals and renames of manual layers."""
+    setup_entities(hass, entry, async_add_entities, "switch", HeatingSchedule)
     manager = hass.data[DATA_AREAS]
     runner = manager.schedules
     registry = er.async_get(hass)
@@ -38,6 +40,7 @@ async def async_setup_entry(
             if (
                 item.platform == DOMAIN
                 and item.domain == "switch"
+                and item.unique_id.startswith("schedule_")
                 and item.unique_id not in wanted
             ):
                 registry.async_remove(item.entity_id)
@@ -103,3 +106,27 @@ class Manual(SwitchEntity):
         self._attr_is_on = enabled
         self._runner.set_manual(self._layer, enabled=enabled)
         self.async_write_ha_state()
+
+
+class HeatingSchedule(AreaEntity, SwitchEntity):
+    """Follow the heating schedule while on."""
+
+    def _track(self) -> None:
+        self._runner = self.hass.data[DATA_AREAS].schedules
+        self._unsubscribe = self._runner.observe(self.refresh)
+        self.refresh()
+
+    def refresh(self) -> None:
+        """Reflect changes from dialogs and actions."""
+        enabled = self.area_key not in self._runner.heating.paused
+        if enabled != self._attr_is_on:
+            self._attr_is_on = enabled
+            self.async_write_ha_state()
+
+    async def async_turn_on(self, **_kwargs: Any) -> None:
+        """Apply what currently holds."""
+        self._runner.pause(self.area_key, paused=False)
+
+    async def async_turn_off(self, **_kwargs: Any) -> None:
+        """Leave the thermostat alone."""
+        self._runner.pause(self.area_key, paused=True)

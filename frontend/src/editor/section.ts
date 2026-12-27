@@ -1,6 +1,7 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { buttonReset } from "#ui";
+import type { Slot } from "./arrangement";
 import { editItems, shown } from "./draft";
 import { type Field, field } from "./fields";
 import type { Hass } from "./hass";
@@ -14,7 +15,9 @@ import {
 import { look, visibility } from "./section-fields";
 import { cardStyles } from "./styles";
 import type { EditorTexts } from "./texts";
+import "./choice";
 import "./items";
+import "./stepper";
 
 @customElement("rp-editor-section")
 export class EditorSection extends LitElement {
@@ -85,6 +88,8 @@ export class EditorSection extends LitElement {
   @property({ attribute: false }) sources!: Sources;
   @property({ attribute: false }) section!: DraftSection;
   @property({ attribute: false }) ignored: readonly string[] = [];
+  /** Where it is on the page. */
+  @property({ attribute: false }) slotted: Slot = "left";
   @state() private proposal?: string | undefined;
   @state() private expanded = false;
   protected override render(): TemplateResult {
@@ -128,13 +133,36 @@ export class EditorSection extends LitElement {
       <div class="settings">
         ${s.kind === "plan" || s.kind === "status" ? nothing : this.contents()}
         <h3>${t.look}</h3>
+        <rp-editor-choice
+          .label=${t.width}
+          .options=${[
+            { value: "column", label: t.in_column },
+            { value: "top", label: t.full_top },
+            { value: "bottom", label: t.full_bottom },
+          ]}
+          .value=${this.slotted === "left" || this.slotted === "right" ? "column" : this.slotted}
+          @choice-changed=${this.place}
+        ></rp-editor-choice>
         ${this.fields(look(s, t))}
+        ${
+          s.kind === "status" && s.status?.includes("batteries")
+            ? html`<div class="chips">
+        ${t.battery_below}<rp-editor-stepper .label=${t.battery_below} .value=${s.battery_below ?? DEFAULTS.DraftSection.battery_below} .min=${1} .max=${100} .step=${1} .unit=${"%"}
+        @number-changed=${this.battery}></rp-editor-stepper></div>`
+            : nothing
+        }
         <h3>${t.visibility}</h3>
         ${this.fields(visibility(s, t, this.sources))}
       </div>
     `;
   }
 
+  private place({ detail }: CustomEvent<string>) {
+    this.dispatchEvent(new CustomEvent("section-placed", { detail }));
+  }
+  private battery({ detail }: CustomEvent<number>) {
+    this.patch({ battery_below: detail });
+  }
   private contents(): TemplateResult {
     const { section: s, texts: t } = this;
     return html`

@@ -1,12 +1,16 @@
 import {
+  type AreaGroup,
   type AreaInfo,
   coverView,
   type EntityStates,
-  type House,
   lightView,
   numericState,
   type Opening,
+  type PlanHouse,
+  type PlanItem,
 } from "#domain";
+
+export type LiveHouse = PlanHouse & { readonly groups?: readonly AreaGroup[] };
 
 const ARMED_STATES: ReadonlySet<string> = new Set([
   "armed_home",
@@ -19,7 +23,7 @@ const ARMED_STATES: ReadonlySet<string> = new Set([
   "triggered",
 ]);
 
-export function isAlarmArmed(house: House, states: EntityStates): boolean {
+export function isAlarmArmed(house: PlanHouse, states: EntityStates): boolean {
   if (!house.alarm) return false;
   const state = states.get(house.alarm)?.state;
   return state !== undefined && ARMED_STATES.has(state);
@@ -48,7 +52,7 @@ export interface RoomLiveState {
 
 function isAreaDirectlyOccupied(
   area: AreaInfo | undefined,
-  house: House,
+  house: PlanHouse,
   states: EntityStates,
 ): boolean {
   if (area?.occupancy && states.get(area.occupancy)?.state === "on") return true;
@@ -60,10 +64,10 @@ function isAreaDirectlyOccupied(
 function isGroupOccupied(
   areaId: string,
   areasById: ReadonlyMap<string, AreaInfo>,
-  house: House,
+  house: LiveHouse,
   states: EntityStates,
 ): boolean {
-  return house.groups.some(
+  return (house.groups ?? []).some(
     (group) =>
       group.areas.includes(areaId) &&
       group.areas.some((id) => isAreaDirectlyOccupied(areasById.get(id), house, states)),
@@ -81,7 +85,7 @@ function numericAttribute(
 export function roomLiveState(
   areaId: string,
   areasById: ReadonlyMap<string, AreaInfo>,
-  house: House,
+  house: LiveHouse,
   states: EntityStates,
 ): RoomLiveState {
   const area = areasById.get(areaId);
@@ -132,4 +136,28 @@ export function lightLiveState(entity: string, states: Pick<EntityStates, "get">
     opacity: view.isOn ? 0.52 + (brightness / 100) * 0.48 : 0,
     color: view.color ?? DEFAULT_WARM_LIGHT,
   };
+}
+
+/** Whether a non-light item (motion, radar, bluetooth, switch, etc.) is currently active/detecting. */
+export function isItemActive(item: PlanItem, states: Pick<EntityStates, "get">): boolean {
+  if (!item.entity) return false;
+  const state = states.get(item.entity)?.state;
+  if (!state) return false;
+  if (item.kind === "motion" || item.kind === "presence") {
+    return state === "on" || state === "detected" || state === "home";
+  }
+  if (item.kind === "bluetooth") {
+    const num = Number(state);
+    return state === "on" || state === "home" || (Number.isFinite(num) && num > 0);
+  }
+  return state === "on" || state === "heating" || state === "heat" || state === "recording";
+}
+
+/** Short 1-2 character initials for a tracker without an icon. */
+export function trackerInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  const first = parts[0]?.[0] ?? "";
+  const second = parts.length > 1 ? (parts[1]?.[0] ?? "") : (parts[0]?.[1] ?? "");
+  return (first + second).toUpperCase();
 }

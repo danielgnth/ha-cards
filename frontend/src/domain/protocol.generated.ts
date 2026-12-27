@@ -1,6 +1,6 @@
 /** Generated from `custom_components/room_panels/protocol.py`. Run `pnpm generate`. */
 
-import type { AreaInfo, House } from "./house.generated";
+import type { AreaInfo, AreaSettings, Building, Opening, Plan, PluginKey, Tracker } from "./house.generated";
 
 /** The parts of a room, by name of their feature. */
 export type Section = "scenes" | "plan" | "lights" | "covers" | "climate" | "actions" | "status" | "cameras";
@@ -45,7 +45,7 @@ export const PLAN_TAPS = [
   "room",
 ] as const;
 
-export type Column = "left" | "right";
+export type Column = "left" | "right" | "full";
 
 /** An entity on the panel. */
 export interface RoomEntity {
@@ -173,9 +173,20 @@ export interface CameraBlock extends _Block, _Named {
   readonly cameras: readonly RoomEntity[];
 }
 
+/** Geometry and references needed for one display. */
+export interface PlanHouse {
+  readonly plugins: readonly PluginKey[];
+  readonly buildings: readonly Building[];
+  readonly areas: Readonly<Partial<Record<string, AreaSettings>>>;
+  readonly plans: readonly Plan[];
+  readonly openings: readonly Opening[];
+  readonly trackers: readonly Tracker[];
+  readonly alarm: string | null;
+}
+
 /** Only the part of one floor that the panel shows. */
 export interface PlanContent {
-  readonly house: House;
+  readonly house: PlanHouse;
   readonly areas: readonly AreaInfo[];
   readonly outdoors: boolean;
 }

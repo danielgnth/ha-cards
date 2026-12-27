@@ -1,44 +1,69 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import {
   type AreasHass,
+  type AreasSchedulesView,
   addOverrideLayer,
+  alignedRows,
+  applyDayQuickChoice,
+  applyScheduleImport,
+  assignDayToGroup,
   barHandles,
+  buildHistoryWindow,
   collectTargetPresets,
+  copyDayGroupToDays,
+  copyScheduleRow,
+  detectClimateProblem,
   estimateSunMinute,
+  findEqualDayGroups,
+  findNextChangeTime,
   formatCondition,
   formatDayGroup,
   formatMinute,
+  formatPresetWithTemperature,
   type HouseGateway,
+  isVersatileThermostat,
   joinEqualDays,
+  mergeDayGroups,
   moveHandle,
   movePart,
   moveRange,
   moveScheduleLayer,
+  normalizeWeek,
   paintBelowLayers,
   parseMinute,
+  parseTemperatureHistory,
   partitionDaysForRows,
   partsToSpans,
-  type RoomPanelsAreas,
+  readVthermPresetTemperatures,
   removeScheduleLayer,
+  resolveAreaPresetTemperature,
   resolveMomentMinute,
+  scheduleTextsFor,
+  setAreaPresetTemperature,
+  setHousePresetTemperature,
   setRangeValue,
   splitDayFromGroup,
+  splitDaysOff,
   splitSpan,
   starterNormalRow,
-  textsFor,
   toggleDayInGroup,
   toggleExceptArea,
+  traceForDayGroup,
+  traceToSvgPath,
+  unassignedDays,
+  updateByHand,
+  updateGroupParts,
   updatePartMoment,
 } from "#areas";
 import type {
   AreaGroup,
   AreaInfo,
   House,
-  HouseSnapshot,
-  ScheduleDay,
+  ScheduleDays,
   ScheduleImport,
   ScheduleLayer,
   SchedulePart,
+  ScheduleRow,
   ScheduleState,
 } from "#domain";
 import "#areas";
@@ -161,10 +186,10 @@ function makeScheduleHouse(schedules?: readonly ScheduleLayer[]): House {
     },
   ];
   return {
-    plugins: ["lights", "heating", "openings", "presence", "in_use", "schedules"],
+    plugins: ["lights", "heating", "openings", "presence", "schedules"],
     areas: {
       living: { heating: { climate: "climate.living" } },
-      office: { heating: { climate: "climate.office" } },
+      office: { heating: { climate: "climate.office", presets: { comfort: 21 } } },
       guest: { heating: { climate: "climate.guest" } },
     },
     groups: [...GROUPS],
@@ -175,20 +200,14 @@ function makeScheduleHouse(schedules?: readonly ScheduleLayer[]): House {
         area: "living",
         name: "Living window",
         shutter: "cover.living",
-        place: { room: "r_living", side: "top", at: 4, width: 2 },
       },
     ],
-    plans: [
-      {
-        id: "ground",
-        name: "Ground floor",
-        floor: "ground",
-        rooms: [
-          { id: "r_living", area: "living", x: 0, y: 0, width: 8, height: 6, is_outdoors: false },
-        ],
-        items: [],
-      },
-    ],
+    buildings: [],
+    plans: [],
+    trackers: [],
+    presets: { frost: 7, eco: 17, comfort: 20, boost: 22 },
+    by_hand: { minutes: 120, end: "duration" },
+    north: 0,
     schedules: schedules ?? defaultSchedules,
     alarm: null,
   };
@@ -201,12 +220,15 @@ function makeHass(): AreasHass {
       subscribeMessage: vi.fn(async () => () => undefined),
     },
     locale: { language: "en" },
+    config: { unit_system: { temperature: "°C" } },
     states: {
       "climate.living": {
         state: "heat",
         attributes: {
           friendly_name: "Living thermostat",
           preset_modes: ["eco", "comfort", "boost"],
+          preset_temperatures: { eco_temp: 16.5, comfort_temp: 20.5, boost_temp: 22.5 },
+          window_manager: { window_state: "on" },
         },
       },
       "climate.office": {
@@ -216,9 +238,16 @@ function makeHass(): AreasHass {
           preset_modes: ["eco", "comfort", "frost"],
         },
       },
-      "climate.orphan": {
+      "climate.guest": {
         state: "heat",
-        attributes: { friendly_name: "Attic radiator", preset_modes: ["eco", "comfort"] },
+        attributes: {
+          friendly_name: "Guest thermostat",
+          preset_modes: ["eco", "comfort"],
+          timed_preset_manager: {
+            is_active: true,
+            end_time: new Date(2026, 11, 25, 18, 30, 0).toISOString(),
+          },
+        },
       },
       "calendar.guests": {
         state: "off",
@@ -234,6 +263,7 @@ function makeHass(): AreasHass {
 
 function makeScheduleState(): ScheduleState {
   return {
+    presets: [],
     day: "2026-12-25",
     layers: ["winter", "normal"],
     today: [
@@ -247,6 +277,15 @@ function makeScheduleState(): ScheduleState {
           { begin: 1320, end: 1440, value: "eco", layer: "normal", row: null },
         ],
       },
+      {
+        kind: "heating",
+        area: "office",
+        segments: [
+          { begin: 0, end: 480, value: "eco", layer: "normal", row: null },
+          { begin: 480, end: 1290, value: "comfort", layer: "normal", row: null },
+          { begin: 1290, end: 1440, value: "eco", layer: "normal", row: null },
+        ],
+      },
     ],
     now: [
       {
@@ -256,22 +295,25 @@ function makeScheduleState(): ScheduleState {
         reason: "schedule",
         layer: "normal",
         until: "2026-12-25T22:00:00",
+        temperature: 20.5,
       },
       {
         kind: "heating",
         area: "office",
-        value: "22 °C",
+        value: "22",
         reason: "by_hand",
         layer: null,
         until: "2026-12-25T18:00:00",
+        temperature: 22,
       },
       {
         kind: "heating",
-        area: "suite",
-        value: "frost",
-        reason: "not_in_use",
+        area: "guest",
+        value: "eco",
+        reason: "paused",
         layer: null,
-        until: "2026-12-27T15:00:00",
+        until: null,
+        temperature: 17,
       },
     ],
   };
@@ -290,1086 +332,581 @@ describe("schedule-logic pure functions", () => {
     expect(parseMinute("24:00")).toBe(1440);
     expect(parseMinute("25:00")).toBeNull();
 
-    // Sunrise (~7:00) + 30 min = 7:30, clamped by not_before 8:00 -> 480.
     expect(estimateSunMinute({ at: 420, sun: "sunrise", offset: 30, not_before: 480 })).toBe(480);
-    // Sunset (~18:00) clamped by not_after 16:15 -> 975.
     expect(estimateSunMinute({ at: 1080, sun: "sunset", not_after: 975 })).toBe(975);
-    // resolveMomentMinute respects the stored display/fallback `at`.
     expect(resolveMomentMinute({ at: 390, sun: "sunrise" })).toBe(390);
   });
 
-  test("groups, splits, joins, and formats weekdays", () => {
-    const en = textsFor("en");
-    const de = textsFor("de");
-    expect(formatDayGroup([0, 1, 2, 3, 4], en)).toBe("Mon–Fri");
-    expect(formatDayGroup([5, 6], en)).toBe("Sat, Sun");
+  test("groups, splits, moves, joins, quick-splits weekdays, and weekend edits never change other days", () => {
+    const en = scheduleTextsFor("en");
+    const de = scheduleTextsFor("de");
     expect(formatDayGroup([0, 1, 2, 3, 4, 5, 6], en)).toBe("Every day");
+    expect(formatDayGroup([0], en)).toBe("Mon");
+    expect(formatDayGroup([1, 2, 3, 4], en)).toBe("Tue–Fri");
+    expect(formatDayGroup([5, 6], en)).toBe("Sat, Sun");
     expect(formatDayGroup([0, 1, 2, 3, 4], de)).toBe("Mo–Fr");
-    expect(formatDayGroup([5, 6], de)).toBe("Sa, So");
 
-    const week = [
-      { days: [0, 1, 2, 3, 4], parts: [{ begin: { at: 0 }, end: { at: 1440 }, value: "eco" }] },
-      { days: [5, 6], parts: [{ begin: { at: 0 }, end: { at: 1440 }, value: "comfort" }] },
+    const baseParts: SchedulePart[] = [{ begin: { at: 0 }, end: { at: 1440 }, value: "comfort" }];
+    const everyDay: ScheduleDays[] = [{ days: [0, 1, 2, 3, 4, 5, 6], parts: baseParts }];
+
+    // Quick choices: weekdays + weekend, each day, every day.
+    const wknd = applyDayQuickChoice(everyDay, "weekdays_weekend", false);
+    expect(wknd.map((g) => g.days)).toEqual([
+      [0, 1, 2, 3, 4],
+      [5, 6],
+    ]);
+    // Equal groups are detectable for "Same as Sat, Sun" and can be rejoined explicitly.
+    expect(findEqualDayGroups(wknd, 0)).toEqual([1]);
+    expect(mergeDayGroups(wknd, 0, 1).map((g) => g.days)).toEqual([[0, 1, 2, 3, 4, 5, 6]]);
+
+    // Editing weekend group NEVER changes Mon–Fri!
+    const editedParts: SchedulePart[] = [
+      { begin: { at: 0 }, end: { at: 540 }, value: "eco" },
+      { begin: { at: 540 }, end: { at: 1440 }, value: "21.5" },
     ];
-    // Split Friday off Mon–Fri.
-    const split = splitDayFromGroup(week, 4);
-    expect(split).toHaveLength(3);
-    expect(split[0]?.days).toEqual([0, 1, 2, 3]);
-    expect(split[1]?.days).toEqual([4]);
-    expect(split[2]?.days).toEqual([5, 6]);
+    const afterWeekendEdit = updateGroupParts(wknd, 1, editedParts);
+    expect(afterWeekendEdit[0]?.parts).toEqual(baseParts);
+    expect(afterWeekendEdit[1]?.parts).toEqual(editedParts);
 
-    // Joining equal days merges Mon–Thu and Fri back together.
-    const joined = joinEqualDays(split);
-    expect(joined).toHaveLength(2);
-    expect(joined[0]?.days).toEqual([0, 1, 2, 3, 4]);
+    // Split Mon off from Mon–Fri ("Different on some days"), creating Mon, Tue–Fri, Sat, Sun.
+    const withMonSplit = splitDaysOff(afterWeekendEdit, 0, [0]);
+    expect(withMonSplit.map((g) => g.days)).toEqual([[0], [1, 2, 3, 4], [5, 6]]);
+    // Split Sun off from Sat, Sun -> Mon, Tue–Fri, Sat, Sun.
+    const fourGroups = splitDaysOff(withMonSplit, 2, [6]);
+    expect(fourGroups.map((g) => g.days)).toEqual([[0], [1, 2, 3, 4], [5], [6]]);
 
-    // Toggle Saturday into Mon–Fri copies Mon–Fri to Sat and leaves Sun alone.
-    const toggled = toggleDayInGroup(week, 0, 5);
-    expect(toggled.week[0]?.days).toEqual([0, 1, 2, 3, 4, 5]);
-    expect(toggled.week[1]?.days).toEqual([6]);
+    // Moving a day into another group takes it out of its previous group (every day in <= 1 group).
+    const movedFri = assignDayToGroup(fourGroups, 2, 4, false);
+    expect(movedFri.map((g) => g.days)).toEqual([[0], [1, 2, 3], [4, 5], [6]]);
+    const flatDays = movedFri.flatMap((g) => g.days);
+    expect(new Set(flatDays).size).toBe(flatDays.length);
 
-    // Partition across rows respects the finest split.
-    const partitions = partitionDaysForRows([{ target: null, except_areas: [], week: split }]);
-    expect(partitions).toEqual([[0, 1, 2, 3], [4], [5, 6]]);
+    // In an override, removing days leaves them unassigned ("nothing differs").
+    const overrideWeek: ScheduleDays[] = [{ days: [0, 1, 2, 3, 4], parts: baseParts }];
+    expect(unassignedDays(overrideWeek)).toEqual([5, 6]);
+    const removedFri = assignDayToGroup(overrideWeek, 0, 4, true);
+    expect(removedFri.map((g) => g.days)).toEqual([[0, 1, 2, 3]]);
+    expect(unassignedDays(removedFri)).toEqual([4, 5, 6]);
+
+    // Quick choice: each day produces 7 individual groups.
+    const seven = applyDayQuickChoice(wknd, "each_day", false);
+    expect(seven.map((g) => g.days)).toEqual([[0], [1], [2], [3], [4], [5], [6]]);
+
+    // normalizeWeek enforces uniqueness and sorting.
+    const normalized = normalizeWeek([
+      { days: [5, 2, 5], parts: baseParts },
+      { days: [2, 3], parts: editedParts },
+    ]);
+    expect(normalized.map((g) => g.days)).toEqual([[2, 5], [3]]);
+
+    // Legacy helpers still work cleanly.
+    const splitSat = splitDayFromGroup(everyDay, 5);
+    expect(splitSat.map((e) => e.days)).toEqual([[0, 1, 2, 3, 4, 6], [5]]);
+    expect(joinEqualDays(splitSat)).toHaveLength(1);
+    const toggled = toggleDayInGroup(everyDay, 0, 6);
+    expect(toggled.nextActiveDay).toBe(6);
+    expect(partitionDaysForRows([{ target: null, except_areas: [], week: wknd }])).toEqual([
+      [0, 1, 2, 3, 4],
+      [5, 6],
+    ]);
   });
 
-  test("moves handles in 5-min steps moving both adjacent parts, splits, sets As below, updates moments", () => {
+  test("copies day groups to other days and whole rows to other areas", () => {
+    const monParts: SchedulePart[] = [{ begin: { at: 0 }, end: { at: 1440 }, value: "21.5" }];
+    const otherParts: SchedulePart[] = [{ begin: { at: 0 }, end: { at: 1440 }, value: "eco" }];
+    const week: ScheduleDays[] = [
+      { days: [0], parts: monParts },
+      { days: [1, 2, 3, 4, 5, 6], parts: otherParts },
+    ];
+    const copiedDays = copyDayGroupToDays(week, 0, [2, 4]);
+    expect(copiedDays.map((g) => g.days)).toEqual([[0], [1, 3, 5, 6], [2, 4]]);
+    expect(copiedDays[2]?.parts).toEqual(monParts);
+
+    const house = makeScheduleHouse();
+    const copiedRow = copyScheduleRow(house, "normal", "heating", null, ["living", "office"]);
+    const normalRows = copiedRow.schedules.find((l) => l.id === "normal")?.rows.heating ?? [];
+    expect(normalRows.map((r) => r.target)).toEqual([null, "living", "office"]);
+    expect(normalRows[1]?.week).toEqual(normalRows[0]?.week);
+  });
+
+  test("moves handles, moves whole parts, splits spans, sets As below, and updates moments", () => {
     const parts: SchedulePart[] = [
       { begin: { at: 0 }, end: { at: 390 }, value: "eco" },
-      { begin: { at: 390, sun: "sunrise" }, end: { at: 1320 }, value: "comfort" },
+      { begin: { at: 390 }, end: { at: 1320 }, value: "comfort" },
       { begin: { at: 1320 }, end: { at: 1440 }, value: "eco" },
     ];
     const spans = partsToSpans(parts);
-    expect(spans).toHaveLength(3);
     const handles = barHandles(spans);
     expect(handles).toHaveLength(2);
 
-    // Move handle 0 from 390 (6:30) to 418 -> snaps to 420 (7:00), moves BOTH part 0 end & part 1 begin.
-    const moved = moveHandle(parts, must(handles[0]), 418);
-    expect(moved[0]?.end).toEqual({ at: 420 });
-    expect(moved[1]?.begin).toEqual({ at: 420 });
+    const moved = moveHandle(parts, must(handles[0]), 422);
+    expect(moved[0]?.end.at).toBe(420);
+    expect(moved[1]?.begin.at).toBe(420);
 
-    // Split the middle part.
-    const split = splitSpan(moved, 420, 1320, true, "boost");
-    expect(split.parts).toHaveLength(4);
-    expect(split.parts[2]?.value).toBe("boost");
+    expect(moveRange(parts, 1)).toEqual({ min: -385, max: 115 });
+    const shifted = movePart(parts, 1, 60);
+    expect(shifted[1]?.begin.at).toBe(450);
+    expect(shifted[1]?.end.at).toBe(1380);
 
-    // Set middle range to null ("As below").
-    const cleared = setRangeValue(moved, 420, 1320, null);
+    const split = splitSpan(parts, 390, 1320, true, "21.5");
+    expect(split.parts.some((p) => p.value === "21.5")).toBe(true);
+
+    const cleared = setRangeValue(parts, 390, 1320, null);
     expect(cleared).toHaveLength(2);
-    expect(partsToSpans(cleared)[1]?.kind).toBe("gap");
 
-    // Update moment keeps flush neighbor aligned.
-    const aligned = updatePartMoment(moved, 1, "begin", { at: 450 });
-    expect(aligned[0]?.end.at).toBe(450);
-    expect(aligned[1]?.begin.at).toBe(450);
+    const sunUpdated = updatePartMoment(parts, 1, "begin", { at: 420, sun: "sunrise" });
+    expect(sunUpdated[1]?.begin.sun).toBe("sunrise");
+    expect(sunUpdated[0]?.end.sun).toBe("sunrise");
   });
 
-  test("moves a whole part, and its neighbors make room", () => {
-    const part = (begin: SchedulePart["begin"], end: SchedulePart["end"]): SchedulePart => ({
-      begin,
-      end,
-      value: "comfort",
-    });
-    const shown = (parts: readonly SchedulePart[]) => parts.map((p) => [p.begin.at, p.end.at]);
-    const day = [
-      part({ at: 0 }, { at: 390 }),
-      part({ at: 390 }, { at: 1320 }),
-      part({ at: 1320 }, { at: 1440 }),
-    ];
-    expect(shown(movePart(day, 1, 62))).toEqual([
-      [0, 450],
-      [450, 1380],
-      [1380, 1440],
-    ]);
-    expect(shown(movePart(day, 1, 900))[1]).toEqual([505, 1435]);
-    expect(shown(movePart(day, 1, -900))[1]).toEqual([5, 935]);
-    // At the edge of the day, there is nothing that could fill the gap.
-    expect(moveRange(day, 0)).toBeUndefined();
-    expect(moveRange(day, 2)).toBeUndefined();
-
-    const alone = [part({ at: 60 }, { at: 120 })];
-    expect(shown(movePart(alone, 0, -500))).toEqual([[0, 60]]);
-    expect(shown(movePart(alone, 0, 5000))).toEqual([[1380, 1440]]);
-
-    const dusk = { at: 1000, sun: "sunset", offset: 10, not_after: 1200 } as const;
-    const [moved] = movePart([part(dusk, { at: 1300 })], 0, 30);
-    expect(moved?.begin).toEqual({ at: 1030, sun: "sunset", offset: 40, not_after: 1230 });
-  });
-
-  test("a part that grows over others leaves no overlap", () => {
-    const part = (begin: number, end: number, value: string): SchedulePart => ({
-      begin: { at: begin },
-      end: { at: end },
-      value,
-    });
-    const shown = (parts: readonly SchedulePart[]) =>
-      parts.map((p) => [p.begin.at, p.end.at, p.value]);
-    const day = [part(0, 390, "eco"), part(390, 1320, "comfort"), part(1320, 1440, "eco")];
-    expect(shown(updatePartMoment(day, 0, "end", { at: 600 }))).toEqual([
-      [0, 600, "eco"],
-      [600, 1320, "comfort"],
-      [1320, 1440, "eco"],
-    ]);
-    expect(shown(updatePartMoment(day, 0, "end", { at: 1380 }))).toEqual([
-      [0, 1380, "eco"],
-      [1380, 1440, "eco"],
-    ]);
-    const gap = [part(60, 120, "boost"), part(600, 660, "comfort")];
-    expect(shown(updatePartMoment(gap, 0, "end", { at: 630 }))).toEqual([
-      [60, 630, "boost"],
-      [630, 660, "comfort"],
-    ]);
-    expect(shown(updatePartMoment(gap, 1, "begin", { at: 30 }))).toEqual([[30, 660, "comfort"]]);
-  });
-
-  test("paints dimmed lower layers, collects union of thermostat presets, and builds starter rows", () => {
+  test("paints dimmed lower layers, manages overrides, formats conditions, and applies Chauffage import", () => {
     const house = makeScheduleHouse();
+    const en = scheduleTextsFor("en");
     const hass = makeHass();
 
-    // Union of Living (eco, comfort, boost) + Office (eco, comfort, frost) + extra used "away".
-    const presets = collectTargetPresets(house, null, hass, ["away"]);
-    expect(presets).toEqual(["comfort", "eco", "frost", "boost", "away"]);
+    const ghost = paintBelowLayers(house.schedules, "guests", "heating", "living", GROUPS, 0);
+    expect(ghost.find((g) => g.begin === 330 && g.end === 1320)?.value).toBe("comfort");
 
-    // Painting layers below "guests" for living includes winter (330..390) over normal.
-    const belowLiving = paintBelowLayers(house.schedules, "guests", "heating", "living", GROUPS, 0);
-    expect(belowLiving).toEqual([
-      { begin: 0, end: 330, value: "eco" },
-      { begin: 330, end: 1320, value: "comfort" },
-      { begin: 1320, end: 1440, value: "eco" },
-    ]);
-    // Office is in winter's except_areas, so winter does not paint over office.
-    const belowOffice = paintBelowLayers(house.schedules, "guests", "heating", "office", GROUPS, 0);
-    expect(belowOffice[0]?.end).toBe(390);
-    // Normal has no layers below it.
-    expect(paintBelowLayers(house.schedules, "normal", "heating", null, GROUPS, 0)).toEqual([]);
+    const { house: added, layer } = addOverrideLayer(house, "Holiday");
+    expect(added.schedules[0]?.id).toBe(layer.id);
+    expect(added.schedules[added.schedules.length - 1]?.condition).toBeNull();
 
-    // Starter rows.
-    const heatStarter = starterNormalRow("heating", ["comfort", "eco"]);
-    expect(heatStarter.week[0]?.parts.map((p) => [p.begin.at, p.end.at, p.value])).toEqual([
-      [0, 390, "eco"],
-      [390, 1320, "comfort"],
-      [1320, 1440, "eco"],
-    ]);
-    const shutterStarter = starterNormalRow("shutters", []);
-    expect(shutterStarter.week[0]?.parts[1]?.begin.sun).toBe("sunrise");
-    expect(shutterStarter.week[0]?.parts[1]?.begin.not_before).toBe(420);
-    expect(shutterStarter.week[0]?.parts[1]?.end.sun).toBe("sunset");
-    const useStarter = starterNormalRow("in_use", []);
-    expect(useStarter.week[0]?.parts[0]?.value).toBe("on");
-  });
+    const moved = moveScheduleLayer(added, 0, 1);
+    expect(moved.schedules[1]?.id).toBe(layer.id);
+    const removed = removeScheduleLayer(moved, layer.id);
+    expect(removed.schedules.some((l) => l.id === layer.id)).toBe(false);
 
-  test("manages layers without displacing Normal, toggles except_areas, and formats unknown conditions", () => {
-    const house = makeScheduleHouse();
-    const added = addOverrideLayer(house, "Holidays");
-    expect(added.house.schedules[0]?.name).toBe("Holidays");
-    expect(added.house.schedules[added.house.schedules.length - 1]?.condition).toBeNull();
-
-    // Moving an override down cannot move past Normal.
-    const moved = moveScheduleLayer(added.house, 0, 1);
-    expect(moved.schedules[1]?.name).toBe("Holidays");
-    expect(moveScheduleLayer(moved, 2, 3)).toBe(moved);
-
-    // Removing Normal is refused; removing an override works.
-    expect(removeScheduleLayer(moved, "normal").schedules).toHaveLength(moved.schedules.length);
-    expect(removeScheduleLayer(moved, added.layer.id).schedules).toHaveLength(
-      moved.schedules.length - 1,
-    );
-
-    // Toggling except_areas toggles membership cleanly.
     const toggled = toggleExceptArea(house, "winter", "heating", "living");
-    expect(toggled.schedules[1]?.rows.heating?.[0]?.except_areas).toEqual(["office", "living"]);
-
-    // Unknown condition kind formatted cleanly.
-    const en = textsFor("en");
     expect(
-      formatCondition(
-        { kind: "sun_shines", options: { window: "w1" } },
-        AREAS,
-        GROUPS,
-        undefined,
-        en,
-        "en",
-      ),
-    ).toContain("sun_shines");
-  });
+      toggled.schedules.find((l) => l.id === "winter")?.rows.heating?.[0]?.except_areas,
+    ).toContain("living");
 
-  test("partsToSpans lets later overlapping parts win while retaining original part indices", () => {
-    const parts: SchedulePart[] = [
-      { begin: { at: 0 }, end: { at: 1440 }, value: "eco" },
-      { begin: { at: 360 }, end: { at: 600 }, value: "comfort" },
-    ];
-    const spans = partsToSpans(parts);
     expect(
-      spans.map((s) => ({
-        begin: s.begin,
-        end: s.end,
-        value: s.part?.value,
-        partIndex: s.partIndex,
-      })),
-    ).toEqual([
-      { begin: 0, end: 360, value: "eco", partIndex: 0 },
-      { begin: 360, end: 600, value: "comfort", partIndex: 1 },
-      { begin: 600, end: 1440, value: "eco", partIndex: 0 },
+      formatCondition({ kind: "nobody_home", options: {} }, AREAS, GROUPS, hass, en, "en"),
+    ).toBe("Nobody is at home");
+    expect(
+      formatCondition({ kind: "solar_glare", options: {} }, AREAS, GROUPS, hass, en, "en"),
+    ).toContain("solar_glare");
+
+    expect(starterNormalRow("heating", ["comfort", "eco"]).week[0]?.parts).toHaveLength(3);
+    // Workdays and the weekend are separate from the beginning.
+    expect(starterNormalRow("heating", []).week.map(({ days }) => days)).toEqual([
+      [0, 1, 2, 3, 4],
+      [5, 6],
     ]);
-  });
+    expect(starterNormalRow("shutters", []).week[0]?.parts[1]?.begin.sun).toBe("sunrise");
 
-  test("preserves sunset next to a fixed time across zero-delta moves, value changes, and unrelated edits", () => {
-    const sunset: SchedulePart["end"] = { at: 1080, sun: "sunset" };
-    const parts: SchedulePart[] = [
-      { begin: { at: 0 }, end: sunset, value: "eco" },
-      { begin: { at: 1080 }, end: { at: 1320 }, value: "comfort" },
-      { begin: { at: 1320 }, end: { at: 1440 }, value: "eco" },
-    ];
-    // Zero-delta move keeps sunset intact.
-    const zeroMoved = movePart(parts, 1, 0);
-    expect(zeroMoved[0]?.end).toEqual(sunset);
-
-    // Changing part 1's value to match part 0 keeps both parts so the seasonal gap survives.
-    const sameVal = setRangeValue(parts, 1080, 1320, "eco");
-    expect(sameVal[0]?.end).toEqual(sunset);
-    expect(sameVal[1]?.begin).toEqual({ at: 1080 });
-    expect(sameVal[1]?.end).toEqual({ at: 1440 });
-
-    // Moving part 1's end does not overwrite part 0's sunset.
-    const endEdited = updatePartMoment(parts, 1, "end", { at: 1260 });
-    expect(endEdited[0]?.end).toEqual(sunset);
-  });
-});
-
-describe("room-panels-areas schedules page", () => {
-  function setup(options?: {
-    house?: House;
-    importResult?: ScheduleImport | { readonly errorCode: string };
-    scheduleError?: string;
-    hints?: HouseSnapshot["hints"];
-  }) {
-    let pushHouse: ((s: HouseSnapshot) => void) | undefined;
-    let pushSched: ((s: ScheduleState) => void) | undefined;
-    const previewResult: readonly ScheduleDay[] = [
-      {
-        kind: "heating",
-        area: "living",
-        segments: [{ begin: 0, end: 1440, value: "boost", layer: "guests", row: null }],
-      },
-    ];
-    const gateway: HouseGateway = {
-      subscribe: vi.fn(async (cb) => {
-        pushHouse = cb;
-        return () => undefined;
-      }),
-      save: vi.fn(async (_h, rev) => ({ revision: rev + 1 })),
-      suggest: vi.fn(async () => ({})),
-      draft: vi.fn(async () => makeScheduleHouse()),
-      updateArea: vi.fn(async () => undefined),
-      setEntityArea: vi.fn(async () => undefined),
-      toggleLight: vi.fn(async () => undefined),
-      setCoverPosition: vi.fn(async () => undefined),
-      subscribeSchedules: vi.fn(async (cb) => {
-        if (options?.scheduleError) throw { code: options.scheduleError };
-        pushSched = cb;
-        return () => undefined;
-      }),
-      previewSchedules: vi.fn(async () => previewResult),
-      resumeSchedule: vi.fn(async () => undefined),
-      importSchedules: vi.fn(async () => {
-        if (!options?.importResult) throw { code: "not_found" };
-        if ("errorCode" in options.importResult) throw { code: options.importResult.errorCode };
-        return options.importResult;
-      }),
-    };
-
-    const page = document.createElement("room-panels-areas") as RoomPanelsAreas;
-    page.gateway = gateway;
-    page.hass = makeHass();
-    document.body.append(page);
-
-    const house = options?.house ?? makeScheduleHouse();
-    const snapshot: HouseSnapshot = {
-      house,
-      areas: AREAS,
-      floors: [{ id: "ground", name: "Ground floor", level: 0 }],
-      hints: options?.hints ?? [],
-      has_occupancy: true,
-      revision: 1,
-    };
-
-    return {
-      page,
-      gateway,
-      pushHouse: (s: HouseSnapshot = snapshot) => must(pushHouse)(s),
-      pushSched: (s: ScheduleState = makeScheduleState()) => pushSched?.(s),
-    };
-  }
-
-  test("hides Schedules tab when schedules plugin is off and shows preset_missing hint", async () => {
-    const houseNoSched: House = {
-      ...makeScheduleHouse(),
-      plugins: ["lights", "heating", "openings"],
-    };
-    const { page, pushHouse } = setup({
-      house: houseNoSched,
-      hints: [{ kind: "preset_missing", subject: "climate.living", area: "living" }],
-    });
-    await page.updateComplete;
-    pushHouse();
-    await page.updateComplete;
-
-    const root = must(page.shadowRoot);
-    expect(root.querySelector('[data-tab="schedules"]')).toBeNull();
-
-    const overview = must(root.querySelector("rp-areas-overview"));
-    await overview.updateComplete;
-    expect(must(overview.shadowRoot).textContent).toContain(
-      "This thermostat does not have the preset that its schedule wants",
-    );
-  });
-
-  test("renders What happens, trial preview switches, and End button for manual holds", async () => {
-    const { page, gateway, pushHouse, pushSched } = setup();
-    await page.updateComplete;
-    pushHouse();
-    pushSched();
-    await page.updateComplete;
-
-    const root = must(page.shadowRoot);
-    must(root.querySelector<HTMLButtonElement>('[data-tab="schedules"]')).click();
-    await page.updateComplete;
-
-    const sched = must(root.querySelector("rp-areas-schedules"));
-    await sched.updateComplete;
-    const schedRoot = must(sched.shadowRoot);
-
-    // Now card shows "Right now, and why" and End button calls resumeSchedule.
-    const nowCard = must(schedRoot.querySelector("rp-schedule-now-card"));
-    await nowCard.updateComplete;
-    expect(must(nowCard.shadowRoot).textContent).toContain("Living room: Comfort");
-    expect(must(nowCard.shadowRoot).textContent).toContain("Changed by hand");
-    must(must(nowCard.shadowRoot).querySelector<HTMLButtonElement>('[data-area="office"]')).click();
-    expect(gateway.resumeSchedule).toHaveBeenCalledWith("heating", "office");
-
-    // Flipping Guests switch in "What happens" enters trial preview without marking draft dirty.
-    must(schedRoot.querySelector<HTMLButtonElement>('[data-trial-layer="guests"]')).click();
-    await sched.updateComplete;
-    await new Promise((r) => setTimeout(r, 0));
-    await sched.updateComplete;
-    expect(gateway.previewSchedules).toHaveBeenCalled();
-    expect(schedRoot.textContent).toContain("Trial preview");
-    expect(root.textContent).not.toContain("Unsaved changes");
-
-    // In trial mode, live End button is hidden and schedule-resume is blocked.
-    await nowCard.updateComplete;
-    expect(must(nowCard.shadowRoot).querySelector('[data-area="office"]')).toBeNull();
-    (gateway.resumeSchedule as ReturnType<typeof vi.fn>).mockClear();
-    nowCard.dispatchEvent(
-      new CustomEvent("schedule-resume", { detail: { kind: "heating", area: "office" } }),
-    );
-    expect(gateway.resumeSchedule).not.toHaveBeenCalled();
-  });
-
-  test("adds override, edits condition, moves handle via keyboard, and confirms layer removal", async () => {
-    const { page, pushHouse } = setup({ scheduleError: "unknown_command" });
-    await page.updateComplete;
-    pushHouse();
-    await page.updateComplete;
-
-    const root = must(page.shadowRoot);
-    must(root.querySelector<HTMLButtonElement>('[data-tab="schedules"]')).click();
-    await page.updateComplete;
-
-    const sched = must(root.querySelector("rp-areas-schedules"));
-    await sched.updateComplete;
-    const schedRoot = must(sched.shadowRoot);
-
-    // Select Normal layer and move a handle via keyboard ArrowRight (5 min step).
-    must(schedRoot.querySelector<HTMLElement>('[data-layer="normal"]')).click();
-    await sched.updateComplete;
-    const bar = must(schedRoot.querySelector("rp-schedule-bar"));
-    await bar.updateComplete;
-    const handle = must(must(bar.shadowRoot).querySelector<HTMLElement>('[role="slider"]'));
-    expect(handle.getAttribute("aria-valuetext")).toBe("06:30");
-    handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-    await page.updateComplete;
-    await sched.updateComplete;
-    await bar.updateComplete;
-    const updatedHandle = must(must(bar.shadowRoot).querySelector<HTMLElement>('[role="slider"]'));
-    expect(updatedHandle.getAttribute("aria-valuetext")).toBe("06:35");
-    expect(root.textContent).toContain("Unsaved changes");
-
-    // Add an override and edit its condition + remove with in-page confirmation.
-    const addBtn = must(
-      [...schedRoot.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
-        b.textContent?.includes("Add override"),
-      ),
-    );
-    addBtn.click();
-    await page.updateComplete;
-    await sched.updateComplete;
-
-    const layerCard = must(schedRoot.querySelector("rp-schedule-layer-card"));
-    await layerCard.updateComplete;
-    const layerRoot = must(layerCard.shadowRoot);
-    must(layerRoot.querySelector<HTMLButtonElement>('[data-cond-group="season"]')).click();
-    await page.updateComplete;
-    await sched.updateComplete;
-    expect(schedRoot.textContent).toMatch(/1 Nov|Nov 1/);
-
-    // Remove override requires in-page confirmation.
-    const rmBtn = must(
-      [...layerRoot.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
-        b.textContent?.includes("Remove override"),
-      ),
-    );
-    rmBtn.click();
-    await layerCard.updateComplete;
-    expect(layerRoot.querySelector('[role="alert"]')?.textContent).toContain("Remove override");
-    must(layerRoot.querySelector<HTMLButtonElement>(".btn-danger")).click();
-    await page.updateComplete;
-    await sched.updateComplete;
-    expect(schedRoot.textContent).not.toContain("New override");
-  });
-
-  test("offers starter schedules, shutters door-contact note, and Chauffage import with report", async () => {
-    const emptyHouse = makeScheduleHouse([
-      { id: "normal", name: "Normal", color: null, is_enabled: true, condition: null, rows: {} },
-    ]);
-    const importData: ScheduleImport = {
-      schedules: makeScheduleHouse().schedules,
-      areas: ["living", "office"],
-      missing: ["climate.orphan"],
-      has_rules: true,
-    };
-    const { page, pushHouse } = setup({ house: emptyHouse, importResult: importData });
-    await page.updateComplete;
-    pushHouse();
-    await page.updateComplete;
-
-    const root = must(page.shadowRoot);
-    must(root.querySelector<HTMLButtonElement>('[data-tab="schedules"]')).click();
-    await page.updateComplete;
-    const sched = must(root.querySelector("rp-areas-schedules"));
-    await sched.updateComplete;
-    await new Promise((r) => setTimeout(r, 0));
-    await sched.updateComplete;
-    const schedRoot = must(sched.shadowRoot);
-
-    // Shutters tab shows door-contact and next-change sentence.
-    must(schedRoot.querySelector<HTMLButtonElement>('[data-kind="shutters"]')).click();
-    await sched.updateComplete;
-    expect(schedRoot.textContent).toContain("door contact is open");
-    expect(schedRoot.textContent).toContain("next change");
-
-    // Back to heating -> Take over from Chauffage is offered and imports into unsaved draft with report.
-    must(schedRoot.querySelector<HTMLButtonElement>('[data-kind="heating"]')).click();
-    await sched.updateComplete;
-    const importBtn = must(
-      [...schedRoot.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
-        b.textContent?.includes("Take over from Chauffage"),
-      ),
-    );
-    importBtn.click();
-    await page.updateComplete;
-    await sched.updateComplete;
-
-    expect(root.textContent).toContain("Unsaved changes");
-    expect(schedRoot.textContent).toContain("Living room, Office");
-    expect(schedRoot.textContent).toContain("Attic radiator");
-    expect(schedRoot.textContent).toContain("Pause Chauffage");
-    expect(schedRoot.textContent).toContain("rules");
-  });
-
-  test("tapping an already active condition group or moment mode does not reset settings", async () => {
-    const house = makeScheduleHouse([
-      {
-        id: "guests",
-        name: "Guests",
-        color: "#b07fd0",
-        is_enabled: true,
-        condition: {
-          kind: "dates",
-          options: { from: "2027-01-03T10:00", to: "2027-01-30T18:00" },
-        },
-        rows: {
-          heating: [
-            {
-              target: null,
-              except_areas: [],
-              week: [
-                {
-                  days: [0, 1, 2, 3, 4, 5, 6],
-                  parts: [
-                    {
-                      begin: { at: 450, sun: "sunrise", offset: 30, not_before: 420 },
-                      end: { at: 1080 },
-                      value: "comfort",
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
-      },
-      { id: "normal", name: "Normal", color: null, is_enabled: true, condition: null, rows: {} },
-    ]);
-    const { page, pushHouse } = setup({ house, scheduleError: "unknown_command" });
-    await page.updateComplete;
-    pushHouse();
-    await page.updateComplete;
-
-    const root = must(page.shadowRoot);
-    must(root.querySelector<HTMLButtonElement>('[data-tab="schedules"]')).click();
-    await page.updateComplete;
-    const sched = must(root.querySelector("rp-areas-schedules"));
-    await sched.updateComplete;
-    const schedRoot = must(sched.shadowRoot);
-
-    must(schedRoot.querySelector<HTMLElement>('[data-layer="guests"]')).click();
-    await sched.updateComplete;
-
-    // Tap already-active "Dates" condition chip.
-    const layerCard = must(schedRoot.querySelector("rp-schedule-layer-card"));
-    await layerCard.updateComplete;
-    must(
-      must(layerCard.shadowRoot).querySelector<HTMLButtonElement>('[data-cond-group="dates"]'),
-    ).click();
-    await page.updateComplete;
-    await sched.updateComplete;
-    expect(root.textContent).not.toContain("Unsaved changes");
-
-    // Select the part and tap already-active "Sunrise" mode.
-    const bar = must(schedRoot.querySelector("rp-schedule-bar"));
-    await bar.updateComplete;
-    must(must(bar.shadowRoot).querySelector<HTMLButtonElement>('[data-part="0"]')).click();
-    await sched.updateComplete;
-    const partCard = must(schedRoot.querySelector("rp-schedule-part-card"));
-    await partCard.updateComplete;
-    must(
-      must(partCard.shadowRoot).querySelector<HTMLButtonElement>(
-        '[data-edge="begin"][data-mode="sunrise"]',
-      ),
-    ).click();
-    await page.updateComplete;
-    await sched.updateComplete;
-    expect(root.textContent).not.toContain("Unsaved changes");
-  });
-
-  test("editing an everyday row while viewing Sat, Sun splits only Sat, Sun and rejoins if equal", async () => {
-    const house = makeScheduleHouse([
-      {
-        id: "normal",
-        name: "Normal",
-        color: null,
-        is_enabled: true,
-        condition: null,
-        rows: {
-          heating: [
-            {
-              target: null,
-              except_areas: [],
-              week: [
-                {
-                  days: [0, 1, 2, 3, 4],
-                  parts: [
-                    { begin: { at: 0 }, end: { at: 390 }, value: "eco" },
-                    { begin: { at: 390 }, end: { at: 1320 }, value: "comfort" },
-                    { begin: { at: 1320 }, end: { at: 1440 }, value: "eco" },
-                  ],
-                },
-                {
-                  days: [5, 6],
-                  parts: [
-                    { begin: { at: 0 }, end: { at: 480 }, value: "eco" },
-                    { begin: { at: 480 }, end: { at: 1380 }, value: "comfort" },
-                    { begin: { at: 1380 }, end: { at: 1440 }, value: "eco" },
-                  ],
-                },
-              ],
-            },
-            {
-              target: "living",
-              except_areas: [],
-              week: [
-                {
-                  days: [0, 1, 2, 3, 4, 5, 6],
-                  parts: [
-                    { begin: { at: 0 }, end: { at: 360 }, value: "eco" },
-                    { begin: { at: 360 }, end: { at: 1320 }, value: "comfort" },
-                    { begin: { at: 1320 }, end: { at: 1440 }, value: "eco" },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
-      },
-    ]);
-    const { page, gateway, pushHouse } = setup({ house, scheduleError: "unknown_command" });
-    await page.updateComplete;
-    pushHouse();
-    await page.updateComplete;
-
-    const root = must(page.shadowRoot);
-    must(root.querySelector<HTMLButtonElement>('[data-tab="schedules"]')).click();
-    await page.updateComplete;
-    const sched = must(root.querySelector("rp-areas-schedules"));
-    await sched.updateComplete;
-    const schedRoot = must(sched.shadowRoot);
-
-    must(schedRoot.querySelector<HTMLElement>('[data-layer="normal"]')).click();
-    await sched.updateComplete;
-    // Switch to Sat, Sun (day 5).
-    must(schedRoot.querySelector<HTMLButtonElement>('[data-day="5"]')).click();
-    await sched.updateComplete;
-
-    // Move Living Room's first handle right by 5 min (360 -> 365).
-    const bars = schedRoot.querySelectorAll("rp-schedule-bar");
-    const livingBar = must(bars[1]);
-    await livingBar.updateComplete;
-    const handle = must(must(livingBar.shadowRoot).querySelector<HTMLElement>('[role="slider"]'));
-    handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
-    await page.updateComplete;
-    await sched.updateComplete;
-
-    // Save and inspect the saved house: Mon-Fri must still be 360, Sat-Sun 365.
-    must(root.querySelector<HTMLButtonElement>(".header-actions .btn-primary")).click();
-    await new Promise((r) => setTimeout(r, 0));
-    const savedHouse = (gateway.save as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as House;
-    const livingRow = savedHouse.schedules[0]?.rows.heating?.find((r) => r.target === "living");
-    expect(livingRow?.week).toHaveLength(2);
-    expect(livingRow?.week[0]?.days).toEqual([0, 1, 2, 3, 4]);
-    expect(livingRow?.week[0]?.parts[1]?.begin.at).toBe(360);
-    expect(livingRow?.week[1]?.days).toEqual([5, 6]);
-    expect(livingRow?.week[1]?.parts[1]?.begin.at).toBe(365);
-  });
-
-  test("Change nothing here in an override excludes the area from All areas", async () => {
-    const house = makeScheduleHouse([
-      {
-        id: "away_override",
-        name: "Holiday",
-        color: "#b07fd0",
-        is_enabled: true,
-        condition: { kind: "manual", options: {} },
-        rows: {
-          heating: [
-            {
-              target: null,
-              except_areas: [],
-              week: [
-                {
-                  days: [0, 1, 2, 3, 4, 5, 6],
-                  parts: [{ begin: { at: 0 }, end: { at: 1440 }, value: "away" }],
-                },
-              ],
-            },
-            {
-              target: "living",
-              except_areas: [],
-              week: [
-                {
-                  days: [0, 1, 2, 3, 4, 5, 6],
-                  parts: [{ begin: { at: 0 }, end: { at: 1440 }, value: "comfort" }],
-                },
-              ],
-            },
-          ],
-        },
-      },
-      { id: "normal", name: "Normal", color: null, is_enabled: true, condition: null, rows: {} },
-    ]);
-    const { page, gateway, pushHouse } = setup({ house, scheduleError: "unknown_command" });
-    await page.updateComplete;
-    pushHouse();
-    await page.updateComplete;
-
-    const root = must(page.shadowRoot);
-    must(root.querySelector<HTMLButtonElement>('[data-tab="schedules"]')).click();
-    await page.updateComplete;
-    const sched = must(root.querySelector("rp-areas-schedules"));
-    await sched.updateComplete;
-    const schedRoot = must(sched.shadowRoot);
-
-    must(schedRoot.querySelector<HTMLElement>('[data-layer="away_override"]')).click();
-    await sched.updateComplete;
-    const bars = schedRoot.querySelectorAll("rp-schedule-bar");
-    const livingBar = must(bars[1]);
-    await livingBar.updateComplete;
-    must(must(livingBar.shadowRoot).querySelector<HTMLButtonElement>('[data-part="0"]')).click();
-    await sched.updateComplete;
-
-    const partCard = must(schedRoot.querySelector("rp-schedule-part-card"));
-    await partCard.updateComplete;
-    const removeBtn = must(
-      must(partCard.shadowRoot).querySelector<HTMLButtonElement>(".actions .lnk.del"),
-    );
-    expect(removeBtn.textContent).toContain("Change nothing here");
-    removeBtn.click();
-    await page.updateComplete;
-
-    must(root.querySelector<HTMLButtonElement>(".header-actions .btn-primary")).click();
-    await new Promise((r) => setTimeout(r, 0));
-    const savedHouse = (gateway.save as ReturnType<typeof vi.fn>).mock.calls[0]?.[0] as House;
-    const overrideRows = savedHouse.schedules[0]?.rows.heating ?? [];
-    expect(overrideRows.find((r) => r.target === "living")).toBeUndefined();
-    expect(overrideRows.find((r) => r.target === null)?.except_areas).toContain("living");
-  });
-
-  test("schedule bar cancels a press when parts change before movement and disarms on release without capture leak", async () => {
-    const house = makeScheduleHouse([
-      {
-        id: "normal",
-        name: "Normal",
-        color: null,
-        is_enabled: true,
-        condition: null,
-        rows: {
-          heating: [
-            {
-              target: null,
-              except_areas: [],
-              week: [
-                {
-                  days: [0, 1, 2, 3, 4, 5, 6],
-                  parts: [
-                    { begin: { at: 0 }, end: { at: 360 }, value: "eco" },
-                    { begin: { at: 360 }, end: { at: 1320 }, value: "comfort" },
-                    { begin: { at: 1320 }, end: { at: 1440 }, value: "eco" },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
-      },
-    ]);
-    const { page, pushHouse } = setup({ house, scheduleError: "unknown_command" });
-    await page.updateComplete;
-    pushHouse();
-    await page.updateComplete;
-
-    const root = must(page.shadowRoot);
-    must(root.querySelector<HTMLButtonElement>('[data-tab="schedules"]')).click();
-    await page.updateComplete;
-    const sched = must(root.querySelector("rp-areas-schedules"));
-    await sched.updateComplete;
-    const schedRoot = must(sched.shadowRoot);
-    must(schedRoot.querySelector<HTMLElement>('[data-layer="normal"]')).click();
-    await sched.updateComplete;
-
-    const bar = must(schedRoot.querySelector("rp-schedule-bar"));
-    await bar.updateComplete;
-    const barRoot = must(bar.shadowRoot);
-    const trackWrap = must(barRoot.querySelector<HTMLElement>(".track-wrap"));
-    const captureSpy = vi.fn();
-    trackWrap.setPointerCapture = captureSpy;
-    trackWrap.releasePointerCapture = vi.fn();
-    trackWrap.hasPointerCapture = vi.fn(() => true);
-    const block = must(barRoot.querySelector<HTMLButtonElement>('[data-part="1"]'));
-
-    // Pointer-down captures immediately on trackWrap.
-    block.dispatchEvent(
-      new PointerEvent("pointerdown", {
-        pointerId: 1,
-        button: 0,
-        buttons: 1,
-        isPrimary: true,
-        clientX: 100,
-        clientY: 15,
-        bubbles: true,
-      }),
-    );
-    expect(captureSpy).toHaveBeenCalledWith(1);
-
-    // Remote snapshot changes Comfort -> Away while held before movement -> press is cancelled.
-    const remoteHouse: House = {
-      ...house,
+    // Chauffage import takes over schedules, presets, area_presets, and by_hand.
+    const imported: ScheduleImport = {
       schedules: [
-        {
-          ...must(house.schedules[0]),
-          rows: {
-            heating: [
-              {
-                target: null,
-                except_areas: [],
-                week: [
-                  {
-                    days: [0, 1, 2, 3, 4, 5, 6],
-                    parts: [
-                      { begin: { at: 0 }, end: { at: 360 }, value: "eco" },
-                      { begin: { at: 360 }, end: { at: 1320 }, value: "away" },
-                      { begin: { at: 1320 }, end: { at: 1440 }, value: "eco" },
-                    ],
-                  },
-                ],
-              },
-            ],
-          },
-        },
-      ],
-    };
-    pushHouse({
-      house: remoteHouse,
-      areas: AREAS,
-      floors: [{ id: "ground", name: "Ground floor", level: 0 }],
-      hints: [],
-      has_occupancy: true,
-      revision: 2,
-    });
-    await page.updateComplete;
-    await sched.updateComplete;
-    await bar.updateComplete;
-
-    // Moving 30px after remote change must NOT restore Comfort or mark unsaved.
-    trackWrap.dispatchEvent(
-      new PointerEvent("pointermove", {
-        pointerId: 1,
-        buttons: 1,
-        isPrimary: true,
-        clientX: 130,
-        clientY: 15,
-        bubbles: true,
-      }),
-    );
-    await page.updateComplete;
-    expect(root.textContent).not.toContain("Unsaved changes");
-    expect(barRoot.querySelector('[data-part="1"]')?.textContent).toContain("Away");
-
-    // Also test movement with buttons === 0 clears an armed press.
-    const block2 = must(barRoot.querySelector<HTMLButtonElement>('[data-part="1"]'));
-    block2.dispatchEvent(
-      new PointerEvent("pointerdown", {
-        pointerId: 2,
-        button: 0,
-        buttons: 1,
-        isPrimary: true,
-        clientX: 100,
-        clientY: 15,
-        bubbles: true,
-      }),
-    );
-    trackWrap.dispatchEvent(
-      new PointerEvent("pointermove", {
-        pointerId: 2,
-        buttons: 0,
-        isPrimary: true,
-        clientX: 140,
-        clientY: 15,
-        bubbles: true,
-      }),
-    );
-    await page.updateComplete;
-    expect(root.textContent).not.toContain("Unsaved changes");
-  });
-
-  test("follows Home Assistant day change overnight when the user has not chosen a day", async () => {
-    const { page, gateway, pushHouse, pushSched } = setup();
-    await page.updateComplete;
-    pushHouse();
-    // 2026-12-25 is Friday (weekday 4).
-    pushSched(makeScheduleState());
-    await page.updateComplete;
-
-    const root = must(page.shadowRoot);
-    must(root.querySelector<HTMLButtonElement>('[data-tab="schedules"]')).click();
-    await page.updateComplete;
-    const sched = must(root.querySelector("rp-areas-schedules"));
-    await sched.updateComplete;
-    (gateway.previewSchedules as ReturnType<typeof vi.fn>).mockClear();
-
-    // Overnight: HA advances to Saturday 2026-12-26 (weekday 5).
-    pushSched({ ...makeScheduleState(), day: "2026-12-26" });
-    await page.updateComplete;
-    await sched.updateComplete;
-
-    // Must follow HA's day (Sat) and NOT call previewSchedules for next week (2027-01-01).
-    expect(gateway.previewSchedules).not.toHaveBeenCalled();
-    expect(
-      must(sched.shadowRoot).querySelector('[data-day="5"]')?.getAttribute("aria-pressed"),
-    ).toBe("true");
-  });
-
-  test("tapping a resolved segment opens the winning row from Segment.row", async () => {
-    const house: House = {
-      ...makeScheduleHouse([
         {
           id: "normal",
           name: "Normal",
           color: null,
           is_enabled: true,
           condition: null,
-          rows: {
-            in_use: [
-              {
-                target: "g_first",
-                except_areas: [],
-                week: [
-                  {
-                    days: [0, 1, 2, 3, 4, 5, 6],
-                    parts: [{ begin: { at: 0 }, end: { at: 1440 }, value: "on" }],
-                  },
-                ],
-              },
-              {
-                target: "g_second",
-                except_areas: [],
-                week: [
-                  {
-                    days: [0, 1, 2, 3, 4, 5, 6],
-                    parts: [{ begin: { at: 0 }, end: { at: 1440 }, value: "off" }],
-                  },
-                ],
-              },
-            ],
-          },
-        },
-      ]),
-      groups: [
-        { id: "g_first", name: "First group", icon: null, areas: ["living"] },
-        { id: "g_second", name: "Second group", icon: null, areas: ["living"] },
-      ],
-    };
-    const state: ScheduleState = {
-      day: "2026-12-25",
-      layers: ["normal"],
-      today: [
-        {
-          kind: "in_use",
-          area: "living",
-          segments: [{ begin: 0, end: 1440, value: "off", layer: "normal", row: "g_second" }],
+          rows: {},
         },
       ],
-      now: [],
+      areas: ["living"],
+      missing: [],
+      has_rules: false,
+      presets: { comfort: 21, eco: 16.5 },
+      area_presets: { office: { comfort: 22 } },
+      by_hand: { minutes: 90, end: "earlier" },
     };
-    const { page, pushHouse, pushSched } = setup({ house });
-    await page.updateComplete;
-    pushHouse();
-    pushSched(state);
-    await page.updateComplete;
+    const applied = applyScheduleImport(house, imported);
+    expect(applied.presets["comfort"]).toBe(21);
+    expect(applied.presets["eco"]).toBe(16.5);
+    expect(applied.areas["office"]?.heating?.presets?.["comfort"]).toBe(22);
+    expect(applied.by_hand).toEqual({ minutes: 90, end: "earlier" });
+  });
+});
 
-    const root = must(page.shadowRoot);
-    must(root.querySelector<HTMLButtonElement>('[data-tab="schedules"]')).click();
-    await page.updateComplete;
-    const sched = must(root.querySelector("rp-areas-schedules"));
-    await sched.updateComplete;
-    const schedRoot = must(sched.shadowRoot);
-    must(schedRoot.querySelector<HTMLButtonElement>('[data-kind="in_use"]')).click();
-    await sched.updateComplete;
+describe("schedule heating & Versatile Thermostat logic", () => {
+  test("reads Versatile Thermostat temperatures and resolves VTherm > area > house precedence and ranges", () => {
+    const house = makeScheduleHouse();
+    const hass = makeHass();
+    const en = scheduleTextsFor("en");
 
-    const bar = must(schedRoot.querySelector("rp-schedule-bar"));
-    await bar.updateComplete;
-    must(must(bar.shadowRoot).querySelector<HTMLButtonElement>("button.st")).click();
-    await sched.updateComplete;
+    expect(isVersatileThermostat("climate.living", hass)).toBe(true);
+    expect(isVersatileThermostat("climate.office", hass)).toBe(false);
+    expect(readVthermPresetTemperatures(hass.states["climate.living"])).toEqual({
+      eco: 16.5,
+      comfort: 20.5,
+      boost: 22.5,
+    });
 
-    const partCard = must(schedRoot.querySelector("rp-schedule-part-card"));
-    await partCard.updateComplete;
-    expect(must(partCard.shadowRoot).textContent).toContain("Second group");
+    // Living has its own in Versatile Thermostat, the office in our settings, the guest room none.
+    expect(resolveAreaPresetTemperature(house, "living", "comfort", hass)).toBe(20.5);
+    expect(resolveAreaPresetTemperature(house, "office", "comfort", hass)).toBe(21);
+    expect(resolveAreaPresetTemperature(house, "guest", "comfort", hass)).toBe(20);
+
+    // Multi-area row ("All areas") shows range 20–21°!
+    expect(formatPresetWithTemperature(house, null, [], "comfort", hass, en, "en")).toBe(
+      "Comfort 20–21°",
+    );
+    // Single area shows exact value.
+    expect(formatPresetWithTemperature(house, "living", [], "comfort", hass, en, "en")).toBe(
+      "Comfort 20.5°",
+    );
+    expect(collectTargetPresets(house, null, hass)).toContain("comfort");
+
+    // Plain-word problem detection from live states.
+    expect(detectClimateProblem(hass.states["climate.living"])).toEqual({
+      problem: "window_open",
+      until: null,
+    });
+    expect(detectClimateProblem(hass.states["climate.guest"])?.problem).toBe("timed_preset");
+
+    // Heating settings immutable mutations.
+    const updatedHand = updateByHand(house, { minutes: 60, end: "earlier" });
+    expect(updatedHand.by_hand).toEqual({ minutes: 60, end: "earlier" });
+    const updatedHousePreset = setHousePresetTemperature(house, "comfort", 20.5);
+    expect(updatedHousePreset.presets["comfort"]).toBe(20.5);
+    const updatedArea = setAreaPresetTemperature(house, "guest", "comfort", 18.5);
+    expect(updatedArea.areas["guest"]?.heating?.presets?.["comfort"]).toBe(18.5);
+    const cleared = setAreaPresetTemperature(updatedArea, "guest", "comfort", undefined);
+    expect(cleared.areas["guest"]?.heating?.presets).toBeUndefined();
+
+    // Next change time helper.
+    const next = findNextChangeTime(
+      [
+        { begin: 0, end: 480, value: "eco", layer: "normal", row: null },
+        { begin: 480, end: 1290, value: "comfort", layer: "normal", row: null },
+        { begin: 1290, end: 1440, value: "eco", layer: "normal", row: null },
+      ],
+      new Date(2026, 11, 25, 16, 0, 0),
+    );
+    expect(next).toEqual({ minute: 1290, label: "21:30" });
   });
 
-  test("marks member areas as left out and explains why when their group is excluded", async () => {
-    const house = makeScheduleHouse([
+  test("parses temperature history (max 7 days) and produces SVG sparkline path", () => {
+    const now = new Date(2026, 11, 26, 15, 0, 0);
+    const win = buildHistoryWindow(now, 30); // clamped to 7 days
+    const diffDays = (Date.parse(win.endIso) - Date.parse(win.startIso)) / 86_400_000;
+    expect(diffDays).toBe(7);
+
+    const t1 = new Date(2026, 11, 26, 6, 0, 0).getTime() / 1000;
+    const t2 = new Date(2026, 11, 26, 12, 0, 0).getTime() / 1000;
+    const parsed = parseTemperatureHistory(
       {
-        id: "winter",
-        name: "Winter",
-        color: "#6fb6dc",
-        is_enabled: true,
-        condition: { kind: "season", options: { from: "11-01", to: "03-31" } },
-        rows: {
-          heating: [
-            {
-              target: null,
-              except_areas: ["suite"],
-              week: [
-                {
-                  days: [0, 1, 2, 3, 4, 5, 6],
-                  parts: [{ begin: { at: 330 }, end: { at: 390 }, value: "comfort" }],
-                },
-              ],
-            },
-          ],
-        },
+        "climate.living": [
+          { s: "heat", a: { current_temperature: 17.5 }, lu: t1 },
+          { s: "unavailable", a: {}, lu: t1 + 60 },
+          { s: "heat", a: { current_temperature: 21.0 }, lu: t2 },
+        ],
       },
-      { id: "normal", name: "Normal", color: null, is_enabled: true, condition: null, rows: {} },
-    ]);
-    const { page, pushHouse } = setup({ house, scheduleError: "unknown_command" });
-    await page.updateComplete;
-    pushHouse();
-    await page.updateComplete;
+      now,
+    );
+    const todayWeekday = (now.getDay() + 6) % 7;
+    const trace = must(
+      traceForDayGroup(parsed.get("climate.living"), [todayWeekday], todayWeekday),
+    );
+    expect(trace.min).toBe(17.5);
+    expect(trace.max).toBe(21);
+    expect(traceToSvgPath(trace)).toMatch(/^M[\d.]+ [\d.]+ L/);
+  });
+});
 
-    const root = must(page.shadowRoot);
-    must(root.querySelector<HTMLButtonElement>('[data-tab="schedules"]')).click();
-    await page.updateComplete;
-    const sched = must(root.querySelector("rp-areas-schedules"));
-    await sched.updateComplete;
-    const schedRoot = must(sched.shadowRoot);
-    must(schedRoot.querySelector<HTMLElement>('[data-layer="winter"]')).click();
-    await sched.updateComplete;
+test("shows all rooms day by day, and changes only the days that one sees", async () => {
+  const parts = (value: string) => [{ begin: { at: 0 }, end: { at: 1440 }, value }];
+  const everyDay = [{ days: [0, 1, 2, 3, 4, 5, 6], parts: parts("eco") }];
+  const divided = [
+    { days: [0], parts: parts("comfort") },
+    { days: [1, 2, 3, 4, 5, 6], parts: parts("eco") },
+  ];
+  const rows = [
+    { target: "living", except_areas: [], week: everyDay },
+    { target: "office", except_areas: [], week: divided },
+  ];
+  expect(alignedRows(rows)[0]?.week).toEqual([
+    { days: [0], parts: parts("eco") },
+    { days: [1, 2, 3, 4, 5, 6], parts: parts("eco") },
+  ]);
+  expect(alignedRows(rows)[1]?.week).toEqual(divided);
 
-    const guestChip = must(schedRoot.querySelector<HTMLButtonElement>('[data-except="guest"]'));
-    expect(guestChip.getAttribute("aria-pressed")).toBe("false");
-    expect(guestChip.textContent).toContain("Guest suite");
+  const view = document.createElement("rp-schedule-day-rows");
+  const layer = { id: "normal", name: "", color: null, is_enabled: true, condition: null };
+  const activeLayer: ScheduleLayer = { ...layer, rows: { heating: rows } };
+  const house = makeScheduleHouse([activeLayer]);
+  const edits: (readonly ScheduleRow[])[] = [];
+  view.addEventListener("rows-edit", (e) =>
+    edits.push((e as CustomEvent<readonly ScheduleRow[]>).detail),
+  );
+  const texts = scheduleTextsFor("en");
+  Object.assign(view, { house, areas: AREAS, activeLayer, allLayers: [activeLayer], texts });
+  view.rows = alignedRows(rows);
+  document.body.append(view);
+  await view.updateComplete;
+  const root = must(view.shadowRoot);
+  expect(root.querySelectorAll("section")).toHaveLength(2);
+  const bars = [...root.querySelectorAll("rp-schedule-bar")];
+  expect(bars.map(({ label }) => label)).toEqual([
+    "Living room",
+    "Office",
+    "Living room",
+    "Office",
+  ]);
+  must(root.querySelector<HTMLElement>('.head [data-day="0"]')).click();
+  await view.updateComplete;
+  must(root.querySelector<HTMLElement>('[data-group="0"][data-day="1"]')).click();
+  expect(edits[0]?.map(({ week }) => week.map(({ days }) => days))).toEqual([
+    [
+      [0, 1],
+      [2, 3, 4, 5, 6],
+    ],
+    [
+      [0, 1],
+      [2, 3, 4, 5, 6],
+    ],
+  ]);
+  view.remove();
+});
+
+describe("<rp-areas-schedules> component", () => {
+  async function mountSchedules(
+    options: {
+      house?: House;
+      hass?: AreasHass;
+      gateway?: Partial<HouseGateway>;
+      scheduleState?: ScheduleState;
+    } = {},
+  ): Promise<{
+    el: AreasSchedulesView;
+    edits: House[];
+  }> {
+    const el = document.createElement("rp-areas-schedules");
+    const edits: House[] = [];
+    el.house = options.house ?? makeScheduleHouse();
+    el.areas = AREAS;
+    el.source = options.hass ?? makeHass();
+    el.scheduleState = options.scheduleState ?? makeScheduleState();
+    el.gateway = {
+      subscribe: vi.fn(async () => () => undefined),
+      save: vi.fn(async () => ({ revision: 1 })),
+      suggest: vi.fn(async () => ({})),
+      draft: vi.fn(async () => el.house),
+      updateArea: vi.fn(async () => undefined),
+      setEntityArea: vi.fn(async () => undefined),
+      toggleLight: vi.fn(async () => undefined),
+      setCoverPosition: vi.fn(async () => undefined),
+      ...options.gateway,
+    };
+    el.addEventListener("house-edit", (e) => {
+      const next = (e as CustomEvent<House>).detail;
+      edits.push(next);
+      el.house = next;
+    });
+    el.addEventListener("schedule-drag-update", (e) => {
+      const next = (e as CustomEvent<House>).detail;
+      edits.push(next);
+      el.house = next;
+    });
+    document.body.appendChild(el);
+    await el.updateComplete;
+    return { el, edits };
+  }
+
+  test("has only Heating and Shutters kinds (no in_use), renders Right now hold actions, paused, and problems", async () => {
+    const holdThermostat = vi.fn(async () => undefined);
+    const releaseThermostat = vi.fn(async () => undefined);
+    const pauseThermostat = vi.fn(async () => undefined);
+    const { el } = await mountSchedules({
+      gateway: { holdThermostat, releaseThermostat, pauseThermostat },
+    });
+    const root = must(el.shadowRoot);
+
+    const kindButtons = [...root.querySelectorAll<HTMLButtonElement>("[data-kind]")].map(
+      (b) => b.dataset["kind"],
+    );
+    expect(kindButtons).toEqual(["heating", "shutters"]);
+
+    const nowCard = must(root.querySelector("rp-schedule-now-card"));
+    await nowCard.updateComplete;
+    const nowRoot = must(nowCard.shadowRoot);
+    expect(nowRoot.textContent).toContain("Window is open");
+    expect(nowRoot.textContent).toContain("Boost until");
+    expect(nowRoot.textContent).toContain("Schedule paused");
+
+    // Click "+30 min" and "Back to schedule" on the manual hold (office).
+    must(nowRoot.querySelector<HTMLButtonElement>('[data-minutes="30"]')).click();
+    expect(holdThermostat).toHaveBeenCalledWith("climate.office", { minutes: 30 });
+
+    must(nowRoot.querySelector<HTMLButtonElement>(".act-pill.danger")).click();
+    expect(releaseThermostat).toHaveBeenCalledWith("climate.office");
+
+    // Click "Resume" on paused thermostat (guest).
+    must(nowRoot.querySelector<HTMLButtonElement>('[data-entity="climate.guest"]')).click();
+    expect(pauseThermostat).toHaveBeenCalledWith("climate.guest", false);
   });
 
-  test("refuses an end time before start visibly, resets the input, and does not enable Save", async () => {
-    const house = makeScheduleHouse([
-      {
-        id: "normal",
-        name: "Normal",
-        color: null,
-        is_enabled: true,
-        condition: null,
-        rows: {
-          heating: [
-            {
-              target: null,
-              except_areas: [],
-              week: [
-                {
-                  days: [0, 1, 2, 3, 4, 5, 6],
-                  parts: [
-                    { begin: { at: 0 }, end: { at: 360 }, value: "eco" },
-                    { begin: { at: 360 }, end: { at: 1320 }, value: "comfort" },
-                    { begin: { at: 1320 }, end: { at: 1440 }, value: "eco" },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
-      },
-    ]);
-    const { page, pushHouse } = setup({ house, scheduleError: "unknown_command" });
-    await page.updateComplete;
-    pushHouse();
-    await page.updateComplete;
+  test("edits day groups freely via round chips, edits heating Preset/Temperature/Off, and leaves other days untouched", async () => {
+    const { el, edits } = await mountSchedules();
+    const root = must(el.shadowRoot);
 
-    const root = must(page.shadowRoot);
-    must(root.querySelector<HTMLButtonElement>('[data-tab="schedules"]')).click();
-    await page.updateComplete;
-    const sched = must(root.querySelector("rp-areas-schedules"));
-    await sched.updateComplete;
-    const schedRoot = must(sched.shadowRoot);
-    must(schedRoot.querySelector<HTMLElement>('[data-layer="normal"]')).click();
-    await sched.updateComplete;
+    // Select Normal layer via layers list.
+    const layersList = must(root.querySelector("rp-schedule-layers-list"));
+    await layersList.updateComplete;
+    must(must(layersList.shadowRoot).querySelector<HTMLElement>('[data-layer="normal"]')).click();
+    await el.updateComplete;
 
-    const bar = must(schedRoot.querySelector("rp-schedule-bar"));
-    await bar.updateComplete;
-    must(must(bar.shadowRoot).querySelector<HTMLButtonElement>('[data-part="1"]')).click();
-    await sched.updateComplete;
+    const rowGroup = must(root.querySelector("rp-schedule-row-group"));
+    await rowGroup.updateComplete;
+    const rgRoot = must(rowGroup.shadowRoot);
 
-    const partCard = must(schedRoot.querySelector("rp-schedule-part-card"));
+    // Two day groups initially: Mon–Fri and Sat, Sun.
+    const bars = rgRoot.querySelectorAll("rp-schedule-bar");
+    expect(bars).toHaveLength(2);
+
+    // Tap second bar (Sat, Sun) label to open 7 round day chips.
+    await must(bars[1]).updateComplete;
+    must(must(bars[1]?.shadowRoot).querySelector<HTMLButtonElement>(".label-btn")).click();
+    await rowGroup.updateComplete;
+    expect(rgRoot.querySelectorAll('[data-day-popover="1"] .day-dot')).toHaveLength(7);
+
+    // Click the middle segment of Sat, Sun and switch it to Temperature = 21.5°!
+    const satComfort = must(
+      must(bars[1]?.shadowRoot).querySelector<HTMLButtonElement>('[data-begin="480"]'),
+    );
+    satComfort.click();
+    await el.updateComplete;
+
+    const partCard = must(root.querySelector("rp-schedule-part-card"));
     await partCard.updateComplete;
     const partRoot = must(partCard.shadowRoot);
-    const endInput = must(partRoot.querySelector<HTMLInputElement>('input[data-edge="end"]'));
-    expect(endInput.value).toBe("22:00");
+    // Shows multi-area temperature range on Comfort chip ("Comfort 20–21°").
+    expect(partRoot.textContent).toContain("Comfort 20–21°");
 
-    endInput.value = "03:00";
-    endInput.dispatchEvent(new Event("change"));
-    await page.updateComplete;
+    // Switch to Temperature mode and step up by +0.5.
+    must(partRoot.querySelector<HTMLButtonElement>('[data-hmode="temperature"]')).click();
+    await el.updateComplete;
     await partCard.updateComplete;
+    const incBtn = must(partRoot.querySelector<HTMLButtonElement>('[data-delta="0.5"]'));
+    incBtn.click();
+    await el.updateComplete;
 
-    expect(endInput.value).toBe("22:00");
-    expect(partRoot.querySelector('[role="alert"]')).not.toBeNull();
-    expect(root.textContent).not.toContain("Unsaved changes");
+    const latestNormal = must(edits[edits.length - 1]).schedules.find((l) => l.id === "normal");
+    const row = must(latestNormal?.rows.heating?.[0]);
+    // Mon–Fri stayed completely unchanged ("comfort"), while Sat, Sun now has a numeric temperature!
+    expect(row.week[0]?.parts[1]?.value).toBe("comfort");
+    expect(Number(row.week[1]?.parts[1]?.value)).toBeGreaterThan(20);
+  });
+
+  const known: ScheduleState["presets"] = [
+    { area: null, source: "house", usual: { comfort: 20, eco: 17 }, now: { comfort: 20 } },
+    { area: "living", source: "versatile", usual: { comfort: 20.5 }, now: { comfort: 22 } },
+  ];
+
+  /** The table of preset temperatures, with one line for each area. */
+  async function presetTable(el: AreasSchedulesView) {
+    await el.updateComplete;
+    const table = must(must(el.shadowRoot).querySelector("rp-schedule-presets"));
+    await table.updateComplete;
+    const field = (area: string, preset: string) =>
+      must(
+        must(table.shadowRoot).querySelector<HTMLInputElement>(
+          `input[data-area="${area}"][data-preset="${preset}"]`,
+        ),
+      );
+    const type = (area: string, preset: string, value: string) => {
+      const input = field(area, preset);
+      input.value = value;
+      input.dispatchEvent(new Event("change"));
+    };
+    return { field, type };
+  }
+  const select = (el: AreasSchedulesView, id: string | null) => {
+    (el as unknown as { selectedLayerId: string | null }).selectedLayerId = id;
+  };
+
+  test("how long changes by hand last is set for the whole house, not for a schedule", async () => {
+    const { el, edits } = await mountSchedules();
+    const root = must(el.shadowRoot);
+    const card = must(root.querySelector("rp-schedule-by-hand"));
+    await card.updateComplete;
+    const press = async (selector: string) => {
+      must(must(card.shadowRoot).querySelector<HTMLButtonElement>(selector)).click();
+      await el.updateComplete;
+      await card.updateComplete;
+    };
+    await press('[data-minutes="60"]');
+    await press('[data-end="next"]');
+    expect(edits[edits.length - 1]?.by_hand).toEqual({ minutes: 60, end: "next" });
+    // Until the next change, there is no duration to choose.
+    expect(must(card.shadowRoot).querySelector("[data-minutes]")).toBeNull();
+    select(el, "normal");
+    await el.updateComplete;
+    expect(root.querySelector("rp-schedule-by-hand")).toBeNull();
+  });
+
+  test("usual temperatures: ours are saved with the house, Versatile Thermostat's go there", async () => {
+    const setPresetTemperature = vi.fn(async () => undefined);
+    const { el, edits } = await mountSchedules({
+      gateway: { setPresetTemperature },
+      scheduleState: { ...makeScheduleState(), presets: known },
+    });
+    select(el, "normal");
+    const { field, type } = await presetTable(el);
+    // What it usually is, not what an override has made of it right now.
+    expect(field("living", "comfort").value).toBe("20.5");
+    type("living", "comfort", "21");
+    expect(setPresetTemperature).toHaveBeenCalledWith("living", "comfort", 21);
+    expect(edits).toHaveLength(0);
+    type("guest", "comfort", "18.5");
+    expect(edits[edits.length - 1]?.areas["guest"]?.heating?.presets).toEqual({ comfort: 18.5 });
+    type("", "eco", "16");
+    expect(edits[edits.length - 1]?.presets["eco"]).toBe(16);
+  });
+
+  test("an override can change temperatures, and empty means as usual", async () => {
+    const state = { ...makeScheduleState(), presets: known };
+    const { el, edits } = await mountSchedules({ scheduleState: state });
+    const override = must(el.house.schedules.find(({ condition }) => condition !== null));
+    select(el, override.id);
+    const { field, type } = await presetTable(el);
+    const presets = () =>
+      edits[edits.length - 1]?.schedules.find(({ id }) => id === override.id)?.presets;
+    expect(field("living", "comfort").value).toBe("");
+    expect(field("living", "comfort").placeholder).toBe("20.5");
+    type("", "comfort", "22");
+    expect(presets()).toEqual([{ target: null, temperatures: { comfort: 22 } }]);
+    await el.updateComplete;
+    (await presetTable(el)).type("", "comfort", "");
+    expect(presets()).toBeUndefined();
+  });
+
+  test("loads temperature history only when switched on and draws sparklines", async () => {
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const morning =
+      new Date(now.getFullYear(), now.getMonth(), now.getDate(), 6, 0, 0).getTime() / 1000;
+    const noon =
+      new Date(now.getFullYear(), now.getMonth(), now.getDate(), 11, 0, 0).getTime() / 1000;
+    const fetchTemperatureHistory = vi.fn(async () => ({
+      "climate.living": [
+        { s: "heat", a: { current_temperature: 18.0 }, lu: morning },
+        { s: "heat", a: { current_temperature: 20.5 }, lu: noon },
+      ],
+    }));
+    const state = { ...makeScheduleState(), day: todayStr };
+    const { el } = await mountSchedules({
+      gateway: { fetchTemperatureHistory },
+      scheduleState: state,
+    });
+    const root = must(el.shadowRoot);
+
+    // Never fetched before user enables History!
+    expect(fetchTemperatureHistory).not.toHaveBeenCalled();
+
+    must(root.querySelector<HTMLButtonElement>('[data-act="toggle-history"]')).click();
+    await Promise.resolve();
+    await el.updateComplete;
+    await el.updateComplete;
+
+    expect(fetchTemperatureHistory).toHaveBeenCalledOnce();
+    const bar = must(root.querySelector("rp-schedule-bar"));
+    await bar.updateComplete;
+    expect(must(bar.shadowRoot).querySelector(".hist-svg")).not.toBeNull();
   });
 });

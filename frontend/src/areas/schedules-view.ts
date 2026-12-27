@@ -1,11 +1,10 @@
-import { mdiClockOutline, mdiDownloadOutline, mdiPlus } from "@mdi/js";
+import { mdiChartTimelineVariant, mdiDownloadOutline, mdiPlus } from "@mdi/js";
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import type {
   AreaInfo,
   House,
   ScheduleDay,
-  ScheduleDays,
   ScheduleImport,
   ScheduleKind,
   ScheduleLayer,
@@ -15,50 +14,79 @@ import type {
 } from "#domain";
 import { buttonReset } from "#ui";
 import { errorCode, type HouseGateway } from "./gateway";
-import { type AreasHass, entityFriendlyName } from "./hass";
+import { type AreasHass, entityFriendlyName, haTemperatureUnit } from "./hass";
 import type { BarOpenDetail, BarPartsChangeDetail, BarSelectDetail } from "./schedule-bar";
+import { collectTargetPresets, resolveHeatingBarColor } from "./schedule-heating";
+import {
+  buildHistoryWindow,
+  type DayTemperatureTrace,
+  parseTemperatureHistory,
+} from "./schedule-history";
 import {
   addOverrideLayer,
   addScheduleRow,
-  collectTargetPresets,
+  alignedRows,
+  applyScheduleImport,
+  copyScheduleRow,
   currentWeekday,
   DAY_MINUTES,
   ensureNormalLayer,
-  formatCondition,
   formatDayGroup,
   isoDateForWeekday,
-  joinEqualDays,
   moveScheduleLayer,
-  paintBelowLayers,
   partitionDaysForRows,
-  partsForDay,
   partsToSpans,
   removeScheduleLayer,
   removeScheduleRow,
   scheduleTargetsForKind,
   setNormalStarter,
-  setPartsForDays,
   targetDisplayName,
   todayIsoDate,
   toggleExceptArea,
+  updateGroupParts,
   updateRowWeek,
   updateScheduleLayer,
   weekdayOfIsoDate,
 } from "./schedule-logic";
+import type {
+  ScheduleNowHoldDetail,
+  ScheduleNowPauseDetail,
+  ScheduleNowResumeDetail,
+} from "./schedule-now-card";
 import type { SelectedSpan } from "./schedule-part-card";
+import type { PresetSet } from "./schedule-presets";
+import { pricedHouse } from "./schedule-pricing";
+import type { RowCopyDetail, RowWeekEditDetail } from "./schedule-row-group";
+import { formatScheduleText, type ScheduleTexts, scheduleTextsFor } from "./schedule-texts";
 import { areasStyles } from "./styles";
-import { type AreasTexts, formatText } from "./texts";
 import "./schedule-bar";
+import "./schedule-by-hand";
+import "./schedule-day-rows";
 import "./schedule-layer-card";
+import "./schedule-layers-list";
 import "./schedule-now-card";
 import "./schedule-part-card";
+import "./schedule-presets";
+import "./schedule-row-group";
+
+const GROUPING_KEY = "rp-areas-schedule-grouping";
+type Grouping = "rooms" | "days";
+
+function loadGrouping(): Grouping {
+  try {
+    return window.localStorage.getItem(GROUPING_KEY) === "days" ? "days" : "rooms";
+  } catch {
+    return "rooms";
+  }
+}
 
 const HOURS = [0, 3, 6, 9, 12, 15, 18, 21, 24];
 
 /**
- * Full Schedules page for Better Areas.
- * Left column: "What happens" + override layers + "Normal".
- * Right column: 24h bars, "Right now, and why" or part & layer editors, and "While not in use".
+ * Schedules page for Better Areas.
+ * Left column: `<rp-schedule-layers-list>`.
+ * Right column: 24h bars (per-row day groups in edit mode; resolved bars in overview),
+ * part & layer editors or "Right now" card, and the "By hand and presets" accordion.
  */
 @customElement("rp-areas-schedules")
 export class AreasSchedulesView extends LitElement {
@@ -82,70 +110,6 @@ export class AreasSchedulesView extends LitElement {
           grid-template-columns: 270px minmax(0, 1fr);
         }
       }
-      .sched-two {
-        display: grid;
-        gap: 12px;
-        align-items: start;
-      }
-      @media (min-width: 900px) {
-        .sched-two {
-          grid-template-columns: 1fr 1fr;
-        }
-      }
-      .lay {
-        cursor: pointer;
-        min-height: 52px;
-        margin: 0 -8px;
-        padding: 4px 8px;
-        width: auto;
-        border-radius: 10px;
-        border-top: 0;
-      }
-      .lay.cur {
-        background: rgba(3, 155, 229, 0.13);
-      }
-      .lay.off-layer {
-        opacity: 0.6;
-      }
-      .lay.drop-target {
-        outline: 2px solid var(--ba-pri);
-        outline-offset: -2px;
-      }
-      .lay-main {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        flex: 1;
-        min-width: 0;
-      }
-      .lay-main > .grow {
-        flex: 1;
-        min-width: 0;
-      }
-      .lay-title {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-      .active-pill {
-        display: inline-block;
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: var(--ba-ok);
-        flex: none;
-      }
-      .disabled-tag {
-        font-size: 11px;
-        color: var(--ba-sub);
-        font-weight: 400;
-      }
-      .dot {
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        flex: none;
-      }
       .bar-head {
         display: flex;
         flex-wrap: wrap;
@@ -153,6 +117,12 @@ export class AreasSchedulesView extends LitElement {
         justify-content: space-between;
         gap: 8px 14px;
         margin-bottom: 12px;
+      }
+      .head-right {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
       }
       .ax {
         position: relative;
@@ -170,6 +140,9 @@ export class AreasSchedulesView extends LitElement {
         position: relative;
         display: grid;
         gap: 6px;
+      }
+      .edit-rows > rp-schedule-row-group + rp-schedule-row-group {
+        border-top: 1px solid var(--ba-line);
       }
       .now-line {
         position: absolute;
@@ -203,13 +176,6 @@ export class AreasSchedulesView extends LitElement {
         gap: 8px 12px;
         margin-top: 12px;
       }
-      .left-actions {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 2px;
-        margin-top: 4px;
-      }
       .import-report ul {
         margin: 6px 0 0;
         padding-left: 18px;
@@ -229,7 +195,8 @@ export class AreasSchedulesView extends LitElement {
 
   @property({ attribute: false }) house!: House;
   @property({ attribute: false }) areas: readonly AreaInfo[] = [];
-  @property({ attribute: false }) texts!: AreasTexts;
+  /** Accepted for compatibility with `areas-page.ts`; schedules use `schedule-texts.ts`. */
+  @property({ attribute: false }) texts?: unknown;
   @property({ attribute: false }) source?: AreasHass;
   @property({ attribute: false }) gateway?: HouseGateway;
   @property({ attribute: false }) scheduleState?: ScheduleState;
@@ -238,21 +205,31 @@ export class AreasSchedulesView extends LitElement {
 
   @state() private kind: ScheduleKind = "heating";
   @state() private selectedLayerId: string | null = null;
+  @state() private grouping: Grouping = loadGrouping();
   @state() private chosenDay?: number;
   @state() private selectedSpan?: SelectedSpan;
   @state() private trialLayerIds?: readonly string[];
   @state() private previewDays?: readonly ScheduleDay[];
-  @state() private dragLayerIndex?: number;
-  @state() private dropLayerIndex?: number;
+  @state() private showHistory = false;
+  @state() private historyLoading = false;
+  @state() private historyByEntity: ReadonlyMap<string, readonly (DayTemperatureTrace | null)[]> =
+    new Map();
   @state() private chauffageData?: ScheduleImport;
   @state() private confirmingImport = false;
   @state() private importReport?: ScheduleImport;
 
   private previewToken = 0;
+  private historyToken = 0;
   private probedImport = false;
   private lastPreviewKey = "";
-  private dragTarget?: string | null;
-  private dragMoved = false;
+
+  private get language(): string {
+    return this.source?.locale.language ?? "en";
+  }
+
+  private get schedTexts(): ScheduleTexts {
+    return scheduleTextsFor(this.language);
+  }
 
   private get haDay(): number {
     return weekdayOfIsoDate(this.scheduleState?.day) ?? currentWeekday();
@@ -331,19 +308,25 @@ export class AreasSchedulesView extends LitElement {
     }
   }
 
-  private get language(): string {
-    return this.source?.locale.language ?? "en";
+  private layers(): readonly ScheduleLayer[] {
+    return this.shaped.schedules;
   }
 
-  private layers(): readonly ScheduleLayer[] {
-    return ensureNormalLayer(this.house, this.texts.sched_normal).schedules;
+  /** With the days of the open schedule divided alike in all rows, if it is shown day by day. */
+  private get shaped(): House {
+    const house = ensureNormalLayer(this.house, this.schedTexts.sched_normal);
+    const layer = house.schedules.find(({ id }) => id === this.selectedLayerId);
+    const rows = layer?.rows[this.kind];
+    if (this.grouping === "rooms" || !layer || !rows) return house;
+    return updateScheduleLayer(house, layer.id, {
+      rows: { ...layer.rows, [this.kind]: alignedRows(rows) },
+    });
   }
 
   private availableKinds(): ScheduleKind[] {
     const out: ScheduleKind[] = [];
     if (this.house.plugins.includes("heating")) out.push("heating");
     if (this.house.plugins.includes("openings")) out.push("shutters");
-    if (this.house.plugins.includes("in_use")) out.push("in_use");
     return out;
   }
 
@@ -391,8 +374,33 @@ export class AreasSchedulesView extends LitElement {
       });
   }
 
+  private async loadTemperatureHistory(): Promise<void> {
+    if (!this.gateway?.fetchTemperatureHistory) return;
+    const entityIds = [
+      ...new Set(
+        Object.values(this.house.areas)
+          .map((s) => s?.heating?.climate)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    if (entityIds.length === 0) return;
+    const token = ++this.historyToken;
+    this.historyLoading = true;
+    const { startIso, endIso } = buildHistoryWindow(new Date(), 7);
+    try {
+      const raw = await this.gateway.fetchTemperatureHistory(entityIds, startIso, endIso);
+      if (token === this.historyToken) {
+        this.historyByEntity = parseTemperatureHistory(raw, new Date());
+      }
+    } catch {
+      if (token === this.historyToken) this.historyByEntity = new Map();
+    } finally {
+      if (token === this.historyToken) this.historyLoading = false;
+    }
+  }
+
   protected override render(): TemplateResult {
-    const { texts } = this;
+    const texts = this.schedTexts;
     const kinds = this.availableKinds();
     if (kinds.length === 0) {
       return html`<div class="card"><p class="note">${texts.sched_no_plugins}</p></div>`;
@@ -405,183 +413,81 @@ export class AreasSchedulesView extends LitElement {
 
     return html`
       <div class="lays">
-        ${this.renderLayersColumn(allLayers)}
+        <rp-schedule-layers-list
+          .layers=${allLayers}
+          .selectedLayerId=${this.selectedLayerId}
+          .liveLayerIds=${this.scheduleState?.layers ?? []}
+          .trialLayerIds=${this.effectiveTrialLayerIds()}
+          .areas=${this.areas}
+          .groups=${this.house.groups}
+          .source=${this.source}
+          .texts=${texts}
+          .language=${this.language}
+          .canImportChauffage=${Boolean(this.chauffageData)}
+          @sched-layer-select=${this.onSelectLayer}
+          @sched-layer-move=${this.onLayerMove}
+          @sched-layer-trial=${this.onToggleTrial}
+          @sched-layer-add=${this.onAddOverride}
+          @sched-layer-import=${this.onClickImport}
+        ></rp-schedule-layers-list>
+
         <div class="col">
           ${this.confirmingImport ? this.renderImportConfirm() : nothing}
           ${this.importReport ? this.renderImportReport(this.importReport) : nothing}
+          ${activeLayer?.condition ? this.renderLayerCard(allLayers, activeLayer) : nothing}
           ${this.renderBarsCard(allLayers, activeLayer, kinds)}
           ${
             activeLayer
-              ? this.renderLayerEditors(allLayers, activeLayer)
+              ? this.renderPartCard(activeLayer)
               : html`
                   <rp-schedule-now-card
+                    .house=${this.priced}
                     .items=${this.scheduleState?.now ?? []}
+                    .today=${this.previewDays ?? this.scheduleState?.today ?? []}
                     .kind=${this.kind}
                     .layers=${allLayers}
                     .areas=${this.areas}
                     .groups=${this.house.groups}
+                    .source=${this.source}
                     .texts=${texts}
                     .language=${this.language}
                     .isTrial=${this.trialLayerIds !== undefined}
+                    @schedule-hold=${this.onScheduleHold}
+                    @schedule-pause=${this.onSchedulePause}
                     @schedule-resume=${this.onResume}
                   ></rp-schedule-now-card>
                 `
           }
-          ${
-            this.kind === "in_use"
-              ? html`
-                  <rp-schedule-in-use-card
-                    .house=${this.house}
-                    .areas=${this.areas}
-                    .groups=${this.house.groups}
-                    .texts=${texts}
-                    .source=${this.source}
-                    @house-edit=${this.onRelayHouseEdit}
-                  ></rp-schedule-in-use-card>
-                `
-              : nothing
-          }
+          ${this.kind === "heating" ? this.renderHeatingSettings(activeLayer) : nothing}
         </div>
       </div>
     `;
   }
 
-  private renderLayersColumn(allLayers: readonly ScheduleLayer[]): TemplateResult {
-    const { texts } = this;
-    const liveSet = new Set(this.scheduleState?.layers ?? []);
-    const trialSet = new Set(this.effectiveTrialLayerIds());
-    const overrides = allLayers.filter((l) => l.condition !== null);
-    const normal = allLayers.find((l) => l.condition === null);
-    const hasAnyRows = allLayers.some((l) =>
-      Object.values(l.rows).some((list) => (list?.length ?? 0) > 0),
-    );
-
-    return html`
-      <div class="card">
-        <div
-          class="row lay ${this.selectedLayerId === null ? "cur" : ""}"
-          role="button"
-          tabindex="0"
-          data-layer=""
-          @click=${this.onSelectLayer}
-          @keydown=${this.onLayerRowKeyDown}
-        >
-          <div class="lay-main">
-            <rp-icon class="row-icon" .path=${mdiClockOutline}></rp-icon>
-            <div class="grow">
-              <strong>${texts.sched_what_happens}</strong>
-              <small>${texts.sched_all_together}</small>
-            </div>
-          </div>
-        </div>
-
-        ${overrides.map((layer, idx) =>
-          this.renderOverrideRow(layer, idx, liveSet.has(layer.id), trialSet.has(layer.id)),
-        )}
-
-        ${
-          normal
-            ? html`
-                <div
-                  class="row lay ${this.selectedLayerId === normal.id ? "cur" : ""}"
-                  role="button"
-                  tabindex="0"
-                  data-layer=${normal.id}
-                  @click=${this.onSelectLayer}
-                  @keydown=${this.onLayerRowKeyDown}
-                >
-                  <div class="lay-main">
-                    <i class="dot" style="background:#8d8d8d"></i>
-                    <div class="grow">
-                      <strong>${normal.name || texts.sched_normal}</strong>
-                      <small>${texts.sched_normal_when}</small>
-                    </div>
-                  </div>
-                </div>
-              `
-            : nothing
-        }
-
-        <div class="left-actions">
-          <button class="lnk" @click=${this.onAddOverride}>
-            <rp-icon .path=${mdiPlus}></rp-icon>${texts.sched_add_override}
-          </button>
-          ${
-            this.chauffageData && hasAnyRows
-              ? html`
-                  <button class="lnk" @click=${this.onClickImport}>
-                    <rp-icon .path=${mdiDownloadOutline}></rp-icon>${texts.sched_import_btn}
-                  </button>
-                `
-              : nothing
-          }
-        </div>
-        <p class="note">${texts.sched_layers_note}</p>
-      </div>
-    `;
-  }
-
-  private renderOverrideRow(
-    layer: ScheduleLayer,
-    idx: number,
-    isLiveActive: boolean,
-    isTrialChecked: boolean,
-  ): TemplateResult {
-    const { texts } = this;
-    const when = formatCondition(
-      layer.condition,
-      this.areas,
-      this.house.groups,
-      this.source,
-      texts,
-      this.language,
-    );
-    const isSelected = this.selectedLayerId === layer.id;
-    const isDropTarget = this.dropLayerIndex === idx && this.dragLayerIndex !== idx;
-    return html`
-      <div
-        class="row lay ${isSelected ? "cur" : ""} ${layer.is_enabled ? "" : "off-layer"} ${isDropTarget ? "drop-target" : ""}"
-        role="button"
-        tabindex="0"
-        draggable="true"
-        data-layer=${layer.id}
-        data-idx=${idx}
-        @click=${this.onSelectLayer}
-        @keydown=${this.onLayerRowKeyDown}
-        @dragstart=${this.onLayerDragStart}
-        @dragover=${this.onLayerDragOver}
-        @drop=${this.onLayerDrop}
-        @dragend=${this.onLayerDragEnd}
-      >
-        <div class="lay-main">
-          <i class="dot" style="background:${layer.color ?? "#7fc49a"}"></i>
-          <div class="grow">
-            <div class="lay-title">
-              <strong>${layer.name}</strong>
-              ${
-                isLiveActive
-                  ? html`<i class="active-pill" title=${texts.sched_active_now}></i>`
-                  : nothing
-              }
-              ${
-                !layer.is_enabled
-                  ? html`<span class="disabled-tag">${texts.sched_disabled}</span>`
-                  : nothing
-              }
-            </div>
-            <small>${when}</small>
-          </div>
-        </div>
-        <button
-          class="sw"
-          role="switch"
-          aria-label=${layer.name}
-          aria-checked=${isTrialChecked}
-          data-trial-layer=${layer.id}
-          @click=${this.onToggleTrial}
-        ></button>
-      </div>
-    `;
+  /** What presets mean belongs to a schedule. Changes by hand are the same for all. */
+  private renderHeatingSettings(activeLayer: ScheduleLayer | undefined): TemplateResult {
+    const texts = this.schedTexts;
+    return activeLayer
+      ? html`
+                    <rp-schedule-presets
+                      .house=${this.house}
+                      .areas=${this.areas}
+                      .known=${this.scheduleState?.presets ?? []}
+                      .layer=${activeLayer.condition === null ? undefined : activeLayer}
+                      .source=${this.source}
+                      .texts=${texts}
+                      @house-edit=${this.onRelayHouseEdit}
+                      @override-presets=${this.onLayerPresets}
+                      @preset-set=${this.onPresetSet}
+                    ></rp-schedule-presets>
+                  `
+      : html`
+                    <rp-schedule-by-hand
+                      .house=${this.house}
+                      .texts=${texts}
+                      @house-edit=${this.onRelayHouseEdit}
+                    ></rp-schedule-by-hand>
+`;
   }
 
   private renderBarsCard(
@@ -589,13 +495,8 @@ export class AreasSchedulesView extends LitElement {
     activeLayer: ScheduleLayer | undefined,
     kinds: readonly ScheduleKind[],
   ): TemplateResult {
-    const { texts } = this;
+    const texts = this.schedTexts;
     const rows = activeLayer ? this.orderedRows(activeLayer) : [];
-    const dayPartitionRows = activeLayer
-      ? rows
-      : allLayers.flatMap((l) => (l.is_enabled ? (l.rows[this.kind] ?? []) : []));
-    const dayGroups = partitionDaysForRows(dayPartitionRows);
-    const activeGroup = dayGroups.find((g) => g.includes(this.activeDay)) ?? dayGroups[0] ?? [0];
     const isEmptyNormal =
       (activeLayer?.condition === null && rows.length === 0) ||
       (!activeLayer && allLayers.every((l) => (l.rows[this.kind]?.length ?? 0) === 0));
@@ -616,42 +517,12 @@ export class AreasSchedulesView extends LitElement {
               `,
             )}
           </span>
-          ${
-            dayGroups.length > 1
-              ? html`
-                  <span class="seg" role="group">
-                    ${dayGroups.map(
-                      (days) => html`
-                        <button
-                          aria-pressed=${days === activeGroup}
-                          data-day=${days[0] ?? 0}
-                          @click=${this.onSelectDay}
-                        >
-                          ${formatDayGroup(days, texts)}
-                        </button>
-                      `,
-                    )}
-                  </span>
-                `
-              : nothing
-          }
+          <div class="head-right">
+            ${activeLayer ? this.renderGrouping(rows) : this.renderOverviewDaySwitcher(allLayers)}
+            ${this.renderHistoryToggle(isEmptyNormal)}
+          </div>
         </div>
-
-        ${
-          this.selectedLayerId === null && this.trialLayerIds !== undefined
-            ? html`
-                <div class="banner trial-banner">
-                  <span>${texts.sched_trial_banner}</span>
-                  <div class="banner-actions">
-                    <button class="btn-ghost" @click=${this.onResetTrial}>
-                      ${texts.sched_trial_reset}
-                    </button>
-                  </div>
-                </div>
-              `
-            : nothing
-        }
-
+        ${this.renderTrialBanner()}
         ${
           isEmptyNormal
             ? this.renderEmptyStarter()
@@ -659,7 +530,7 @@ export class AreasSchedulesView extends LitElement {
                 ${this.renderAxis()}
                 ${
                   activeLayer
-                    ? this.renderEditBars(allLayers, activeLayer, rows)
+                    ? this.renderEditRows(allLayers, activeLayer, rows)
                     : this.renderOverviewBars(allLayers)
                 }
                 ${activeLayer ? this.renderRowChips(activeLayer, rows) : html`<p class="note">${texts.sched_origin_note}</p>`}
@@ -670,20 +541,86 @@ export class AreasSchedulesView extends LitElement {
     `;
   }
 
+  private renderGrouping(rows: readonly ScheduleRow[]): TemplateResult | typeof nothing {
+    if (rows.length === 0) return nothing;
+    const texts = this.schedTexts;
+    return html`
+      <span class="seg" role="group" aria-label=${texts.group_rows}>
+        ${(["rooms", "days"] as const).map(
+          (grouping) => html`
+            <button
+              aria-pressed=${this.grouping === grouping}
+              data-grouping=${grouping}
+              @click=${this.onGroup}
+            >
+              ${texts[`group_${grouping}`]}
+            </button>
+          `,
+        )}
+      </span>
+    `;
+  }
+
+  private renderOverviewDaySwitcher(
+    allLayers: readonly ScheduleLayer[],
+  ): TemplateResult | typeof nothing {
+    const overviewRows = allLayers.flatMap((l) => (l.is_enabled ? (l.rows[this.kind] ?? []) : []));
+    const dayGroups = partitionDaysForRows(overviewRows);
+    if (dayGroups.length <= 1) return nothing;
+    const activeGroup = dayGroups.find((g) => g.includes(this.activeDay)) ?? dayGroups[0] ?? [0];
+    return html`
+      <span class="seg" role="group">
+        ${dayGroups.map(
+          (days) => html`
+            <button
+              aria-pressed=${days === activeGroup}
+              data-day=${days[0] ?? 0}
+              @click=${this.onSelectDay}
+            >
+              ${formatDayGroup(days, this.schedTexts)}
+            </button>
+          `,
+        )}
+      </span>
+    `;
+  }
+
+  private renderHistoryToggle(isEmptyNormal: boolean): TemplateResult | typeof nothing {
+    if (this.kind !== "heating" || isEmptyNormal) return nothing;
+    const texts = this.schedTexts;
+    return html`
+      <button
+        class="chip"
+        aria-pressed=${this.showHistory}
+        data-act="toggle-history"
+        @click=${this.onToggleHistory}
+      >
+        <rp-icon .path=${mdiChartTimelineVariant}></rp-icon>
+        ${this.historyLoading ? texts.history_loading : texts.history_toggle}
+      </button>
+    `;
+  }
+
+  private renderTrialBanner(): TemplateResult | typeof nothing {
+    if (this.selectedLayerId !== null || this.trialLayerIds === undefined) return nothing;
+    const texts = this.schedTexts;
+    return html`
+      <div class="banner trial-banner">
+        <span>${texts.sched_trial_banner}</span>
+        <div class="banner-actions">
+          <button class="btn-ghost" @click=${this.onResetTrial}>
+            ${texts.sched_trial_reset}
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
   private renderEmptyStarter(): TemplateResult {
-    const { texts } = this;
-    const desc =
-      this.kind === "heating"
-        ? texts.sched_empty_heating
-        : this.kind === "shutters"
-          ? texts.sched_empty_shutters
-          : texts.sched_empty_in_use;
+    const texts = this.schedTexts;
+    const desc = this.kind === "heating" ? texts.sched_empty_heating : texts.sched_empty_shutters;
     const startLabel =
-      this.kind === "heating"
-        ? texts.sched_start_heating
-        : this.kind === "shutters"
-          ? texts.sched_start_shutters
-          : texts.sched_start_in_use;
+      this.kind === "heating" ? texts.sched_start_heating : texts.sched_start_shutters;
 
     return html`
       <div class="empty-box">
@@ -733,10 +670,12 @@ export class AreasSchedulesView extends LitElement {
   }
 
   private renderOverviewBars(allLayers: readonly ScheduleLayer[]): TemplateResult {
-    const { texts } = this;
+    const texts = this.schedTexts;
     const sourceDays = this.previewDays ?? this.scheduleState?.today ?? [];
     const matching = sourceDays.filter((d) => d.kind === this.kind);
     const layerColors = new Map<string, string>(allLayers.map((l) => [l.id, l.color ?? "#8d8d8d"]));
+    const unit = haTemperatureUnit(this.source);
+    const { priced } = this;
 
     if (matching.length === 0) {
       return html`<p class="note">${texts.sched_nothing_differs}</p>`;
@@ -744,8 +683,18 @@ export class AreasSchedulesView extends LitElement {
 
     return html`
       <div class="sch">
-        ${matching.map(
-          (day) => html`
+        ${matching.map((day) => {
+          const climateId = this.house.areas[day.area]?.heating?.climate;
+          const trace =
+            this.showHistory && climateId
+              ? (this.historyByEntity.get(climateId)?.[this.activeDay] ?? null)
+              : null;
+          const colorForValue =
+            this.kind === "heating"
+              ? (val: string): string =>
+                  resolveHeatingBarColor(priced, day.area, [], val, this.source, unit)
+              : undefined;
+          return html`
             <rp-schedule-bar
               .label=${targetDisplayName(day.area, this.areas, this.house.groups, texts)}
               .target=${day.area}
@@ -753,58 +702,11 @@ export class AreasSchedulesView extends LitElement {
               .editable=${false}
               .segments=${day.segments}
               .layerColors=${layerColors}
+              .colorForValue=${colorForValue}
+              .historyTrace=${trace}
               .texts=${texts}
+              .language=${this.language}
               @bar-open=${this.onBarOpen}
-            ></rp-schedule-bar>
-          `,
-        )}
-        ${this.renderNowLine()}
-      </div>
-    `;
-  }
-
-  private renderEditBars(
-    allLayers: readonly ScheduleLayer[],
-    activeLayer: ScheduleLayer,
-    rows: readonly ScheduleRow[],
-  ): TemplateResult {
-    const { texts } = this;
-    if (rows.length === 0) {
-      return html`<p class="note">${texts.sched_nothing_differs}</p>`;
-    }
-    const isOverride = activeLayer.condition !== null;
-    return html`
-      <div class="sch">
-        ${rows.map((row) => {
-          const parts = partsForDay(row, this.activeDay);
-          const ghost = isOverride
-            ? paintBelowLayers(
-                allLayers,
-                activeLayer.id,
-                this.kind,
-                row.target,
-                this.house.groups,
-                this.activeDay,
-              )
-            : [];
-          const selectedBegin =
-            this.selectedSpan && this.selectedSpan.target === row.target
-              ? this.selectedSpan.begin
-              : undefined;
-          return html`
-            <rp-schedule-bar
-              .label=${targetDisplayName(row.target, this.areas, this.house.groups, texts)}
-              .target=${row.target}
-              .kind=${this.kind}
-              .editable=${true}
-              .parts=${parts}
-              .ghost=${ghost}
-              .selectedBegin=${selectedBegin}
-              .texts=${texts}
-              @bar-select=${this.onBarSelect}
-              @bar-drag-begin=${this.onBarDragBegin}
-              @bar-parts-change=${this.onBarPartsChange}
-              @bar-drag-end=${this.onBarDragEnd}
             ></rp-schedule-bar>
           `;
         })}
@@ -813,8 +715,82 @@ export class AreasSchedulesView extends LitElement {
     `;
   }
 
+  private renderEditRows(
+    allLayers: readonly ScheduleLayer[],
+    activeLayer: ScheduleLayer,
+    rows: readonly ScheduleRow[],
+  ): TemplateResult {
+    const texts = this.schedTexts;
+    if (rows.length === 0) {
+      return html`<p class="note">${texts.sched_nothing_differs}</p>`;
+    }
+    const allTargets = scheduleTargetsForKind(this.house, this.areas, this.kind);
+    const { priced } = this;
+    if (this.grouping === "days") {
+      return html`
+        <rp-schedule-day-rows
+          .house=${priced}
+          .areas=${this.areas}
+          .allLayers=${allLayers}
+          .activeLayer=${activeLayer}
+          .rows=${rows}
+          .kind=${this.kind}
+          .selected=${this.selectedSpan}
+          .history=${this.showHistory ? this.historyByEntity : undefined}
+          .today=${this.haDay}
+          .texts=${texts}
+          .source=${this.source}
+          .language=${this.language}
+          @bar-select=${this.onBarSelect}
+          @bar-drag-begin=${this.onBarDragBegin}
+          @bar-parts-change=${this.onBarPartsChange}
+          @bar-drag-end=${this.onBarDragEnd}
+          @rows-edit=${this.onRowsEdit}
+        ></rp-schedule-day-rows>
+      `;
+    }
+
+    return html`
+      <div class="edit-rows">
+        ${rows.map((row) => {
+          const isSelectedRow = this.selectedSpan?.target === row.target;
+          const copyTargets = allTargets.filter((t) => t.id !== row.target);
+          const climateId =
+            row.target !== null ? this.house.areas[row.target]?.heating?.climate : undefined;
+          const historyByWeekday =
+            this.showHistory && climateId ? this.historyByEntity.get(climateId) : undefined;
+          return html`
+            <rp-schedule-row-group
+              .house=${priced}
+              .areas=${this.areas}
+              .allLayers=${allLayers}
+              .activeLayer=${activeLayer}
+              .row=${row}
+              .kind=${this.kind}
+              .selectedGroupIndex=${isSelectedRow ? this.selectedSpan?.groupIndex : undefined}
+              .selectedBegin=${isSelectedRow ? this.selectedSpan?.begin : undefined}
+              .copyTargets=${copyTargets}
+              .allowCopyToAll=${row.target !== null}
+              .historyByWeekday=${historyByWeekday}
+              .todayWeekday=${this.haDay}
+              .texts=${texts}
+              .source=${this.source}
+              .language=${this.language}
+              @bar-select=${this.onBarSelect}
+              @bar-drag-begin=${this.onBarDragBegin}
+              @bar-parts-change=${this.onBarPartsChange}
+              @bar-drag-end=${this.onBarDragEnd}
+              @row-week-edit=${this.onRowWeekEdit}
+              @row-copy=${this.onRowCopy}
+            ></rp-schedule-row-group>
+          `;
+        })}
+      </div>
+    `;
+  }
+
   private renderRowChips(activeLayer: ScheduleLayer, rows: readonly ScheduleRow[]): TemplateResult {
-    const { texts } = this;
+    const texts = this.schedTexts;
     const allRow = rows.find((r) => r.target === null);
     const existingTargets = new Set(
       rows.map((r) => r.target).filter((t): t is string => t !== null),
@@ -839,7 +815,7 @@ export class AreasSchedulesView extends LitElement {
                     : undefined;
                   const included = !directExcluded && !excludedByGroup;
                   const viaText = excludedByGroup
-                    ? formatText(texts.sched_except_via, { group: excludedByGroup.name })
+                    ? formatScheduleText(texts.sched_except_via, { group: excludedByGroup.name })
                     : "";
                   return html`
                     <button
@@ -882,35 +858,38 @@ export class AreasSchedulesView extends LitElement {
     `;
   }
 
-  private renderLayerEditors(
-    allLayers: readonly ScheduleLayer[],
-    activeLayer: ScheduleLayer,
-  ): TemplateResult {
+  private renderPartCard(activeLayer: ScheduleLayer): TemplateResult {
+    const texts = this.schedTexts;
     const rows = this.orderedRows(activeLayer);
     const selectedRow = this.selectedSpan
       ? rows.find((r) => r.target === this.selectedSpan?.target)
       : undefined;
-    const layerIndex = allLayers.findIndex((l) => l.id === activeLayer.id);
-    const overrideCount = allLayers.filter((l) => l.condition !== null).length;
 
     return html`
-      <div class="sched-two">
         <rp-schedule-part-card
-          .house=${this.house}
+          .house=${this.priced}
           .areas=${this.areas}
           .groups=${this.house.groups}
           .kind=${this.kind}
           .isNormal=${activeLayer.condition === null}
           .row=${selectedRow}
-          .activeDay=${this.activeDay}
           .selection=${this.selectedSpan}
-          .texts=${this.texts}
+          .texts=${texts}
           .source=${this.source}
+          .language=${this.language}
           @part-change=${this.onPartCardChange}
-          @row-week-change=${this.onRowWeekChange}
           @row-remove=${this.onRemoveRow}
         ></rp-schedule-part-card>
+    `;
+  }
 
+  private renderLayerCard(
+    allLayers: readonly ScheduleLayer[],
+    activeLayer: ScheduleLayer,
+  ): TemplateResult {
+    const layerIndex = allLayers.findIndex((l) => l.id === activeLayer.id);
+    const overrideCount = allLayers.filter((l) => l.condition !== null).length;
+    return html`
         <rp-schedule-layer-card
           .house=${this.house}
           .layer=${activeLayer}
@@ -918,7 +897,7 @@ export class AreasSchedulesView extends LitElement {
           .overrideCount=${overrideCount}
           .areas=${this.areas}
           .groups=${this.house.groups}
-          .texts=${this.texts}
+          .texts=${this.schedTexts}
           .source=${this.source}
           @sched-layer-patch=${this.onLayerPatch}
           @sched-text-begin=${this.onTextBegin}
@@ -926,12 +905,11 @@ export class AreasSchedulesView extends LitElement {
           @sched-layer-move=${this.onLayerMove}
           @sched-layer-remove=${this.onLayerRemove}
         ></rp-schedule-layer-card>
-      </div>
     `;
   }
 
   private renderImportConfirm(): TemplateResult {
-    const { texts } = this;
+    const texts = this.schedTexts;
     return html`
       <div class="banner warn-box" role="alert">
         <span>${texts.sched_import_confirm}</span>
@@ -946,7 +924,7 @@ export class AreasSchedulesView extends LitElement {
   }
 
   private renderImportReport(report: ScheduleImport): TemplateResult {
-    const { texts } = this;
+    const texts = this.schedTexts;
     const areaNames = report.areas.map((id) =>
       targetDisplayName(id, this.areas, this.house.groups, texts),
     );
@@ -964,13 +942,13 @@ export class AreasSchedulesView extends LitElement {
           <li>
             ${
               areaNames.length > 0
-                ? formatText(texts.sched_import_areas, { list: areaNames.join(", ") })
+                ? formatScheduleText(texts.sched_import_areas, { list: areaNames.join(", ") })
                 : texts.sched_import_no_areas
             }
           </li>
           ${
             missingNames.length > 0
-              ? html`<li>${formatText(texts.sched_import_missing, { list: missingNames.join(", ") })}</li>`
+              ? html`<li>${formatScheduleText(texts.sched_import_missing, { list: missingNames.join(", ") })}</li>`
               : nothing
           }
           ${report.has_rules ? html`<li>${texts.sched_import_rules}</li>` : nothing}
@@ -991,70 +969,43 @@ export class AreasSchedulesView extends LitElement {
     this.dispatchEvent(new CustomEvent<House>("house-edit", { detail: house }));
   }
 
+  /** With the temperatures of what is shown: one schedule, or all that apply together. */
+  private get priced(): House {
+    const { selectedLayerId } = this;
+    const isShown = selectedLayerId
+      ? (id: string) => id === selectedLayerId
+      : (id: string) => this.effectiveTrialLayerIds().includes(id);
+    const layers = this.layers().filter(({ id }) => isShown(id));
+    return pricedHouse(this.house, this.scheduleState?.presets ?? [], layers);
+  }
+
+  private onLayerPresets({ detail }: CustomEvent<ScheduleLayer>): void {
+    const schedules = this.layers().map((layer) => (layer.id === detail.id ? detail : layer));
+    this.emitEdit({ ...this.house, schedules });
+  }
+
+  /** Changes a number of Versatile Thermostat, which has no unsaved state. */
+  private onPresetSet({ detail }: CustomEvent<PresetSet>): void {
+    const { area, preset, temperature } = detail;
+    void this.gateway?.setPresetTemperature?.(area, preset, temperature).catch(() => {
+      // The number that is still there is shown again.
+      this.requestUpdate();
+    });
+  }
+
   private onRelayHouseEdit({ detail }: CustomEvent<House>): void {
     this.emitEdit(detail);
   }
 
-  private onSelectLayer(event: Event): void {
-    const id = (event.currentTarget as HTMLElement).dataset["layer"] ?? "";
-    this.selectedLayerId = id || null;
+  private onSelectLayer({ detail }: CustomEvent<{ readonly layerId: string | null }>): void {
+    this.selectedLayerId = detail.layerId;
     this.selectedSpan = undefined;
   }
 
-  private onLayerRowKeyDown(event: KeyboardEvent): void {
-    const el = event.currentTarget as HTMLElement;
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      this.onSelectLayer(event);
-      return;
-    }
-    if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
-      const idx = Number(el.dataset["idx"]);
-      if (Number.isNaN(idx)) return;
-      event.preventDefault();
-      const dir = event.key === "ArrowUp" ? -1 : 1;
-      const next = moveScheduleLayer(this.house, idx, idx + dir);
-      if (next !== this.house) this.emitEdit(next);
-    }
-  }
-
-  private onLayerDragStart(event: DragEvent): void {
-    const idx = Number((event.currentTarget as HTMLElement).dataset["idx"]);
-    if (Number.isNaN(idx)) return;
-    this.dragLayerIndex = idx;
-    event.dataTransfer?.setData("text/plain", String(idx));
-  }
-
-  private onLayerDragOver(event: DragEvent): void {
-    if (this.dragLayerIndex === undefined) return;
-    event.preventDefault();
-    const idx = Number((event.currentTarget as HTMLElement).dataset["idx"]);
-    if (!Number.isNaN(idx)) this.dropLayerIndex = idx;
-  }
-
-  private onLayerDrop(event: DragEvent): void {
-    event.preventDefault();
-    const from = this.dragLayerIndex;
-    const to = Number((event.currentTarget as HTMLElement).dataset["idx"]);
-    this.dragLayerIndex = undefined;
-    this.dropLayerIndex = undefined;
-    if (from === undefined || Number.isNaN(to) || from === to) return;
-    const next = moveScheduleLayer(this.house, from, to);
-    if (next !== this.house) this.emitEdit(next);
-  }
-
-  private onLayerDragEnd(): void {
-    this.dragLayerIndex = undefined;
-    this.dropLayerIndex = undefined;
-  }
-
-  private onToggleTrial(event: Event): void {
-    event.stopPropagation();
-    const layerId = (event.currentTarget as HTMLElement).dataset["trialLayer"];
-    if (!layerId) return;
+  private onToggleTrial({ detail }: CustomEvent<{ readonly layerId: string }>): void {
     const current = new Set(this.effectiveTrialLayerIds());
-    if (current.has(layerId)) current.delete(layerId);
-    else current.add(layerId);
+    if (current.has(detail.layerId)) current.delete(detail.layerId);
+    else current.add(detail.layerId);
     const normal = this.layers()[this.layers().length - 1];
     if (normal) current.add(normal.id);
     this.trialLayerIds = [...current];
@@ -1065,7 +1016,7 @@ export class AreasSchedulesView extends LitElement {
   }
 
   private onAddOverride(): void {
-    const { house, layer } = addOverrideLayer(this.house, this.texts.sched_new_override);
+    const { house, layer } = addOverrideLayer(this.house, this.schedTexts.sched_new_override);
     this.emitEdit(house);
     this.selectedLayerId = layer.id;
     this.selectedSpan = undefined;
@@ -1081,17 +1032,19 @@ export class AreasSchedulesView extends LitElement {
   private onSelectDay(event: Event): void {
     const day = Number((event.currentTarget as HTMLElement).dataset["day"]);
     if (Number.isNaN(day)) return;
-    const allLayers = this.layers();
-    const activeLayer =
-      this.selectedLayerId !== null
-        ? allLayers.find((l) => l.id === this.selectedLayerId)
-        : undefined;
-    const partitionRows = activeLayer
-      ? this.orderedRows(activeLayer)
-      : allLayers.flatMap((l) => (l.is_enabled ? (l.rows[this.kind] ?? []) : []));
-    const chosenGroup = partitionDaysForRows(partitionRows).find((g) => g.includes(day));
+    const overviewRows = this.layers().flatMap((l) =>
+      l.is_enabled ? (l.rows[this.kind] ?? []) : [],
+    );
+    const chosenGroup = partitionDaysForRows(overviewRows).find((g) => g.includes(day));
     this.chosenDay = chosenGroup?.includes(this.haDay) ? undefined : day;
     this.selectedSpan = undefined;
+  }
+
+  private onToggleHistory(): void {
+    this.showHistory = !this.showHistory;
+    if (this.showHistory && this.historyByEntity.size === 0) {
+      void this.loadTemperatureHistory();
+    }
   }
 
   private onStartNormal(): void {
@@ -1101,46 +1054,57 @@ export class AreasSchedulesView extends LitElement {
     this.emitEdit(next);
     if (normal) {
       this.selectedLayerId = normal.id;
-      this.selectedSpan = { target: null, begin: 0, end: DAY_MINUTES };
+      this.selectedSpan = { target: null, groupIndex: 0, begin: 0, end: DAY_MINUTES };
     }
   }
 
   private onBarSelect({ detail }: CustomEvent<BarSelectDetail>): void {
-    this.selectedSpan = { target: detail.target, begin: detail.begin, end: detail.end };
+    this.selectedSpan = {
+      target: detail.target,
+      groupIndex: detail.groupIndex ?? 0,
+      begin: detail.begin,
+      end: detail.end,
+    };
   }
 
-  /** Goes to where something comes from, as it can only be changed there. */
+  /** Opens the layer, row, and day group where a resolved segment comes from. */
   private onBarOpen({ detail }: CustomEvent<BarOpenDetail>): void {
     const { layer: id, row: target, begin, end } = detail;
-    if (id === null) {
-      if (this.availableKinds().includes("in_use")) this.kind = "in_use";
-      return;
-    }
+    if (id === null) return;
+    this.selectedLayerId = id;
     const rows = this.layers().find((layer) => layer.id === id)?.rows[this.kind] ?? [];
     const row = rows.find((entry) => entry.target === target);
-    this.selectedLayerId = id;
-    const spans = row ? partsToSpans(partsForDay(row, this.activeDay)) : [];
+    if (!row) {
+      this.selectedSpan = undefined;
+      return;
+    }
+    const groupIdx = Math.max(
+      0,
+      row.week.findIndex((g) => g.days.includes(this.activeDay)),
+    );
+    const parts = row.week[groupIdx]?.parts ?? [];
+    const spans = partsToSpans(parts);
     const mid = (begin + end) / 2;
     const span =
       spans.find((s) => s.begin === begin && s.end === end) ??
       spans.find((s) => s.begin <= begin && s.end >= end) ??
       spans.find((s) => s.begin <= mid && mid < s.end);
-    this.selectedSpan = row && span && { target: row.target, begin: span.begin, end: span.end };
+    this.selectedSpan = span
+      ? { target: row.target, groupIndex: groupIdx, begin: span.begin, end: span.end }
+      : undefined;
   }
 
   private onBarDragBegin(): void {
-    this.dragTarget = undefined;
-    this.dragMoved = false;
     this.dispatchEvent(new CustomEvent("schedule-drag-begin"));
   }
 
   private onBarPartsChange({ detail }: CustomEvent<BarPartsChangeDetail>): void {
-    const updated = this.applyPartsToActiveDay(detail.target, detail.parts, false);
+    const groupIndex = detail.groupIndex ?? 0;
+    const updated = this.applyPartsToGroup(detail.target, groupIndex, detail.parts);
     if (!updated) return;
-    this.dragTarget = detail.target;
-    this.dragMoved = true;
     this.selectedSpan = {
       target: detail.target,
+      groupIndex,
       begin: detail.focusMinute,
       end: detail.focusMinute,
     };
@@ -1148,20 +1112,6 @@ export class AreasSchedulesView extends LitElement {
   }
 
   private onBarDragEnd(): void {
-    if (this.dragMoved && this.dragTarget !== undefined && this.selectedLayerId) {
-      const layer = this.layers().find((l) => l.id === this.selectedLayerId);
-      const row = layer?.rows[this.kind]?.find((r) => r.target === this.dragTarget);
-      if (row) {
-        const joined = joinEqualDays(row.week);
-        if (JSON.stringify(joined) !== JSON.stringify(row.week)) {
-          const base = ensureNormalLayer(this.house, this.texts.sched_normal);
-          const merged = updateRowWeek(base, this.selectedLayerId, this.kind, row.target, joined);
-          this.dispatchEvent(new CustomEvent<House>("schedule-drag-update", { detail: merged }));
-        }
-      }
-    }
-    this.dragTarget = undefined;
-    this.dragMoved = false;
     this.dispatchEvent(new CustomEvent("schedule-drag-end"));
   }
 
@@ -1177,49 +1127,76 @@ export class AreasSchedulesView extends LitElement {
     detail,
   }: CustomEvent<{
     readonly target: string | null;
+    readonly groupIndex: number;
     readonly parts: readonly SchedulePart[];
     readonly focusMinute: number;
   }>): void {
-    const updated = this.applyPartsToActiveDay(detail.target, detail.parts, true);
+    const updated = this.applyPartsToGroup(detail.target, detail.groupIndex, detail.parts);
     if (!updated) return;
     this.selectedSpan = {
       target: detail.target,
+      groupIndex: detail.groupIndex,
       begin: detail.focusMinute,
       end: detail.focusMinute,
     };
     this.emitEdit(updated);
   }
 
-  private applyPartsToActiveDay(
+  private applyPartsToGroup(
     target: string | null,
+    groupIndex: number,
     parts: readonly SchedulePart[],
-    mergeEqual: boolean,
   ): House | undefined {
     const layerId = this.selectedLayerId;
     if (!layerId) return undefined;
-    const base = ensureNormalLayer(this.house, this.texts.sched_normal);
+    const base = this.shaped;
     const layer = base.schedules.find((l) => l.id === layerId);
-    const rows = layer?.rows[this.kind] ?? [];
-    const row = rows.find((r) => r.target === target);
+    const row = layer?.rows[this.kind]?.find((r) => r.target === target);
     if (!row) return undefined;
-    const dayGroups = partitionDaysForRows(rows);
-    const visibleDays = dayGroups.find((g) => g.includes(this.activeDay)) ??
-      dayGroups[0] ?? [this.activeDay];
-    const nextWeek = setPartsForDays(row.week, visibleDays, parts, mergeEqual);
+    const nextWeek = updateGroupParts(row.week, groupIndex, parts);
     return updateRowWeek(base, layerId, this.kind, target, nextWeek);
   }
 
-  private onRowWeekChange({
-    detail,
-  }: CustomEvent<{
-    readonly target: string | null;
-    readonly week: readonly ScheduleDays[];
-    readonly nextActiveDay: number;
-  }>): void {
+  private onRowsEdit({ detail }: CustomEvent<readonly ScheduleRow[]>): void {
+    const layer = this.layers().find(({ id }) => id === this.selectedLayerId);
+    if (!layer) return;
+    this.selectedSpan = undefined;
+    const rows = { ...layer.rows, [this.kind]: detail };
+    this.emitEdit(updateScheduleLayer(this.shaped, layer.id, { rows }));
+  }
+
+  private onGroup(event: Event): void {
+    this.grouping = (event.currentTarget as HTMLElement).dataset["grouping"] as Grouping;
+    this.selectedSpan = undefined;
+    try {
+      window.localStorage.setItem(GROUPING_KEY, this.grouping);
+    } catch {
+      // Then it is only remembered until the page is left.
+    }
+  }
+
+  private onRowWeekEdit({ detail }: CustomEvent<RowWeekEditDetail>): void {
     if (!this.selectedLayerId) return;
-    const base = ensureNormalLayer(this.house, this.texts.sched_normal);
-    this.chosenDay = detail.nextActiveDay;
+    const base = this.shaped;
+    if (this.selectedSpan?.target === detail.target) {
+      if (detail.week.length === 0 || this.selectedSpan.groupIndex >= detail.week.length) {
+        this.selectedSpan = undefined;
+      }
+    }
     this.emitEdit(updateRowWeek(base, this.selectedLayerId, this.kind, detail.target, detail.week));
+  }
+
+  private onRowCopy({ detail }: CustomEvent<RowCopyDetail>): void {
+    if (!this.selectedLayerId) return;
+    const base = ensureNormalLayer(this.house, this.schedTexts.sched_normal);
+    const next = copyScheduleRow(
+      base,
+      this.selectedLayerId,
+      this.kind,
+      detail.sourceTarget,
+      detail.destinationTargets,
+    );
+    if (next !== base) this.emitEdit(next);
   }
 
   private onToggleExcept(event: Event): void {
@@ -1237,9 +1214,10 @@ export class AreasSchedulesView extends LitElement {
     this.emitEdit(next);
     const layer = next.schedules.find((l) => l.id === this.selectedLayerId);
     const row = layer?.rows[this.kind]?.find((r) => r.target === target);
-    const firstPart = row ? partsForDay(row, this.activeDay)[0] : undefined;
+    const firstPart = row?.week[0]?.parts[0];
     this.selectedSpan = {
       target,
+      groupIndex: 0,
       begin: firstPart?.begin.at ?? 0,
       end: firstPart?.end.at ?? DAY_MINUTES,
     };
@@ -1247,7 +1225,6 @@ export class AreasSchedulesView extends LitElement {
 
   private defaultValueForTarget(target: string | null): string {
     if (this.kind === "shutters") return "0";
-    if (this.kind === "in_use") return "on";
     const presets = collectTargetPresets(this.house, target, this.source);
     return presets[0] ?? "comfort";
   }
@@ -1290,11 +1267,25 @@ export class AreasSchedulesView extends LitElement {
     this.emitEdit(removeScheduleLayer(this.house, detail.layerId));
   }
 
-  private onResume({
-    detail,
-  }: CustomEvent<{ readonly kind: ScheduleKind; readonly area: string }>): void {
+  private onScheduleHold({ detail }: CustomEvent<ScheduleNowHoldDetail>): void {
     if (this.trialLayerIds !== undefined) return;
-    this.dispatchEvent(new CustomEvent("schedule-resume", { detail }));
+    void this.gateway?.holdThermostat?.(detail.entityId, detail.hold).catch(() => undefined);
+  }
+
+  private onSchedulePause({ detail }: CustomEvent<ScheduleNowPauseDetail>): void {
+    if (this.trialLayerIds !== undefined) return;
+    void this.gateway?.pauseThermostat?.(detail.entityId, detail.is_paused).catch(() => undefined);
+  }
+
+  private onResume({ detail }: CustomEvent<ScheduleNowResumeDetail>): void {
+    if (this.trialLayerIds !== undefined) return;
+    if (detail.entityId && this.gateway?.releaseThermostat) {
+      void this.gateway.releaseThermostat(detail.entityId).catch(() => undefined);
+      return;
+    }
+    this.dispatchEvent(
+      new CustomEvent("schedule-resume", { detail: { kind: detail.kind, area: detail.area } }),
+    );
   }
 
   private onClickImport(): void {
@@ -1322,7 +1313,7 @@ export class AreasSchedulesView extends LitElement {
     this.importReport = data;
     this.selectedLayerId = null;
     this.selectedSpan = undefined;
-    this.emitEdit({ ...this.house, schedules: data.schedules });
+    this.emitEdit(applyScheduleImport(this.house, data));
   }
 
   private onDismissImportReport(): void {

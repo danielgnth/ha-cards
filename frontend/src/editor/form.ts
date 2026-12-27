@@ -1,7 +1,6 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { entityField, type Field, field, switchField, textField } from "./fields";
-import "./sections";
 import type { Hass } from "./hass";
 import type {
   DraftSection,
@@ -11,12 +10,26 @@ import type {
   Sources,
 } from "./protocol.generated";
 import { DEFAULTS } from "./protocol.generated";
-import { type Defaults, detach, effective, follow, type Group, isFollowing } from "./shared-config";
+import {
+  type Defaults,
+  detach,
+  effective,
+  follow,
+  type Group,
+  isFollowing,
+  pick,
+} from "./shared-config";
 import type { EditorShared } from "./shared-fields";
 import { cardStyles } from "./styles";
 import type { EditorTexts } from "./texts";
+import "./choice";
 import "./fields";
+import "./layout";
+import "./sections";
 import "./shared-fields";
+
+/** What the drawing of the layout sets. */
+const LAYOUT: readonly Group[] = ["spacing", "sizes", "clock"];
 
 type FieldName = keyof RoomConfig | "name";
 
@@ -33,6 +46,15 @@ export class EditorForm extends LitElement {
       }
       ha-card > ha-button {
         align-self: flex-start;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      header h2 {
+        flex: 1;
       }
       summary {
         padding: 12px 16px;
@@ -87,9 +109,7 @@ export class EditorForm extends LitElement {
           ])}
           ${this.renderShared("language")}
         </ha-card>
-        <ha-card><h2>${texts.layout}</h2>
-          ${this.renderShared("spacing")}${this.renderShared("sizes")}${this.renderShared("clock")}
-        </ha-card>
+        ${this.renderLayout()}
         <ha-card>${this.renderShared("climate_presets", true)}</ha-card>
         <ha-card>${this.renderShared("tabs", true)}</ha-card>
         ${this.renderNotifications()}
@@ -98,6 +118,57 @@ export class EditorForm extends LitElement {
 
   private changeSections({ detail }: CustomEvent<readonly DraftSection[]>): void {
     this.configure({ ...this.draft.config, sections: detail });
+  }
+
+  /** One choice for all of it. The drawing only makes sense for settings of its own. */
+  private renderLayout(): TemplateResult {
+    const { texts } = this;
+    const { config } = this.draft;
+    const isOwn = LAYOUT.some((group) => !isFollowing(config, group));
+    return html`
+      <ha-card data-card="layout">
+        <header>
+          <h2>${texts.layout}</h2>
+          <rp-editor-choice
+            .label=${texts.layout}
+            .options=${[
+              { value: "global", label: texts.global },
+              { value: "own", label: config.is_page ? texts.own_page : texts.own },
+            ]}
+            .value=${isOwn ? "own" : "global"}
+            @choice-changed=${this.chooseLayout}
+          ></rp-editor-choice>
+        </header>
+        ${
+          isOwn
+            ? html`<rp-editor-layout
+                .texts=${texts}
+                .values=${Object.assign({}, ...LAYOUT.map((group) => pick(effective(config, this.defaults, group), group)))}
+                @shared-changed=${this.changeLayout}
+              ></rp-editor-layout>`
+            : nothing
+        }
+      </ha-card>
+    `;
+  }
+
+  private chooseLayout({ detail }: CustomEvent<string>): void {
+    const { config } = this.draft;
+    const isOwn = detail === "own";
+    this.configure(
+      LAYOUT.reduce(
+        (all, group) => (isOwn ? detach(all, this.defaults, group) : follow(all, group)),
+        config,
+      ),
+    );
+  }
+
+  private changeLayout({ detail }: CustomEvent<SharedConfig>): void {
+    const config = LAYOUT.filter((group) => isFollowing(this.draft.config, group)).reduce(
+      (all, group) => detach(all, this.defaults, group),
+      this.draft.config,
+    );
+    this.configure({ ...config, ...detail });
   }
 
   private renderNotifications(): TemplateResult {

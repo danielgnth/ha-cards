@@ -7,7 +7,15 @@ description there.
 
 from typing import Final, Literal, NotRequired, TypedDict, get_args
 
-from .areas.house import AreaInfo, House
+from .areas.house import (
+    AreaInfo,
+    AreaSettings,
+    Building,
+    Opening,
+    Plan,
+    PluginKey,
+    Tracker,
+)
 
 type Section = Literal[
     "scenes",
@@ -37,7 +45,7 @@ type PlanTap = Literal["light", "room"]
 """What a tap on a floor plan switches: one light, or all of a room."""
 PLAN_TAPS: Final[tuple[PlanTap, ...]] = get_args(PlanTap.__value__)
 
-type Column = Literal["left", "right"]
+type Column = Literal["left", "right", "full"]
 
 
 class RoomEntity(TypedDict):
@@ -182,10 +190,22 @@ class CameraBlock(_Block, _Named):
     cameras: list[RoomEntity]
 
 
+class PlanHouse(TypedDict):
+    """Geometry and references needed for one display."""
+
+    plugins: list[PluginKey]
+    buildings: list[Building]
+    areas: dict[str, AreaSettings]
+    plans: list[Plan]
+    openings: list[Opening]
+    trackers: list[Tracker]
+    alarm: str | None
+
+
 class PlanContent(TypedDict):
     """Only the part of one floor that the panel shows."""
 
-    house: House
+    house: PlanHouse
     areas: list[AreaInfo]
     outdoors: bool
 

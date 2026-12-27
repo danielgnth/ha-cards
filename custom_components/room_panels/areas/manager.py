@@ -20,10 +20,10 @@ from homeassistant.util.hass_dict import HassKey
 
 from .draft import async_draft_house
 from .house import AreaInfo, AreaSettings, House, HouseSnapshot
-from .plugin.in_use import InUse
+from .plugin.heating import HeatingSchedule
 from .plugin.lights import Lights
 from .plugin.openings import Openings
-from .plugin.presence import Presence
+from .plugin.presence import Presence, with_trackers
 from .plugin.schedules import Schedules
 from .plugins import Plugins, Summary, Target
 from .references import hints, renamed
@@ -69,7 +69,9 @@ class AreaManager:
         """Prepare storage and built-in features."""
         self._hass = hass
         self._store = HouseStore(hass)
-        self._plugins = Plugins(Lights(), Openings(), Presence(), InUse(), Schedules())
+        self._plugins = Plugins(
+            HeatingSchedule(), Lights(), Openings(), Presence(), Schedules()
+        )
         self.schedules = Runner(hass, self._plugins, self._refresh_soon)
         self._listeners: set[Callable[[], None]] = set()
         self._pending = False
@@ -225,16 +227,19 @@ class AreaManager:
 
         devices: dict[Target, list[Summary]] = {}
         for target in targets:
-            for summary in (
+            for contribution in (
                 *self._plugins.contribute(target, settings),
                 *_means(target, areas),
             ):
+                summary = contribution
+                if summary.metric == "occupied":
+                    summary = with_trackers(self._hass, house, target, summary)
                 sources = {
                     entity: delay
                     for entity, delay in summary.sources.items()
                     if external(entity)
                 }
-                if sources or summary.metric == "in_use":
+                if sources or summary.metric == "heating_schedule":
                     devices.setdefault(target, []).append(
                         replace(summary, sources=sources)
                     )

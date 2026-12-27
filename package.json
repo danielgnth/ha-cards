@@ -23,6 +23,8 @@
     "#pairing": "./frontend/src/pairing/index.ts",
     "#editor": "./frontend/src/editor/index.ts",
     "#floorplan": "./frontend/src/floorplan/index.ts",
+    "#house3d": "./frontend/src/house3d/index.ts",
+    "#thermostat": "./frontend/src/thermostat/index.ts",
     "#areas": "./frontend/src/areas/index.ts"
   },
   "scripts": {

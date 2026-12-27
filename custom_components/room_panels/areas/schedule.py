@@ -5,7 +5,7 @@ the times for which it has a value. Within a layer, the row of an area wins over
 one of its group, and that over the one for all areas.
 """
 
-from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date
 from typing import Final
@@ -83,22 +83,6 @@ def _parts(
                 for part in days["parts"]:
                     yield part, row["target"]
 
-    if kind == "in_use":
-        # One group out of use is enough, unless the row of the area says otherwise.
-        shared = [
-            part
-            for row in rows
-            if row["target"] in subject.groups
-            for part in parts_of(row)
-        ]
-        if shared:
-            own = [
-                part
-                for row in rows
-                if row["target"] == subject.area
-                for part in parts_of(row)
-            ]
-            return [*sorted(shared, key=lambda part: part[0]["value"] == "off"), *own]
     row = row_for(rows, subject)
     return list(parts_of(row)) if row else []
 
@@ -139,13 +123,6 @@ def _put_on_top(below: Sequence[Segment], top: Segment) -> list[Segment]:
         if segment.end > top.end:
             result.append(replace(segment, begin=max(segment.begin, top.end)))
     return sorted(result, key=lambda segment: segment.begin)
-
-
-def overlay(segments: list[Segment], changes: Iterable[Segment]) -> list[Segment]:
-    """Apply replacements, including during gaps in a schedule."""
-    for change in changes:
-        segments = _put_on_top(segments, change)
-    return joined(segments)
 
 
 def joined(segments: Sequence[Segment]) -> list[Segment]:

@@ -7,11 +7,14 @@ import {
   displayName,
   type RoomClimate,
   steppedTarget,
+  type ThermostatSchedule,
 } from "#domain";
 import type { Choice } from "#popup";
-import { OptimisticValue, RoomElement } from "#session";
+import { type House, OptimisticValue, RoomElement } from "#session";
+import type { ThermostatHoldDetail } from "#thermostat";
 import { buttonReset } from "#ui";
 import "#popup";
+import "#thermostat";
 import { presetStyle } from "../presets";
 import "./dial";
 import { TEXTS } from "./texts";
@@ -126,6 +129,38 @@ export class ClimateDialog extends RoomElement {
       .steps button:disabled {
         opacity: 0.4;
       }
+      .schedule {
+        width: 100%;
+        max-width: 440px;
+      }
+      /* The schedule needs its place as well, also on a wide display. */
+      @media (min-height: 501px) and (max-height: 900px) {
+        .has-schedule .measured {
+          display: none;
+        }
+        .has-schedule .inside {
+          display: flex;
+        }
+        .controls.has-schedule {
+          gap: 18px;
+        }
+        .has-schedule .dial {
+          width: 256px;
+          height: 240px;
+        }
+        .has-schedule .info {
+          height: 256px;
+        }
+        .has-schedule .target {
+          font-size: 48px;
+        }
+        .has-schedule .target.off {
+          font-size: 32px;
+        }
+        .has-schedule .small {
+          font-size: 18px;
+        }
+      }
       /* Everything has to fit without scrolling on the smallest display. */
       @media (max-height: 500px) {
         .measured {
@@ -147,6 +182,32 @@ export class ClimateDialog extends RoomElement {
         .inside {
           display: flex;
         }
+        .controls.has-schedule {
+          gap: 10px;
+        }
+        .controls.has-schedule .dial {
+          --size: min(216px, max(188px, calc(100vh - var(--rp-popup-space, 24px) - 224px)));
+        }
+        .controls.has-schedule .action {
+          font-size: 14px;
+        }
+        .controls.has-schedule .target {
+          font-size: 40px;
+        }
+        .controls.has-schedule .target.off {
+          font-size: 28px;
+        }
+        .controls.has-schedule .small {
+          font-size: 15px;
+        }
+        .controls.has-schedule .inside {
+          font-size: 12px;
+          --rp-icon-size: 14px;
+        }
+        .controls.has-schedule .steps button {
+          width: 42px;
+          height: 42px;
+        }
       }
     `,
   ];
@@ -157,16 +218,20 @@ export class ClimateDialog extends RoomElement {
 
   /** Follows the finger on the dial. */
   @state() private dragged?: number;
+  @state() private schedule: ThermostatSchedule | null = null;
 
   private readonly power = new OptimisticValue<boolean>(this);
   private readonly preset = new OptimisticValue<string | undefined>(this);
   private readonly target = new OptimisticValue<number | undefined>(this);
   /** Sends a target that is shown but not yet sent. Bound to the thermostat it was set for. */
   private pendingTarget?: { readonly send: () => void; readonly timer: number };
+  private stopSchedule?: () => void;
+  private scheduleWatch?: { readonly house: House; readonly entity: string };
 
   override disconnectedCallback(): void {
     // First, or the target would wait for an answer that nobody shows any more.
     this.flushTarget();
+    this.stopScheduleWatch();
     super.disconnectedCallback();
   }
 
@@ -174,6 +239,7 @@ export class ClimateDialog extends RoomElement {
     super.willUpdate(changed);
     // It may be about another thermostat now.
     if (changed.has("session") || changed.has("climate")) this.flushTarget();
+    this.ensureScheduleWatch();
   }
 
   protected override entityIds(): readonly string[] {
@@ -199,7 +265,7 @@ export class ClimateDialog extends RoomElement {
         .closeLabel=${localize.text("popup.close")}
         @closed=${this.forwardClosed}
       >
-        <div class="controls">
+        <div class="controls ${this.schedule ? "has-schedule" : ""}">
           ${
             measured
               ? html`<p class="measured">
@@ -211,6 +277,21 @@ export class ClimateDialog extends RoomElement {
             ${this.renderDial(view, isOn, this.target.resolve(view.target, id), measured)}
           </div>
           ${this.renderGroup(view, isOn, this.preset.resolve(view.preset, id))}
+          ${
+            this.schedule
+              ? html`
+                  <rp-thermostat-schedule
+                    class="schedule"
+                    .schedule=${this.schedule}
+                    .language=${localize.language}
+                    .temperatureUnit=${room.temperature_unit}
+                    variant="wall"
+                    @hold=${this.onScheduleHold}
+                    @release=${this.onScheduleRelease}
+                  ></rp-thermostat-schedule>
+                `
+              : nothing
+          }
         </div>
       </rp-popup>
     `;
@@ -384,6 +465,37 @@ export class ClimateDialog extends RoomElement {
     const turnOn = !this.power.resolve(!view.isOff, entity);
     this.discardTarget();
     void this.power.run(turnOn, this.session.actions.setClimatePower(entity, turnOn));
+  }
+
+  private ensureScheduleWatch(): void {
+    const house = this.session?.house;
+    const entity = this.climate?.entity;
+    if (!house?.watchThermostatSchedule || !entity) {
+      this.stopScheduleWatch();
+      return;
+    }
+    if (this.scheduleWatch?.house === house && this.scheduleWatch.entity === entity) return;
+    this.stopScheduleWatch();
+    const target = { house, entity };
+    this.scheduleWatch = target;
+    this.stopSchedule = house.watchThermostatSchedule(entity, (schedule) => {
+      if (this.scheduleWatch === target) this.schedule = schedule;
+    });
+  }
+
+  private stopScheduleWatch(): void {
+    this.stopSchedule?.();
+    this.stopSchedule = undefined;
+    this.scheduleWatch = undefined;
+    this.schedule = null;
+  }
+
+  private onScheduleHold({ detail }: CustomEvent<ThermostatHoldDetail>): void {
+    void this.session.house.holdThermostat?.(this.climate.entity, detail);
+  }
+
+  private onScheduleRelease(): void {
+    void this.session.house.releaseThermostat?.(this.climate.entity);
   }
 }
 

@@ -20,6 +20,7 @@ import urllib.parse
 import urllib.request
 
 import aiohttp
+from dev_plans import draw_house
 
 from homeassistant.components import demo
 
@@ -350,12 +351,17 @@ class Client:
         kitchen = area("Kitchen", ground, icon="mdi:silverware-fork-knife")
         garden = area("Garden", ground, icon="mdi:tree")
         bedroom = area("Bedroom", upper, icon="mdi:bed")
+        hall = area("Hall", ground)
+        study = area("Study", ground)
+        garage = area("Garage", ground)
         house = snapshot["house"]
         house["areas"] = {
             living: {
                 "lights": [{"entity": "light.ceiling"}, {"entity": "light.strip"}],
                 "heating": {"climate": "climate.heating"},
             },
+            hall: {"presence": {"sensors": ["binary_sensor.hall_motion"]}},
+            study: {"presence": {"sensors": ["binary_sensor.study_radar"]}},
             kitchen: {"lights": [{"entity": "switch.wall_lamp"}]},
             bedroom: {
                 "lights": [{"entity": "light.desk"}],
@@ -393,7 +399,8 @@ class Client:
         normal = house["schedules"][-1]
         normal["rows"] = {
             "heating": [
-                row(living, (0, 6, "eco"), (6, 22, "comfort"), (22, 24, "eco"))
+                row(living, (0, 6, "eco"), (6, 22, "comfort"), (22, 24, "eco")),
+                row(bedroom, (0, 24, "19")),
             ],
             "shutters": [row("daytime", (0, 8, "0"), (8, 20, "100"), (20, 24, "0"))],
         }
@@ -408,47 +415,20 @@ class Client:
             },
             normal,
         ]
-        house["plans"] = [
+        draw_house(
+            house,
+            ground,
+            upper,
             {
-                "id": "downstairs",
-                "name": "Ground floor",
-                "floor": ground,
-                "rooms": [
-                    {
-                        "id": "lounge",
-                        "area": living,
-                        "x": 0,
-                        "y": 0,
-                        "width": 14,
-                        "height": 11,
-                        "is_outdoors": False,
-                    },
-                    {
-                        "id": "kitchen",
-                        "area": kitchen,
-                        "x": 14,
-                        "y": 0,
-                        "width": 10,
-                        "height": 11,
-                        "is_outdoors": False,
-                    },
-                    {
-                        "id": "garden",
-                        "area": garden,
-                        "x": 0,
-                        "y": 11,
-                        "width": 24,
-                        "height": 8,
-                        "is_outdoors": True,
-                    },
-                ],
-                "items": [
-                    {"entity": "light.ceiling", "reach": 10, "x": 7, "y": 5},
-                    {"entity": "light.strip", "reach": 7, "x": 2.5, "y": 8.5},
-                    {"entity": "switch.wall_lamp", "reach": 9, "x": 19, "y": 2},
-                ],
-            }
-        ]
+                "lounge": living,
+                "kitchen": kitchen,
+                "garden": garden,
+                "bedroom": bedroom,
+                "hall": hall,
+                "study": study,
+                "garage": garage,
+            },
+        )
         house["openings"] = [
             {
                 "id": "kitchen_window",
@@ -456,14 +436,26 @@ class Client:
                 "area": kitchen,
                 "contact": "binary_sensor.kitchen_window",
                 "shutter": "cover.window",
-                "place": {"room": "kitchen", "side": "top", "at": 5, "width": 3},
+                "place": {
+                    "plan": "downstairs",
+                    "wall": "north_east",
+                    "side": "right",
+                    "at": 2.5,
+                    "width": 1.5,
+                },
             },
             {
                 "id": "garden_door",
                 "kind": "door",
                 "area": living,
                 "shutter": "cover.terrace",
-                "place": {"room": "lounge", "side": "bottom", "at": 6, "width": 4},
+                "place": {
+                    "plan": "downstairs",
+                    "wall": "south_west",
+                    "side": "left",
+                    "at": 3,
+                    "width": 2,
+                },
                 "is_double": True,
             },
         ]

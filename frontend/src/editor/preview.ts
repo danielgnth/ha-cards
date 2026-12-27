@@ -1,8 +1,12 @@
-import { css, html, LitElement, type PropertyValues, type TemplateResult } from "lit";
+import { html, LitElement, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import type { Room } from "#domain";
 import type { HomeAssistantGateway } from "#gateway";
+import { buttonReset } from "#ui";
+import type { LayoutKey } from "./layout";
 import { createPreviewGateway, PREVIEW_SLUG, type PreviewGateway } from "./preview-gateway";
+import { type Band, PreviewLayout } from "./preview-layout";
+import { previewStyles } from "./preview-styles";
 import type { EditorTexts } from "./texts";
 
 interface Display {
@@ -26,40 +30,7 @@ const DISPLAYS: readonly Display[] = [
  */
 @customElement("rp-editor-preview")
 export class EditorPreview extends LitElement {
-  static override styles = css`
-    :host {
-      display: block;
-    }
-    label {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-    select {
-      flex: 1;
-      min-width: 0;
-      height: 40px;
-      padding: 0 8px;
-      border: 1px solid var(--divider-color);
-      border-radius: 8px;
-      background: var(--card-background-color);
-      color: inherit;
-      font: inherit;
-    }
-    .frame {
-      position: relative;
-      overflow: hidden;
-      border-radius: 12px;
-      background: #111111;
-    }
-    iframe {
-      display: block;
-      border: 0;
-      transform-origin: 0 0;
-    }
-  `;
+  static override styles = [buttonReset, previewStyles];
 
   @property({ attribute: false }) texts!: EditorTexts;
   @property({ attribute: false }) gateway!: HomeAssistantGateway;
@@ -74,6 +45,34 @@ export class EditorPreview extends LitElement {
   @query(".frame") private readonly frameBox!: HTMLElement;
 
   private previewGateway?: PreviewGateway;
+  private layout: PreviewLayout | undefined;
+  @state() private selected: LayoutKey = "section_spacing";
+  @state() private spacing = false;
+  @state() private availablePopup = false;
+  @state() private popup = false;
+  @state() private bands: Band[] = [];
+  /** A lazy popup may finish opening after the user has selected another field. */
+  private automatic: "off" | "auto" | "cancelled" = "off";
+
+  select(key: LayoutKey) {
+    this.selected = key;
+    if (key === "popup_spacing" && !this.popup && this.availablePopup) {
+      if (this.automatic === "off") this.layout?.open();
+      this.automatic = "auto";
+    } else if (key !== "popup_spacing" && this.automatic === "auto") {
+      this.automatic = this.popup ? "off" : "cancelled";
+      this.layout?.close();
+    }
+  }
+  private togglePopup() {
+    this.automatic = "off";
+    if (this.popup) this.layout?.close();
+    else this.layout?.open();
+  }
+  private toggleSpacing() {
+    this.spacing = !this.spacing;
+  }
+
   private readonly resizeObserver = new ResizeObserver(([entry]) => {
     if (entry) this.available = entry.contentRect.width;
   });
@@ -87,13 +86,18 @@ export class EditorPreview extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     this.resizeObserver.disconnect();
+    this.layout?.disconnect();
+    this.layout = undefined;
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     if (changed.has("gateway") || changed.has("subject")) {
       this.previewGateway = createPreviewGateway(this.gateway);
+      this.selected = "section_spacing";
+      this.automatic = "off";
     }
-    if (this.room) this.previewGateway?.show(this.room);
+    if (this.room && (changed.has("room") || changed.has("gateway") || changed.has("subject")))
+      this.previewGateway?.show(this.room);
   }
 
   protected override updated(): void {
@@ -110,18 +114,32 @@ export class EditorPreview extends LitElement {
     const scale = Math.min(1, (this.available || display.width) / display.width);
     const size = `width:${display.width}px;height:${display.height}px`;
     return html`
-      <label>
-        ${texts.display}
-        <select @change=${this.selectDisplay}>
-          ${DISPLAYS.map(
-            ({ name, portrait }, index) => html`
-              <option value=${index} ?selected=${DISPLAYS[index] === display}>
-                ${name}${portrait ? `, ${texts.portrait}` : ""}
-              </option>
-            `,
-          )}
-        </select>
-      </label>
+      <div class="toolbar">
+        <label>
+          <select aria-label=${texts.display} @change=${this.selectDisplay}>
+            ${DISPLAYS.map(
+              ({ name, portrait }, index) => html`
+                <option value=${index} ?selected=${DISPLAYS[index] === display}>
+                  ${name}${portrait ? `, ${texts.portrait}` : ""}
+                </option>
+              `,
+            )}
+          </select>
+        </label>
+        <button aria-pressed=${this.spacing} @click=${this.toggleSpacing}>
+          ${texts.group_spacing}
+          <rp-ripple></rp-ripple>
+        </button>
+        <button
+          aria-pressed=${this.popup}
+          ?disabled=${!this.availablePopup && !this.popup}
+          title=${this.availablePopup ? texts.popup : texts.no_popup}
+          @click=${this.togglePopup}
+        >
+          ${texts.popup}
+          <rp-ripple></rp-ripple>
+        </button>
+      </div>
       <div class="frame" style="height:${display.height * scale}px">
         <iframe
           src="/room_panels/preview"
@@ -129,6 +147,26 @@ export class EditorPreview extends LitElement {
           style="${size};transform:scale(${scale})"
           @load=${this.connect}
         ></iframe>
+        ${
+          this.spacing
+            ? this.bands.map(
+                ({ key, x, y, width, height }) => html`
+                  <div
+                    class="band ${key === this.selected ? "active" : ""}"
+                    aria-hidden="true"
+                    data-key=${key}
+                    style="left:${x * scale}px;top:${y * scale}px;width:${width * scale}px;height:${height * scale}px"
+                  >
+                    <span
+                      style="transform:translateY(${y === 0 ? Math.max(0, 9 - (height * scale) / 2) : 0}px)"
+                    >
+                      ${this.room?.[key]} px
+                    </span>
+                  </div>
+                `,
+              )
+            : null
+        }
       </div>
     `;
   }
@@ -139,6 +177,20 @@ export class EditorPreview extends LitElement {
     if (!view || !this.previewGateway) return;
     view.gateway = this.previewGateway;
     view.slug = PREVIEW_SLUG;
+    if (this.layout?.view !== view) {
+      this.layout?.disconnect();
+      this.layout = new PreviewLayout(view, (bands, available, open) => {
+        if (this.spacing || this.bands.length) this.bands = bands;
+        this.availablePopup = available;
+        if (this.popup && !open) this.automatic = "off";
+        this.popup = open;
+        if (this.automatic === "cancelled" && open) {
+          this.automatic = "off";
+          this.layout?.close();
+        }
+      });
+    }
+    this.layout.showBands(this.spacing);
   }
 
   private selectDisplay(event: Event): void {

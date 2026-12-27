@@ -33,7 +33,7 @@ export function sessionHouseStore(key: object, gateway: HouseGateway): HouseStor
 }
 
 /**
- * Holds the server snapshot, unsaved draft, undo history, and conflict state for Better Areas.
+ * Holds the server snapshot, unsaved draft, undo/redo history, and conflict state for Better Areas.
  * Unsaved edits survive remote updates from other sessions and raise a conflict notice instead
  * of silently clobbering work.
  */
@@ -42,6 +42,7 @@ export class HouseStore {
   private draft?: House;
   private baseRevision?: number;
   private undoStack: House[] = [];
+  private redoStack: House[] = [];
   private transactionBase?: House;
   private transactionRevision?: number;
   private conflict = false;
@@ -94,8 +95,12 @@ export class HouseStore {
     return !this.saving && this.undoStack.length > 0;
   }
 
+  get canRedo(): boolean {
+    return !this.saving && this.redoStack.length > 0;
+  }
+
   get hasUndoHistory(): boolean {
-    return this.undoStack.length > 0;
+    return this.undoStack.length > 0 || this.redoStack.length > 0;
   }
 
   get isSaving(): boolean {
@@ -147,6 +152,7 @@ export class HouseStore {
       this.baseRevision = this.snapshot?.revision;
     }
     this.pushUndo(current);
+    this.redoStack = [];
     this.draft = next;
     this.notify();
   }
@@ -163,15 +169,16 @@ export class HouseStore {
     if (!current || next === current) return;
     if (this.transactionBase !== undefined) {
       if (this.draft === undefined) {
-        // Somebody else may have saved since the gesture began.
         this.baseRevision = this.transactionRevision;
         this.conflict = this.snapshot?.revision !== this.transactionRevision;
       }
       this.pushUndo(this.transactionBase);
+      this.redoStack = [];
       this.transactionBase = undefined;
     } else if (this.draft === undefined) {
       this.baseRevision = this.snapshot?.revision;
       this.pushUndo(current);
+      this.redoStack = [];
     }
     this.draft = next;
     this.notify();
@@ -184,8 +191,10 @@ export class HouseStore {
 
   undo(): void {
     if (this.saving) return;
+    const current = this.house;
     const previous = this.undoStack.pop();
     if (!previous) return;
+    if (current) this.redoStack.push(current);
     this.transactionBase = undefined;
     this.transactionRevision = undefined;
     if (
@@ -203,10 +212,26 @@ export class HouseStore {
     this.notify();
   }
 
+  redo(): void {
+    if (this.saving) return;
+    const current = this.house;
+    const next = this.redoStack.pop();
+    if (!next) return;
+    if (this.draft === undefined) {
+      this.baseRevision = this.snapshot?.revision;
+    }
+    if (current) this.pushUndo(current);
+    this.transactionBase = undefined;
+    this.transactionRevision = undefined;
+    this.draft = next;
+    this.notify();
+  }
+
   discard(): void {
     this.draft = undefined;
     this.baseRevision = undefined;
     this.undoStack = [];
+    this.redoStack = [];
     this.transactionBase = undefined;
     this.transactionRevision = undefined;
     this.conflict = false;
@@ -233,9 +258,9 @@ export class HouseStore {
         this.draft = undefined;
         this.baseRevision = undefined;
         this.undoStack = [];
+        this.redoStack = [];
         this.conflict = false;
       } else {
-        // User kept editing while the save was in flight.
         this.baseRevision = result.revision;
         this.conflict = false;
       }

@@ -16,7 +16,7 @@ class Openings(Plugin):
         """Index all contacts, including those outside a plan."""
         self._contacts: defaultdict[str, set[str]] = defaultdict(set)
         for opening in house["openings"]:
-            if contact := opening.get("contact"):
+            if opening["area"] and (contact := opening.get("contact")):
                 self._contacts[opening["area"]].add(contact)
 
     def contribute(

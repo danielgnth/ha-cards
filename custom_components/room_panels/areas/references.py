@@ -21,10 +21,7 @@ def renamed(house: House, old: str, new: str) -> House:
             opening["contact"] = new
         if opening.get("shutter") == old:
             opening["shutter"] = new
-    for plan in updated["plans"]:
-        for item in plan["items"]:
-            if item["entity"] == old:
-                item["entity"] = new
+    _rename_plans(updated, old, new)
     _rename_conditions(updated, old, new)
     return updated
 
@@ -81,19 +78,24 @@ class _Hints:
             self.add("without_area", entity, area)
 
     def plans(self) -> set[str]:
-        placed = set()
+        placed: set[str | None] = set()
         for plan in self.house["plans"]:
             for item in plan["items"]:
                 placed.add(item["entity"])
+                for target in item.get("targets", []):
+                    self.check(target["x"], None)
+                    self.check(target["y"], None)
                 self.check(item["entity"], None)
             for room in plan["rooms"]:
                 if room["area"] not in self.known:
                     self.add("without_area", room["id"], room["area"])
+        for tracker in self.house["trackers"]:
+            self.check(tracker["entity"], None)
         for group in self.house["groups"]:
             for member in group["areas"]:
                 if member not in self.areas:
                     self.add("without_area", group["id"], member)
-        return placed
+        return {entity for entity in placed if entity}
 
     def settings(self, placed: set[str]) -> None:
         enabled = self.house["plugins"]
@@ -114,6 +116,9 @@ class _Hints:
 
     def schedules(self) -> None:
         for layer in self.house["schedules"]:
+            for change in layer.get("presets", []):
+                if change["target"] and change["target"] not in self.known:
+                    self.add("without_area", change["target"], change["target"])
             for rows in layer["rows"].values():
                 for row in rows:
                     for area in (row["target"], *row["except_areas"]):
@@ -143,3 +148,17 @@ def hints(hass: HomeAssistant, house: House, areas: set[str]) -> list[HouseHint]
     if "alarm" in house["plugins"]:
         checks.check(house["alarm"], None)
     return list(checks.found.values())
+
+
+def _rename_plans(updated: House, old: str, new: str) -> None:
+    for plan in updated["plans"]:
+        for item in plan["items"]:
+            if item["entity"] == old:
+                item["entity"] = new
+            for target in item.get("targets", []):
+                for axis in ("x", "y"):
+                    if target[axis] == old:
+                        target[axis] = new
+    for tracker in updated["trackers"]:
+        if tracker["entity"] == old:
+            tracker["entity"] = new

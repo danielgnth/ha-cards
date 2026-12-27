@@ -1,6 +1,8 @@
 """Better Areas storage, commands and live devices."""
 
 from datetime import timedelta
+import json
+from pathlib import Path
 from typing import get_args, is_typeddict
 
 import probatio
@@ -10,6 +12,12 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_load_restore_state_from_storage,
 )
 
+from custom_components.room_panels.areas.geometry import (
+    blank_plan,
+    borders,
+    host,
+    outdoors,
+)
 from custom_components.room_panels.areas.house import House
 from custom_components.room_panels.areas.manager import DATA_AREAS
 from custom_components.room_panels.areas.plugin.lights import Lights
@@ -60,7 +68,7 @@ def test_empty_house():
     [normal] = house["schedules"]
     assert normal["id"] == "normal"
     assert normal["condition"] is None
-    house["plugins"].extend(["alarm", "in_use"])
+    house["plugins"].extend(["alarm"])
     assert checked_house(house) == house
 
 
@@ -147,11 +155,20 @@ async def test_storage_and_renames(hass, manager, freezer):
     }
     house["plans"] = [
         {
+            **outdoors([]),
             "id": "ground",
             "floor": None,
             "name": "Ground",
             "rooms": [],
-            "items": [{"x": 1, "y": 1, "entity": lamp.entity_id}],
+            "items": [
+                {
+                    "id": "lamp",
+                    "kind": "light",
+                    "x": 1,
+                    "y": 1,
+                    "entity": lamp.entity_id,
+                }
+            ],
         }
     ]
     house["openings"] = [{"id": "window", "kind": "window", "area": "gone"}]
@@ -202,9 +219,13 @@ async def test_only_what_matters_is_reported(hass, manager):
 
 
 def plan_with(area):
-    room = {"x": 0, "y": 0, "width": 4, "height": 4, "is_outdoors": False}
-    rooms = [{"id": "room", "area": area, **room}]
-    return {"id": "plan", "name": "Plan", "floor": None, "rooms": rooms, "items": []}
+    room = {
+        "id": "room",
+        "area": area,
+        "kind": "room",
+        "outline": [{"x": x, "y": y} for x, y in [(0, 0), (1, 0), (1, 1)]],
+    }
+    return {**outdoors([]), "rooms": [room]}
 
 
 def entity(hass, key):
@@ -531,3 +552,194 @@ async def test_import_without_chauffage(hass, manager, hass_ws_client):
     await client.send_json_auto_id({"type": "room_panels/areas/schedules/import"})
     answer = await client.receive_json()
     assert answer["error"]["code"] == "not_found"
+
+
+async def test_migrate_partial_edges_and_outdoors(hass, hass_storage):
+    old = empty_house()
+    old["plugins"].append("in_use")
+    old["areas"]["a"] = {"in_use": {"heating": "away"}}
+    old["schedules"].insert(
+        0, {**OVERRIDE, "condition": {"kind": "in_use", "options": {}}}
+    )
+    old["schedules"][-1]["rows"]["in_use"] = []
+    old["plans"] = [
+        {
+            "id": "floor",
+            "name": "Floor",
+            "floor": None,
+            "rooms": [
+                {
+                    "id": key,
+                    "area": key,
+                    "x": x,
+                    "y": y,
+                    "width": 6,
+                    "height": 6,
+                    "is_outdoors": key == "terrace",
+                }
+                for key, x, y in [("a", 0, 0), ("b", 6, 2), ("terrace", 0, 6)]
+            ],
+            "items": [{"x": 2, "y": 8, "reach": 4, "entity": "light.garden"}],
+        }
+    ]
+    old["openings"] = [
+        {
+            "id": "door",
+            "kind": "door",
+            "area": "a",
+            "place": {"room": "a", "side": "right", "at": 4, "width": 2},
+        }
+    ]
+    hass_storage[KEY] = {"version": 1, "key": KEY, "data": old}
+    store = HouseStore(hass)
+    await store.async_load()
+    house = store.house
+    assert hass_storage[KEY]["version"] == 2
+    floor, garden = house["plans"]
+    [shared] = [w for w in floor["walls"] if w["kind"] == "inner"]
+    assert shared["begin"] == {"x": 3, "y": 1}
+    assert shared["end"] == {"x": 3, "y": 3}
+    assert house["openings"][0]["place"] == {
+        "wall": shared["id"],
+        "plan": "floor",
+        "at": 1,
+        "side": "right",
+        "width": 1,
+    }
+    assert garden["items"][0]["reach"] == 2
+    assert garden["rooms"][0]["kind"] == "terrace"
+    assert house["areas"] == {"a": {}}
+    assert house["schedules"] == [NORMAL]
+
+
+async def test_tracker_without_motion(hass, loaded, freezer):
+    area = ar.async_get(hass).async_create("Small Office", aliases={"Blue Room"})
+    manager = hass.data[DATA_AREAS]
+    house = empty_house()
+    house["trackers"] = [
+        {"id": "watch", "name": "Watch", "icon": None, "entity": "sensor.watch_area"}
+    ]
+    house["areas"][area.id] = {"presence": {"clear_after": 1}}
+    manager.save(house, manager.revision)
+    await hass.async_block_till_done()
+    for location in ("BLUE_ROOM", "Small Office", area.id):
+        hass.states.async_set("sensor.watch_area", location)
+        await hass.async_block_till_done()
+        assert hass.states.is_state("binary_sensor.small_office_occupied", "on")
+        hass.states.async_set("sensor.watch_area", "home")
+        await hass.async_block_till_done()
+        assert hass.states.is_state("binary_sensor.small_office_occupied", "on")
+        await advance(hass, freezer, 2)
+        assert hass.states.is_state("binary_sensor.small_office_occupied", "off")
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"by_hand": {"minutes": 4, "end": "duration"}},
+        {"by_hand": {"minutes": 10081, "end": "earlier"}},
+        {"presets": {"eco": float("inf")}},
+        {"areas": {"a": {"heating": {"presets": {"eco": 101}}}}},
+        {"plans": [outdoors([]), {**outdoors([]), "id": "another"}]},
+        {"plans": [{**outdoors([]), "building": "missing"}]},
+        {
+            "plans": [
+                {
+                    **outdoors([]),
+                    "rooms": [
+                        {
+                            "id": "room",
+                            "kind": "room",
+                            "area": None,
+                            "outline": [{"x": 0, "y": 0}] * 2,
+                        }
+                    ],
+                }
+            ]
+        },
+        {"plans": [{**outdoors([]), "height": float("nan")}]},
+        {
+            "trackers": [
+                {"id": "watch", "name": "", "icon": None, "entity": "sensor.area"}
+            ]
+            * 2
+        },
+    ],
+)
+def test_house_constraints(changes):
+    with pytest.raises(probatio.Invalid):
+        checked_house({**empty_house(), **changes})
+
+
+def test_concave_and_overlapping_rooms():
+    def room(name, outline):
+        return {
+            "id": name,
+            "kind": "room",
+            "area": None,
+            "outline": [{"x": x, "y": y} for x, y in outline],
+        }
+
+    plan = outdoors([])
+    big = room("big", [(0, 0), (6, 0), (6, 6), (0, 6)])
+    small = room("small", [(0, 0), (4, 0), (4, 2), (2, 2), (2, 4), (0, 4)])
+    plan["rooms"] = [small, big]
+    assert host(plan, 1, 3) == small
+    assert host(plan, 3, 3) == big
+    assert host(plan, 8, 2) is None
+
+
+def test_a_window_in_a_slanted_wall_borders_its_room():
+    """The corners of a room are rounded, and a third of a metre never fits."""
+    plan = blank_plan("ground", "Ground floor", None, 0)
+    begin, end = {"x": 0.0, "y": 0.0}, {"x": 10 / 3, "y": 4.7}
+    plan["walls"] = [{"id": "slanted", "kind": "outer", "begin": begin, "end": end}]
+    corners = [begin, {"x": 3.333, "y": 4.7}, {"x": 0.0, "y": 4.7}]
+    plan["rooms"] = [{"id": "attic", "kind": "room", "area": None, "outline": corners}]
+    place = {"plan": "ground", "wall": "slanted", "at": 3.1, "width": 1, "side": "left"}
+    assert borders(plan, plan["rooms"], place)
+    assert not borders(plan, [], place)
+
+
+def test_accepts_what_the_editor_draws():
+    """Written by `plan-edits.test.ts` from hundreds of random edits."""
+    path = Path(__file__).parent / "drawn-houses.json"
+    houses = json.loads(path.read_text())
+    assert houses
+    for house in houses:
+        assert checked_house(house) == house
+
+
+@pytest.mark.parametrize("version", ["2.1", "2.2"])
+async def test_whatever_was_drawn_stays(hass, hass_storage, version):
+    """These files are what older versions have stored. They must never be changed.
+
+    Add one for each new minor version instead.
+    """
+    path = Path(__file__).parent / f"house-{version}.json"
+    house = json.loads(path.read_text())
+    major, minor = map(int, version.split("."))
+    hass_storage[KEY] = {
+        "version": major,
+        "minor_version": minor,
+        "key": KEY,
+        "data": json.loads(path.read_text()),
+    }
+    store = HouseStore(hass)
+    await store.async_load()
+    loaded = store.house
+    assert checked_house(loaded) == loaded
+    for key, value in house.items():
+        if key != "plans":
+            assert loaded[key] == value
+    for plan, before in zip(loaded["plans"], house["plans"], strict=True):
+        assert len(plan["rooms"]) == len(before["rooms"])
+        kept = [w for w in before["walls"] if w["kind"] != "railing"]
+        assert [w for w in plan["walls"] if w["kind"] != "railing"] == kept
+        for key in ("items", "objects", "roofs"):
+            assert plan[key] == before[key]
+    balcony = next(
+        r for p in loaded["plans"] for r in p["rooms"] if r["kind"] == "balcony"
+    )
+    assert balcony["railing"] == {"2.1": "bars", "2.2": "glass"}[version]
+    assert loaded["north"] == house.get("north", 0)

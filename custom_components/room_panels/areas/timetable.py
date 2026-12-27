@@ -75,11 +75,7 @@ class Day:
 
     def only(self, wanted: Container[tuple[str, ScheduleKind]]) -> Day:
         """Leave out areas without heating or shutters."""
-        bars = {
-            key: parts
-            for key, parts in self.bars.items()
-            if key[1] == "in_use" or key in wanted
-        }
+        bars = {key: parts for key, parts in self.bars.items() if key in wanted}
         return Day(self.layers, bars)
 
     def export(self) -> list[ScheduleDay]:
@@ -102,7 +98,7 @@ def resolve(
     facts: Conditions,
     selected: set[str] | None = None,
 ) -> Day:
-    """Evaluate use before allowing it to determine the other active layers."""
+    """Resolve the active layers for each area and group."""
     day = facts.now.date()
     sun = sun_times(facts.hass, day)
     groups = {g["id"]: g["areas"] for g in house["groups"] if g["id"] not in areas}
@@ -121,33 +117,13 @@ def resolve(
         )
 
     layers = house["schedules"]
-    independent = [
-        layer
-        for layer in layers
-        if not (c := layer["condition"]) or c["kind"] != "in_use"
-    ]
-    base = [layer for layer in independent if active(layer)]
-    result = Day(base, {})
-    if "in_use" in house["plugins"]:
-        for subject in subjects:
-            usage = day_of(base, "in_use", subject, day, sun)
-            result.bars[subject.area, "in_use"] = usage
-            current = value_at(usage, minute(facts.now))
-            facts.in_use[subject.area] = not current or current.value != "off"
-        result.layers = [
-            layer
-            for layer in layers
-            if layer in base or (layer not in independent and active(layer))
-        ]
+    result = Day([layer for layer in layers if active(layer)], {})
     for subject in subjects:
         for kind in ("heating", "shutters"):
             if ("heating" if kind == "heating" else "openings") not in house["plugins"]:
                 continue
             parts = day_of(result.layers, kind, subject, day, sun)
-            usage = result.bars.get((subject.area, "in_use"), [])
-            result.bars[subject.area, kind] = plugins.modify_segments(
-                subject.area, kind, parts, usage
-            )
+            result.bars[subject.area, kind] = parts
     return result
 
 
@@ -160,12 +136,7 @@ def projected(
         for point in facts.boundaries
         if (local := dt_util.as_local(point)).date() == facts.now.date()
     }
-    watched = {
-        c["options"].get("area")
-        for layer in house["schedules"]
-        if (c := layer["condition"]) and c["kind"] == "in_use"
-    }
-    if not dates and not watched:
+    if not dates:
         return current
     midnight = datetime.combine(facts.now.date(), time(), facts.now.tzinfo)
     result = Day(current.layers, {key: [] for key in current.bars})
@@ -174,14 +145,7 @@ def projected(
         local = midnight + timedelta(minutes=start)
         at = facts.at(local)
         day = resolve(house, areas, plugins, at)
-        edges = {
-            m
-            for (area, kind), parts in day.bars.items()
-            if kind == "in_use" and area in watched
-            for part in parts
-            for m in (part.begin, part.end)
-        }
-        end = min(m for m in dates | edges | {DAY} if m > start)
+        end = min(m for m in dates | {DAY} if m > start)
         for key, parts in day.bars.items():
             result.bars[key].extend(
                 replace(s, begin=max(s.begin, start), end=min(s.end, end))

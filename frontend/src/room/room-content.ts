@@ -1,7 +1,7 @@
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, query } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
-import type { Room, RoomSection } from "#domain";
+import { type Room, type RoomSection, stretches } from "#domain";
 import { loadPlan } from "#features";
 import type { HomeAssistantGateway } from "#gateway";
 import { localizerFor, type MessageKey } from "#i18n";
@@ -35,6 +35,14 @@ export class RoomContent extends LiveElement {
       align-items: start;
       gap: var(--rp-section-space, 12px) 16px;
     }
+    /* Keep an empty side between full sections. At most two tracks, even on a TV. */
+    .split .columns {
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, max(420px, 40%)), 1fr));
+    }
+    .split [data-side="right"] {
+      grid-column: -2 / -1;
+    }
+    .stack,
     .column {
       display: flex;
       flex-direction: column;
@@ -78,7 +86,7 @@ export class RoomContent extends LiveElement {
   /** Of its tab. A room comes from the side on which its tab is. */
   @property({ attribute: false }) place = -1;
 
-  @query(".columns") private readonly columns?: HTMLElement;
+  @query(".stack") private readonly columns?: HTMLElement;
   /** What was drawn last, and at which place. */
   private shown?: { readonly entities: RoomSession["entities"]; readonly place: number };
 
@@ -130,31 +138,37 @@ export class RoomContent extends LiveElement {
     `;
   }
 
+  /** Layout parts expose the vertical stack, each responsive pair and its columns.
+   * Direct children of each part are the boxes separated by section spacing. */
   private renderRoom(session: RoomSession): TemplateResult {
     const { room, localize } = session;
-    const columns = (["left", "right"] as const)
-      .map((side) => ({
-        side,
-        sections: room.sections.filter((section) => section.column === side),
-      }))
-      .filter((column) => column.sections.length > 0);
-    if (columns.length === 0) {
+    if (!room.sections.length) {
       return html`<p class="message">${localize.text("room.empty")}</p>`;
     }
-    return html`
-      <div class="columns">
+    const column = (sections: RoomSection[]) =>
+      sections.length
+        ? html`
+      <div class="column" part="column" data-side=${sections[0]?.column}>
         ${repeat(
-          columns,
-          (column) => column.side,
-          ({ sections }) => html`
-            <div class="column">
-              ${repeat(
-                sections,
-                (section) => section.id,
-                (section) => renderSection(section, session),
-              )}
-            </div>
-          `,
+          sections,
+          (s) => s.id,
+          (s) => renderSection(s, session),
+        )}
+      </div>`
+        : nothing;
+    return html`
+      <div class=${room.sections.some((s) => s.column === "full") ? "stack split" : "stack"} part="stack">
+        ${stretches(room.sections).map(
+          ({ left, right, full }) => html`
+          ${
+            left.length || right.length
+              ? html`
+            <div class="columns" part="pair">${column(left)}${column(right)}</div>
+          `
+              : nothing
+          }
+          ${column(full)}
+        `,
         )}
       </div>
     `;
