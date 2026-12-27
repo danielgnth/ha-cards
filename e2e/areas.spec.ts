@@ -552,7 +552,7 @@ test("focused text field survives an incoming save and preview reflects draft ed
     preset_mode: "away",
   });
   await expect(button(page, "Back to schedule")).toBeVisible();
-  await areas(page).getByRole("switch", { name: "My unsaved text" }).click();
+  await areas(page).getByRole("button", { name: "Preview My unsaved text" }).click();
   await expect(areas(page).getByText(/Trial preview/)).toBeVisible();
   await expect(button(page, "Back to schedule")).toHaveCount(0);
   await button(page, "Back to now").click();

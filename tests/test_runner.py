@@ -476,10 +476,73 @@ async def test_websocket(hass, manager, hass_ws_client):
         assert (await client.receive_json())["error"]["code"] == "invalid"
 
 
+async def test_activate_command_and_switch_sync(hass, manager, loaded, hass_ws_client):
+    house = setup_house()
+    guests = override("guests", "manual")
+    guests["rows"] = {"heating": [row(None, part(0, 24, "comfort"))]}
+    winter = override("winter", "season", **{"from": "11-01", "to": "03-31"})
+    house["schedules"][:0] = [guests, winter]
+    manager.save(house, manager.revision)
+    await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    entity = registry.async_get_entity_id("switch", DOMAIN, "schedule_guests")
+    assert entity is not None
+    assert hass.states.get(entity).state == "off"
+
+    subscriber = await hass_ws_client(hass)
+    await subscriber.send_json_auto_id({"type": PREFIX + "subscribe"})
+    assert (await subscriber.receive_json())["success"]
+    initial = (await subscriber.receive_json())["event"]
+    assert "guests" not in initial["layers"]
+
+    client = await hass_ws_client(hass)
+    # Unknown and non-manual layers are refused.
+    for bad in ("missing", "winter", "normal"):
+        await client.send_json_auto_id(
+            {"type": PREFIX + "activate", "layer": bad, "enabled": True}
+        )
+        assert (await client.receive_json())["error"]["code"] == "not_found"
+
+    # Activating via WebSocket updates both subscribers and the switch entity.
+    await client.send_json_auto_id(
+        {"type": PREFIX + "activate", "layer": "guests", "enabled": True}
+    )
+    assert (await client.receive_json())["success"]
+    event = (await subscriber.receive_json())["event"]
+    assert "guests" in event["layers"]
+    assert hass.states.get(entity).state == "on"
+
+    # Turning off the switch entity updates the schedule state again.
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": entity}, blocking=True
+    )
+    await hass.async_block_till_done()
+    event = (await subscriber.receive_json())["event"]
+    assert "guests" not in event["layers"]
+    assert hass.states.get(entity).state == "off"
+
+    # Deactivating via WebSocket also works and keeps the switch entity in sync.
+    await client.send_json_auto_id(
+        {"type": PREFIX + "activate", "layer": "guests", "enabled": True}
+    )
+    assert (await client.receive_json())["success"]
+    await subscriber.receive_json()
+    assert hass.states.get(entity).state == "on"
+    await client.send_json_auto_id(
+        {"type": PREFIX + "activate", "layer": "guests", "enabled": False}
+    )
+    assert (await client.receive_json())["success"]
+    event = (await subscriber.receive_json())["event"]
+    assert "guests" not in event["layers"]
+    assert hass.states.get(entity).state == "off"
+
+
 async def test_admin_only(hass, loaded, hass_ws_client, hass_read_only_access_token):
     client = await hass_ws_client(hass, hass_read_only_access_token)
     for command, args in (
         ("subscribe", {}),
+        ("activate", {"layer": "guests", "enabled": True}),
         ("resume", {"area": "office", "kind": "heating"}),
         ("preview", {"day": "2026-12-25", "house": {}}),
     ):

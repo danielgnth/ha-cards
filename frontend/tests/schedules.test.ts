@@ -889,6 +889,101 @@ describe("<rp-areas-schedules> component", () => {
     expect(presets()).toBeUndefined();
   });
 
+  test("manual overrides switch live via gateway, unsaved ones say Save first, automatic ones show badges, and preview is separate", async () => {
+    const base = makeScheduleHouse();
+    const manualSaved: ScheduleLayer = {
+      id: "party",
+      name: "Party",
+      color: "#e09f3e",
+      is_enabled: true,
+      condition: { kind: "manual", options: {} },
+      rows: {},
+    };
+    const manualUnsaved: ScheduleLayer = {
+      id: "draft_manual",
+      name: "Draft manual",
+      color: "#7fc49a",
+      is_enabled: true,
+      condition: { kind: "manual", options: {} },
+      rows: {},
+    };
+    const house = { ...base, schedules: [manualSaved, manualUnsaved, ...base.schedules] };
+    const activateSchedule = vi.fn(async () => undefined);
+    const previewSchedules = vi.fn(async () => []);
+    const { el } = await mountSchedules({
+      house,
+      gateway: { activateSchedule, previewSchedules },
+    });
+    el.savedManualLayerIds = ["party"];
+    await el.updateComplete;
+
+    const list = must(must(el.shadowRoot).querySelector("rp-schedule-layers-list"));
+    await list.updateComplete;
+    const listRoot = must(list.shadowRoot);
+
+    // Only the saved manual override gets a real switch; unsaved manual says "Save first".
+    const switches = listRoot.querySelectorAll('button[role="switch"]');
+    expect(switches).toHaveLength(1);
+    expect(switches[0]?.getAttribute("aria-label")).toBe("Party");
+    expect(switches[0]?.getAttribute("aria-checked")).toBe("false");
+
+    const draftRow = must(listRoot.querySelector('[data-layer="draft_manual"]'));
+    expect(draftRow.textContent).toContain("Save first");
+
+    // Automatic overrides show live status badges ("Applies now" / "Inactive"), never a switch.
+    const winterRow = must(listRoot.querySelector('[data-layer="winter"]'));
+    expect(winterRow.querySelector('[role="switch"]')).toBeNull();
+    expect(winterRow.textContent).toContain("Applies now");
+
+    const guestsRow = must(listRoot.querySelector('[data-layer="guests"]'));
+    expect(guestsRow.querySelector('[role="switch"]')).toBeNull();
+    expect(guestsRow.textContent).toContain("Inactive");
+
+    // Flipping the manual override switch calls activateSchedule and shows optimistic state briefly.
+    (switches[0] as HTMLButtonElement).click();
+    await el.updateComplete;
+    await list.updateComplete;
+    expect(activateSchedule).toHaveBeenCalledWith("party", true);
+    expect(switches[0]?.getAttribute("aria-checked")).toBe("true");
+    // Does not start trial preview.
+    expect(must(el.shadowRoot).querySelector(".trial-banner")).toBeNull();
+
+    // Preview eye button is separate and starts trial preview without calling activateSchedule.
+    const previewBtn = must(
+      listRoot.querySelector<HTMLButtonElement>('[data-trial-layer="winter"]'),
+    );
+    previewBtn.click();
+    await el.updateComplete;
+    await list.updateComplete;
+    expect(activateSchedule).toHaveBeenCalledTimes(1);
+    expect(must(el.shadowRoot).querySelector(".trial-banner")).not.toBeNull();
+
+    // Clicking "Back to now" ends trial preview.
+    must(must(el.shadowRoot).querySelector<HTMLButtonElement>(".trial-banner button")).click();
+    await el.updateComplete;
+    expect(must(el.shadowRoot).querySelector(".trial-banner")).toBeNull();
+
+    // If activation fails with not_found, optimistic state reverts and "Save first" is shown.
+    const failingActivate = vi.fn(async () => {
+      throw { code: "not_found" };
+    });
+    const { el: el2 } = await mountSchedules({
+      house: { ...base, schedules: [manualSaved, ...base.schedules] },
+      gateway: { activateSchedule: failingActivate },
+    });
+    const list2 = must(must(el2.shadowRoot).querySelector("rp-schedule-layers-list"));
+    await list2.updateComplete;
+    const sw2 = must(must(list2.shadowRoot).querySelector<HTMLButtonElement>('[role="switch"]'));
+    sw2.click();
+    await Promise.resolve();
+    await el2.updateComplete;
+    await list2.updateComplete;
+    expect(failingActivate).toHaveBeenCalledWith("party", true);
+    expect(must(list2.shadowRoot).querySelector('[data-layer="party"]')?.textContent).toContain(
+      "Save first",
+    );
+  });
+
   test("loads temperature history only when switched on and draws sparklines", async () => {
     const now = new Date();
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;

@@ -560,6 +560,11 @@ export class RoomPanelsAreas extends LitElement {
     `;
   }
 
+  private savedManualLayerIds(): readonly string[] {
+    const saved = this.store?.currentSnapshot?.house.schedules ?? [];
+    return saved.filter((l) => l.condition?.kind === "manual").map((l) => l.id);
+  }
+
   private renderSchedules(house: House, areas: readonly AreaInfo[]): TemplateResult {
     return html`
       <rp-areas-schedules
@@ -569,6 +574,7 @@ export class RoomPanelsAreas extends LitElement {
         .source=${this.source}
         .gateway=${this.activeGateway}
         .scheduleState=${this.scheduleState}
+        .savedManualLayerIds=${this.savedManualLayerIds()}
         .hasUnsavedChanges=${Boolean(this.store?.hasChanges)}
         .initialKind=${this.scheduleInitialKind}
         @house-edit=${this.onDetailHouseEdit}

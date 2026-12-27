@@ -29,6 +29,7 @@ def async_register_areas(hass: HomeAssistant) -> None:
         handle_suggest,
         handle_draft,
         handle_schedules,
+        handle_activate,
         handle_preview,
         handle_resume,
         handle_import,
@@ -137,6 +138,26 @@ def handle_schedules(
     connection.subscriptions[message_id] = runner.listen(send)
     connection.send_result(message_id)
     send()
+
+
+@ws.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/areas/schedules/activate",
+        probatio.Required("layer"): str,
+        probatio.Required("enabled"): bool,
+    }
+)
+@ws.require_admin
+@callback
+def handle_activate(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Switch a manual override on or off without saving the house."""
+    runner = hass.data[DATA_AREAS].schedules
+    if not runner.set_manual(msg["layer"], enabled=msg["enabled"]):
+        connection.send_error(msg["id"], "not_found", "Unknown or non-manual override")
+        return
+    connection.send_result(msg["id"])
 
 
 @ws.websocket_command(

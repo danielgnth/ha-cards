@@ -39,6 +39,8 @@ export interface HouseGateway {
   toggleLight(entityId: string): Promise<void>;
   setCoverPosition(entityId: string, position: number): Promise<void>;
   subscribeSchedules?(onState: (state: ScheduleState) => void): Promise<() => void>;
+  /** Switches a saved manual override on or off immediately, without saving the house. */
+  activateSchedule?(layer: string, enabled: boolean): Promise<void>;
   /** What an unsaved house would do. Its conditions decide unless layers are given. */
   previewSchedules?(
     house: House,
@@ -139,6 +141,13 @@ export function createHouseGateway(
       return () => {
         void unsubscribe();
       };
+    },
+    activateSchedule: async (layer, enabled) => {
+      await connection.sendMessagePromise({
+        type: "room_panels/areas/schedules/activate",
+        layer,
+        enabled,
+      });
     },
     setPresetTemperature: async (area, preset, temperature) => {
       await connection.sendMessagePromise({

@@ -214,13 +214,16 @@ class Runner:
             if layer["condition"] == {"kind": "manual", "options": {}}
         ]
 
-    def set_manual(self, key: str, *, enabled: bool) -> None:
-        """Toggle an override without saving the house."""
+    def set_manual(self, key: str, *, enabled: bool) -> bool:
+        """Toggle a manual override without saving the house."""
+        if not self.enabled or not any(layer["id"] == key for layer in self.switches()):
+            return False
         if enabled:
             self.manual.add(key)
         else:
             self.manual.discard(key)
         self._run()
+        return True
 
     def occupied(
         self, area: str, *, value: bool | None, baseline: bool = False

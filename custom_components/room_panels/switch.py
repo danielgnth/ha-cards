@@ -94,6 +94,18 @@ class Manual(SwitchEntity):
                 )
                 self.async_write_ha_state()
 
+    async def async_added_to_hass(self) -> None:
+        """Follow changes from the schedules page and elsewhere."""
+        self.async_on_remove(self._runner.observe(self._refresh))
+        self._refresh()
+
+    @callback
+    def _refresh(self) -> None:
+        enabled = self._layer in self._runner.manual
+        if enabled != self._attr_is_on:
+            self._attr_is_on = enabled
+            self.async_write_ha_state()
+
     async def async_turn_on(self, **_kwargs: Any) -> None:
         """Apply this override."""
         self._set(enabled=True)
@@ -103,9 +115,8 @@ class Manual(SwitchEntity):
         self._set(enabled=False)
 
     def _set(self, *, enabled: bool) -> None:
-        self._attr_is_on = enabled
         self._runner.set_manual(self._layer, enabled=enabled)
-        self.async_write_ha_state()
+        self._refresh()
 
 
 class HeatingSchedule(AreaEntity, SwitchEntity):

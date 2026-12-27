@@ -1,14 +1,21 @@
-import { mdiClockOutline, mdiDownloadOutline, mdiPlus } from "@mdi/js";
+import {
+  mdiClockOutline,
+  mdiDownloadOutline,
+  mdiEyeOffOutline,
+  mdiEyeOutline,
+  mdiPlus,
+} from "@mdi/js";
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { type AreasHass, areasStyles } from "#shared/areas-kit";
 import type { AreaGroup, AreaInfo, ScheduleLayer } from "#shared/domain";
 import { buttonReset } from "#shared/ui";
 import { formatCondition } from "./logic";
-import type { ScheduleTexts } from "./texts";
+import { formatScheduleText, type ScheduleTexts } from "./texts";
 
 /**
- * Left column of the Schedules page: "What happens", drag-reorderable overrides with trial switches,
+ * Left column of the Schedules page: "What happens", drag-reorderable overrides with real switches
+ * for manual overrides, active badges for automatic overrides, and a separate preview toggle,
  * "Normal", "+ Add override", and optional Chauffage import button.
  */
 @customElement("rp-schedule-layers-list")
@@ -58,19 +65,57 @@ export class ScheduleLayersList extends LitElement {
         display: flex;
         align-items: center;
         gap: 6px;
+        min-width: 0;
       }
-      .active-pill {
-        display: inline-block;
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: var(--ba-ok);
+      .lay-controls {
+        display: flex;
+        align-items: center;
+        gap: 6px;
         flex: none;
       }
-      .disabled-tag {
+      .state-badge {
+        padding: 2px 7px;
+        border-radius: 9px;
         font-size: 11px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .state-badge.on {
+        background: rgba(76, 175, 122, 0.18);
+        color: var(--ba-ok);
+      }
+      .state-badge.off {
+        background: var(--ba-soft);
         color: var(--ba-sub);
-        font-weight: 400;
+      }
+      .state-badge.warn {
+        background: rgba(230, 154, 46, 0.16);
+        color: var(--ba-warn);
+      }
+      .preview-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        color: var(--ba-sub);
+        opacity: 0.7;
+        --rp-icon-size: 16px;
+      }
+      .preview-btn:hover {
+        opacity: 1;
+        background: var(--ba-soft);
+      }
+      .preview-btn[aria-pressed="true"] {
+        opacity: 1;
+        background: rgba(0, 154, 199, 0.16);
+        color: var(--ba-pri);
+      }
+      .preview-btn.trial-off {
+        opacity: 1;
+        background: var(--ba-soft);
+        color: var(--ba-fg);
       }
       .dot {
         width: 10px;
@@ -91,6 +136,11 @@ export class ScheduleLayersList extends LitElement {
   @property({ attribute: false }) layers: readonly ScheduleLayer[] = [];
   @property({ attribute: false }) selectedLayerId: string | null = null;
   @property({ attribute: false }) liveLayerIds: readonly string[] = [];
+  /** Saved manual layer IDs on the server; undefined treats all manual layers as saved. */
+  @property({ attribute: false }) savedManualLayerIds?: readonly string[];
+  /** Short-lived optimistic toggle states while a manual activation call is in flight. */
+  @property({ attribute: false }) pendingManual?: ReadonlyMap<string, boolean>;
+  @property({ type: Boolean }) isTrialMode = false;
   @property({ attribute: false }) trialLayerIds: readonly string[] = [];
   @property({ attribute: false }) areas: readonly AreaInfo[] = [];
   @property({ attribute: false }) groups: readonly AreaGroup[] = [];
@@ -181,7 +231,7 @@ export class ScheduleLayersList extends LitElement {
     layer: ScheduleLayer,
     idx: number,
     isLiveActive: boolean,
-    isTrialChecked: boolean,
+    isTrialIncluded: boolean,
   ): TemplateResult {
     const { texts } = this;
     const when = formatCondition(
@@ -194,6 +244,8 @@ export class ScheduleLayersList extends LitElement {
     );
     const isSelected = this.selectedLayerId === layer.id;
     const isDropTarget = this.dropLayerIndex === idx && this.dragLayerIndex !== idx;
+    const isPreviewOn = this.isTrialMode && isTrialIncluded;
+    const isPreviewOff = this.isTrialMode && !isTrialIncluded && isLiveActive;
 
     return html`
       <div
@@ -215,29 +267,55 @@ export class ScheduleLayersList extends LitElement {
           <div class="grow">
             <div class="lay-title">
               <strong>${layer.name}</strong>
-              ${
-                isLiveActive
-                  ? html`<i class="active-pill" title=${texts.sched_active_now}></i>`
-                  : nothing
-              }
-              ${
-                !layer.is_enabled
-                  ? html`<span class="disabled-tag">${texts.sched_disabled}</span>`
-                  : nothing
-              }
             </div>
             <small>${when}</small>
           </div>
         </div>
+        <div class="lay-controls">
+          <button
+            class="preview-btn ${isPreviewOff ? "trial-off" : ""}"
+            aria-label=${formatScheduleText(texts.sched_preview_layer, { name: layer.name })}
+            aria-pressed=${isPreviewOn}
+            title=${texts.sched_preview}
+            data-trial-layer=${layer.id}
+            @click=${this.onToggleTrial}
+          >
+            <rp-icon .path=${isPreviewOff ? mdiEyeOffOutline : mdiEyeOutline}></rp-icon>
+          </button>
+          ${this.renderPrimaryControl(layer, isLiveActive)}
+        </div>
+      </div>
+    `;
+  }
+
+  private renderPrimaryControl(layer: ScheduleLayer, isLiveActive: boolean): TemplateResult {
+    const { texts } = this;
+    if (!layer.is_enabled) {
+      return html`<span class="state-badge off">${texts.sched_disabled}</span>`;
+    }
+    if (layer.condition?.kind === "manual") {
+      const isSaved =
+        this.savedManualLayerIds === undefined || this.savedManualLayerIds.includes(layer.id);
+      if (!isSaved) {
+        return html`<span class="state-badge warn">${texts.sched_save_first}</span>`;
+      }
+      const isChecked = this.pendingManual?.get(layer.id) ?? isLiveActive;
+      return html`
         <button
           class="sw"
           role="switch"
           aria-label=${layer.name}
-          aria-checked=${isTrialChecked}
-          data-trial-layer=${layer.id}
-          @click=${this.onToggleTrial}
+          aria-checked=${isChecked}
+          data-manual-layer=${layer.id}
+          data-next-enabled=${String(!isChecked)}
+          @click=${this.onToggleManual}
         ></button>
-      </div>
+      `;
+    }
+    return html`
+      <span class="state-badge ${isLiveActive ? "on" : "off"}">
+        ${isLiveActive ? texts.sched_active_now : texts.sched_inactive_now}
+      </span>
     `;
   }
 
@@ -293,6 +371,16 @@ export class ScheduleLayersList extends LitElement {
   private onLayerDragEnd(): void {
     this.dragLayerIndex = undefined;
     this.dropLayerIndex = undefined;
+  }
+
+  private onToggleManual(event: Event): void {
+    event.stopPropagation();
+    const el = event.currentTarget as HTMLElement;
+    const layerId = el.dataset["manualLayer"];
+    const enabled = el.dataset["nextEnabled"] === "true";
+    if (layerId) {
+      this.dispatchEvent(new CustomEvent("sched-layer-activate", { detail: { layerId, enabled } }));
+    }
   }
 
   private onToggleTrial(event: Event): void {
