@@ -60,7 +60,7 @@ import {
   togglePlugin,
   turnPlot,
 } from "#shared/house";
-import { buttonReset, tokens } from "#shared/ui";
+import { buttonReset, provideIcons, tokens } from "#shared/ui";
 import { type HouseStore, sessionHouseStore } from "./house-store";
 import "#features/house-overview";
 import "#features/drawing-import";
@@ -421,6 +421,9 @@ export class RoomPanelsAreas extends LitElement {
   }
 
   private gatewayTo({ connection }: AreasHass): HouseGateway {
+    provideIcons((icons) =>
+      connection.sendMessagePromise<Record<string, string>>({ type: "room_panels/icons", icons }),
+    );
     return createHouseGateway(connection, (path, init) => this.source?.fetchWithAuth?.(path, init));
   }
 

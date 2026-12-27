@@ -17,6 +17,7 @@ import { customElement, property, state } from "lit/decorators.js";
 import {
   type FloorplanSelection,
   isOpeningOpen,
+  itemIcon,
   lightLiveState,
   resolveIcon,
   shutterClosedPercent,
@@ -439,7 +440,7 @@ export class AreasDetailPanel extends LitElement {
                 const name = light.name ?? entityFriendlyName(source, light.entity);
                 return html`
                   <div class="row" style=${live.isOn ? `--row-color:${live.color}` : ""}>
-                    <rp-icon class="row-icon" .path=${resolveIcon(light.icon, mdiLightbulbOutline)}></rp-icon>
+                    <rp-icon class="row-icon" .path=${itemIcon({ kind: "light", entity: light.entity }, house, states)}></rp-icon>
                     <div class="grow">
                       <strong>${name}</strong>
                       <small>${live.isOn ? texts.light_on : texts.light_off}</small>

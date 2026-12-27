@@ -44,7 +44,8 @@ import {
   mdiWindowShutter,
   mdiWindowShutterOpen,
 } from "@mdi/js";
-import type { ItemKind, OpeningKind } from "#shared/domain";
+import type { ItemKind, OpeningKind, PlanHouse, PlanItem } from "#shared/domain";
+import { type IconPath, namedIcon } from "#shared/ui";
 
 const ICON_MAP: Readonly<Record<string, string>> = {
   "mdi:account": mdiAccount,
@@ -82,47 +83,60 @@ const ICON_MAP: Readonly<Record<string, string>> = {
   "mdi:watch": mdiWatch,
 };
 
-export function resolveIcon(name: string | null | undefined, fallback = mdiLightbulb): string {
+/** An icon by its name, or `fallback` without one, or as long as it is not known. */
+export function resolveIcon(name: string | null | undefined, fallback = mdiLightbulb): IconPath {
   if (!name) return fallback;
-  return ICON_MAP[name] ?? fallback;
+  return ICON_MAP[name] ?? namedIcon(name, fallback);
 }
 
-export function lightIconPath(
-  icon: string | undefined,
-  entity: string | null,
-  shape?: string,
-): string {
-  if (icon && ICON_MAP[icon]) return ICON_MAP[icon];
+const KIND_ICONS: Readonly<Record<Exclude<ItemKind, "light">, string>> = {
+  motion: mdiMotionSensor,
+  presence: mdiRadar,
+  bluetooth: mdiBluetooth,
+  thermostat: mdiThermostat,
+  sensor: mdiGauge,
+  camera: mdiCctv,
+  device: mdiDevices,
+  panel: mdiTabletDashboard,
+};
+
+function usualIcon({ kind, shape, entity }: IconItem): string {
+  if (kind !== "light") return KIND_ICONS[kind];
   if (shape === "beam") return mdiOutdoorLamp;
-  if (entity?.startsWith("switch.")) return mdiLightSwitch;
-  return mdiCeilingLight;
+  return entity?.startsWith("switch.") ? mdiLightSwitch : mdiCeilingLight;
 }
 
-export function itemIconPath(
-  kind: ItemKind,
-  icon?: string,
-  entity?: string | null,
-  shape?: string,
-): string {
-  if (kind === "light") return lightIconPath(icon, entity ?? null, shape);
-  switch (kind) {
-    case "motion":
-      return mdiMotionSensor;
-    case "presence":
-      return mdiRadar;
-    case "bluetooth":
-      return mdiBluetooth;
-    case "thermostat":
-      return mdiThermostat;
-    case "sensor":
-      return mdiGauge;
-    case "camera":
-      return mdiCctv;
-    case "device":
-      return mdiDevices;
-    case "panel":
-      return mdiTabletDashboard;
-  }
+/** As much as an icon needs to know about states, wherever they come from. */
+interface States {
+  get(id: string): { readonly attributes: Readonly<Record<string, unknown>> } | undefined;
+}
+
+type IconItem = Pick<PlanItem, "kind" | "entity" | "shape">;
+
+/**
+ * The icon of something on a plan: the one chosen in its area, or that of its entity in Home
+ * Assistant, or else what is usual for its kind.
+ */
+export function itemIcon(
+  item: IconItem,
+  house?: Pick<PlanHouse, "areas">,
+  states?: States,
+): IconPath {
+  const { entity, kind } = item;
+  const usual = usualIcon(item);
+  if (!entity) return usual;
+  const chosen =
+    kind === "light"
+      ? Object.values(house?.areas ?? {})
+          .flatMap((area) => area?.lights ?? [])
+          .find((light) => light.entity === entity)?.icon
+      : undefined;
+  return resolveIcon(chosen ?? entityIconName(entity, states), usual);
+}
+
+function entityIconName(entity: string, states: States | undefined): string | undefined {
+  const icon = states?.get(entity)?.attributes["icon"];
+  return typeof icon === "string" ? icon : undefined;
 }
 
 export function contactIconPath(kind: OpeningKind, isOpen: boolean): string {

@@ -109,6 +109,17 @@ class SectionConfig(_Form):
     end: str | None = None
     content: PlanContent | None = None
 
+    @property
+    def devices(self) -> tuple[RoomItem, ...]:
+        """What is on the plan besides lights."""
+        plans = self.content["house"]["plans"] if self.content else []
+        return tuple(
+            RoomItem(item["entity"])
+            for plan in plans
+            for item in plan["items"]
+            if item["entity"] and item["kind"] != "light"
+        )
+
     def visible_to(self, can_read: Callable[[str], bool]) -> Self:
         """Filter command targets as well as visible entities."""
 
@@ -247,7 +258,7 @@ class RoomConfig(_Form):
         return tuple(
             item
             for section in self.sections
-            for item in (*section.items, *section.cover_actions)
+            for item in (*section.items, *section.cover_actions, *section.devices)
             if section.kind in ("lights", "plan", "scenes", "actions")
             or item.icon
             or item in section.cover_actions

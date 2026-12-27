@@ -224,6 +224,8 @@ class PlanBlock(_Block, _Named):
     kind: Literal["plan"]
     tap: PlanTap
     content: PlanContent
+    icons: dict[str, str]
+    """SVG paths by entity, of all that have an icon of their own."""
     lights: list[RoomEntity]
     covers: list[RoomCover]
 

@@ -7,6 +7,9 @@ homeassistant:
   latitude: 52.5163
   longitude: 13.3777
   unit_system: metric
+  # None that the plan would choose by itself.
+  customize:
+    switch.wall_lamp: { icon: mdi:lamp }
   auth_providers:
     - type: trusted_networks
       trusted_networks: [127.0.0.1, "::1"]

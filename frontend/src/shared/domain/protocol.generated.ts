@@ -203,6 +203,8 @@ export interface PlanBlock extends _Block, _Named {
   readonly kind: "plan";
   readonly tap: PlanTap;
   readonly content: PlanContent;
+  /** SVG paths by entity, of all that have an icon of their own. */
+  readonly icons: Readonly<Partial<Record<string, string>>>;
   readonly lights: readonly RoomEntity[];
   readonly covers: readonly RoomCover[];
 }

@@ -39,14 +39,8 @@ import {
   type TrackerPlacement,
   viewBounds,
 } from "#shared/house";
-import { buttonReset, tokens } from "#shared/ui";
-import {
-  contactIconPath,
-  FLOORPLAN_ICONS,
-  itemIconPath,
-  lightIconPath,
-  resolveIcon,
-} from "./icons";
+import { buttonReset, type IconPath, tokens } from "#shared/ui";
+import { contactIconPath, FLOORPLAN_ICONS, itemIcon, resolveIcon } from "./icons";
 import { type LightReader, lightBinding } from "./light-binding";
 import {
   across,
@@ -100,7 +94,6 @@ interface PreparedLight {
   readonly item: PlanItem;
   readonly entity: string;
   readonly glow: LightGlow;
-  readonly icon: string;
 }
 
 interface PreparedPlan {
@@ -481,6 +474,8 @@ export class FloorplanElement extends LitElement {
   @property({ attribute: false }) house!: PlanHouse & { readonly groups?: readonly AreaGroup[] };
   @property({ attribute: false }) areas: readonly AreaInfo[] = [];
   @property({ attribute: false }) states: EntityStates = new Map();
+  /** Paths of icons by entity, for displays, which cannot ask for them by name. */
+  @property({ attribute: false }) icons: Readonly<Partial<Record<string, string>>> = {};
   /** What displays on the walls can show. Only the page of the house places them. */
   @property({ attribute: false }) panels: readonly RoomSummary[] = [];
   @property({ attribute: false }) view!: PlanViewTarget;
@@ -519,12 +514,6 @@ export class FloorplanElement extends LitElement {
     plan: Plan,
     bounds: Box,
   ): { readonly lights: readonly PreparedLight[]; readonly otherItems: readonly PlanItem[] } {
-    const lightMeta = new Map<string, string | undefined>();
-    for (const settings of Object.values(this.house.areas)) {
-      for (const light of settings?.lights ?? []) {
-        lightMeta.set(light.entity, light.icon);
-      }
-    }
     const lights: PreparedLight[] = [];
     const otherItems: PlanItem[] = [];
     for (const item of plan.items ?? []) {
@@ -534,7 +523,6 @@ export class FloorplanElement extends LitElement {
           item,
           entity: item.entity,
           glow: houseGlowOf(item, plan, this.house.openings, bounds, this.house),
-          icon: lightIconPath(lightMeta.get(item.entity), item.entity, item.shape),
         });
       } else if (item.entity || item.panel) {
         otherItems.push(item);
@@ -994,10 +982,14 @@ export class FloorplanElement extends LitElement {
     `;
   }
 
+  private iconOf(item: PlanItem): IconPath {
+    return this.icons[item.entity ?? ""] ?? itemIcon(item, this.house, this.states);
+  }
+
   private renderLightButtons(prepared: PreparedPlan): TemplateResult {
     const { bounds } = prepared;
     return html`
-      ${prepared.lights.map(({ item, entity, icon }) =>
+      ${prepared.lights.map(({ item, entity }) =>
         lightBinding(
           entity,
           this.states,
@@ -1013,7 +1005,7 @@ export class FloorplanElement extends LitElement {
             @click=${this.tapLight}
           >
             <span class="light-dot">
-              <rp-icon .path=${icon}></rp-icon>
+              <rp-icon .path=${this.iconOf(item)}></rp-icon>
             </span>
           </button>
         `,
@@ -1045,7 +1037,7 @@ export class FloorplanElement extends LitElement {
             @click=${this.tapItem}
           >
             <span class="item-dot">
-              <rp-icon .path=${itemIconPath(item.kind)}></rp-icon>
+              <rp-icon .path=${this.iconOf(item)}></rp-icon>
             </span>
           </button>
         `;

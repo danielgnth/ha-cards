@@ -335,6 +335,32 @@ async def test_conditions_and_inversion(hass, house):
             check(replace(base, when="time", start="22:00", end="06:00"), expected)
 
 
+async def test_plans_have_the_icons_of_their_entities(
+    hass, house, loaded, hass_ws_client
+):
+    data = deepcopy(house.snapshot()["house"])
+    data["plans"][0]["items"] = [
+        {"id": "a", "kind": "light", "entity": "switch.lamp", "x": 1, "y": 1},
+        {"id": "b", "kind": "camera", "entity": "camera.door", "x": 1, "y": 1},
+        {"id": "c", "kind": "light", "entity": "light.plain", "x": 1, "y": 1},
+    ]
+    house.save(data, house.revision)
+    hass.states.async_set("switch.lamp", "on", {"icon": "mdi:lamp"})
+    hass.states.async_set("camera.door", "idle", {"icon": "mdi:doorbell-video"})
+    config = {"name": "Test", "sections": [section("plan", plan="floor")]}
+    hass.config_entries.async_update_entry(loaded, data={"rooms": {"test": config}})
+    await hass.async_block_till_done()
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {"type": "room_panels/icons", "icons": ["mdi:lamp", "mdi:none-of-these"]}
+    )
+    icons = (await client.receive_json())["result"]
+    assert list(icons) == ["mdi:lamp"]
+    [plan] = (await subscribe(client, "test"))["sections"]
+    assert set(plan["icons"]) == {"switch.lamp", "camera.door"}
+    assert plan["icons"]["switch.lamp"] == icons["mdi:lamp"]
+
+
 async def test_displays_decide_about_their_width(hass, house, loaded, hass_ws_client):
     lamp = {"items": [{"entity": "light.one"}], "when": "wide"}
     config = {

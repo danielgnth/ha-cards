@@ -1,21 +1,14 @@
 import {
-  mdiBluetooth,
-  mdiCamera,
-  mdiCeilingLight,
-  mdiDevices,
-  mdiGauge,
-  mdiMotionSensor,
-  mdiSpotlightBeam,
-  mdiTabletDashboard,
-  mdiThermostat,
-  mdiWifiMarker,
-} from "@mdi/js";
-import { lightLiveState, resolveIcon, roomLiveState, trackerInitials } from "#features/floorplan";
+  itemIcon,
+  lightLiveState,
+  resolveIcon,
+  roomLiveState,
+  trackerInitials,
+} from "#features/floorplan";
 import type {
   AreaInfo,
   EntityStates,
   House,
-  ItemKind,
   Plan,
   PlanItem,
   PlanRoom,
@@ -28,6 +21,7 @@ import {
   resolveTrackerPlacements,
   roomLabelPlacements,
 } from "#shared/house";
+import type { IconPath } from "#shared/ui";
 import { isOutdoors } from "./building";
 import type { Vec3 } from "./shapes";
 
@@ -42,7 +36,7 @@ interface Mark {
   readonly kind: "item" | "person";
   readonly at: Vec3;
   readonly name: string;
-  readonly icon?: string;
+  readonly icon?: IconPath;
   readonly initials?: string;
   readonly color?: string;
   readonly isOn: boolean;
@@ -52,18 +46,6 @@ interface Mark {
 
 /** An element of the page on top of the picture. */
 export type Badge = Label | Mark;
-
-const ICONS: Readonly<Record<ItemKind, string>> = {
-  light: mdiCeilingLight,
-  motion: mdiMotionSensor,
-  presence: mdiWifiMarker,
-  bluetooth: mdiBluetooth,
-  thermostat: mdiThermostat,
-  sensor: mdiGauge,
-  camera: mdiCamera,
-  device: mdiDevices,
-  panel: mdiTabletDashboard,
-};
 
 export function badgesOf(
   house: House,
@@ -94,7 +76,7 @@ export function badgesOf(
       const elevation = floor.on(item.x, item.y);
       return item.kind === "panel"
         ? panelBadge(item, elevation, panels)
-        : itemBadge(item, elevation, states);
+        : itemBadge(item, elevation, house, states);
     });
     const placed = resolveTrackerPlacements(house, plan, roomLabelPlacements(plan), areas, states);
     const people = placed.map(
@@ -120,7 +102,7 @@ function panelBadge(item: PlanItem, elevation: number, panels: readonly RoomSumm
       kind: "item",
       at: [x, elevation + height, y],
       name: panels.find(({ slug }) => slug === panel)?.name ?? panel,
-      icon: ICONS.panel,
+      icon: itemIcon(item),
       isOn: false,
       tap: ({ currentTarget }) => {
         const detail = { itemId: id };
@@ -132,7 +114,7 @@ function panelBadge(item: PlanItem, elevation: number, panels: readonly RoomSumm
   ];
 }
 
-function itemBadge(item: PlanItem, elevation: number, states: EntityStates): Badge[] {
+function itemBadge(item: PlanItem, elevation: number, house: House, states: EntityStates): Badge[] {
   const { entity, kind } = item;
   if (!entity) return [];
   const isLight = kind === "light";
@@ -144,7 +126,7 @@ function itemBadge(item: PlanItem, elevation: number, states: EntityStates): Bad
       kind: "item",
       at: [item.x, elevation + (item.height ?? ITEM_SIZES[kind].height) * 0.5, item.y],
       name: typeof friendly === "string" ? friendly : entity,
-      icon: isLight && item.shape === "beam" ? mdiSpotlightBeam : ICONS[kind],
+      icon: itemIcon(item, house, states),
       color: isLight ? live.color : "#5fc27e",
       isOn: isLight ? live.isOn : value?.state === "on",
       tap: ({ currentTarget }) => {

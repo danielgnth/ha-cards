@@ -79,7 +79,7 @@ test("a single area receives only its view and switches a single light", async (
 });
 
 test("a plan for wide displays only is there once two columns fit", async ({ page }, testInfo) => {
-  await openDisplay(page, "/wall/attic");
+  await openDisplay(page, "/wall/landing");
   await expect(page.locator("rp-lights")).toBeVisible();
   await expect(page.locator("rp-area-plan")).toHaveCount(0);
   await page.setViewportSize({ width: 960, height: 480 });

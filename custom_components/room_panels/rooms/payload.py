@@ -209,6 +209,11 @@ def _block(
             "kind": "plan",
             "name": s.name,
             "content": s.content,
+            "icons": {
+                item.entity: path
+                for item in (*s.items, *s.devices)
+                if (path := item_payload(item)["icon"])
+            },
             "tap": s.tap,
             "lights": [item_payload(i) for i in s.items],
             "covers": [cover_payload(RoomItem(i)) for i in s.cover_targets],

@@ -8,7 +8,7 @@ import {
   mdiWindowShutter,
 } from "@mdi/js";
 import { html, nothing, type TemplateResult } from "lit";
-import { isOpeningOpen, itemIconPath, shutterClosedPercent } from "#features/floorplan";
+import { isOpeningOpen, itemIcon, shutterClosedPercent } from "#features/floorplan";
 import {
   type AreasHass,
   type AreasTexts,
@@ -443,7 +443,7 @@ export function renderItemDetail(
       ${cb.renderBack()}
       <div class="card">
         <h2>
-          <rp-icon .path=${itemIconPath(item.kind)}></rp-icon>
+          <rp-icon .path=${itemIcon(item, house, { get: (id) => source?.states[id] })}></rp-icon>
           ${name}
           <small>${areaName}</small>
         </h2>

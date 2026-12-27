@@ -655,6 +655,24 @@ test("places stairs freely, cuts an opening above them, and a chimney goes throu
   await expect(areas(page).locator("rp-house-3d canvas")).toBeVisible();
 });
 
+test("the plan shows the icon that an entity has in Home Assistant", async ({ page }, testInfo) => {
+  await open(page);
+  const iconOf = (entity: string) =>
+    areas(page)
+      .locator(`rp-floorplan [data-entity="${entity}"] rp-icon`)
+      .evaluate((icon) => (icon as unknown as { path: string }).path);
+  const [lamp] = await page.evaluate(async () => {
+    const { hass } = document.querySelector("home-assistant") as never as {
+      hass: { connection: { sendMessagePromise(message: object): Promise<object> } };
+    };
+    const message = { type: "room_panels/icons", icons: ["mdi:lamp"] };
+    return Object.values(await hass.connection.sendMessagePromise(message)) as string[];
+  });
+  await expect.poll(() => iconOf("switch.wall_lamp")).toBe(lamp);
+  expect(await iconOf("light.ceiling")).not.toBe(lamp);
+  await page.screenshot({ path: testInfo.outputPath("icons.png") });
+});
+
 test("furniture on a rug can still be taken", async ({ page }) => {
   await open(page);
   await button(page, "Edit").click();

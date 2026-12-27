@@ -297,7 +297,7 @@ class Client:
                 },
             ),
             (
-                "Attic",
+                "Landing",
                 {
                     "show_in_sidebar": False,
                     "sections": [

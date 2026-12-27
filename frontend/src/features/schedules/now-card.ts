@@ -19,7 +19,7 @@ import type {
   ScheduleNow,
   ThermostatHoldDetail,
 } from "#shared/domain";
-import { buttonReset } from "#shared/ui";
+import { buttonReset, type IconPath } from "#shared/ui";
 import { findNextChangeTime } from "./heating";
 import { targetDisplayName } from "./logic";
 import { formatUntil, summarizeNow } from "./now";
@@ -199,7 +199,7 @@ export class ScheduleNowCard extends LitElement {
     `;
   }
 
-  private itemIcon(item: ScheduleNow): string {
+  private itemIcon(item: ScheduleNow): IconPath {
     if (item.reason === "paused") return mdiPauseCircleOutline;
     const area = this.areas.find((a) => a.id === item.area);
     const group = this.groups.find((g) => g.id === item.area);

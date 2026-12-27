@@ -1,3 +1,4 @@
+import { mdiFloorLamp, mdiLightSwitch } from "@mdi/js";
 import { Box3, Spherical, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import type { EntityStates, PlanItem } from "#shared/domain";
@@ -195,6 +196,28 @@ describe("badges", () => {
     expect(badges.find(({ name }) => name === "Living room")?.kind).toBe("label");
     expect(badges.find(({ name }) => name === "light.ceiling")).toMatchObject({ isOn: true });
     expect(badges.some(({ name }) => name === "light.bedroom")).toBe(false);
+  });
+
+  it("shows the icons that entities have in Home Assistant", () => {
+    const ground = plan("ground");
+    const items: PlanItem[] = [
+      { id: "a", kind: "light", entity: "switch.lamp", x: 1, y: 1 },
+      { id: "b", kind: "light", entity: "switch.plain", x: 1, y: 1 },
+    ];
+    const known: EntityStates = new Map(
+      ["switch.lamp", "switch.plain"].map((id) => [
+        id,
+        {
+          state: "on",
+          attributes: id === "switch.lamp" ? { icon: "mdi:floor-lamp" } : {},
+          changedAt: 0,
+        },
+      ]),
+    );
+    const icons = badgesOf(sampleHouse, areas, known, { ...ground, items }, "°C").flatMap(
+      (badge) => (badge.kind === "item" ? badge.icon : []),
+    );
+    expect(icons).toEqual([mdiFloorLamp, mdiLightSwitch]);
   });
 
   it("shows displays on the wall with the name of what they show", () => {

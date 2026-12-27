@@ -6,7 +6,7 @@ export {
   type FloorplanLayers,
   type FloorplanSelection,
 } from "./floorplan";
-export { itemIconPath, resolveIcon } from "./icons";
+export { itemIcon, resolveIcon } from "./icons";
 export { OBJECT_SYMBOLS, type ObjectSymbol } from "./object-symbols";
 
 export {

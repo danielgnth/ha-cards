@@ -50,6 +50,7 @@ RELOAD_GRACE_SECONDS: Final = 5
 def async_register_commands(hass: HomeAssistant) -> None:
     """Register all commands."""
     websocket_api.async_register_command(hass, handle_list_rooms)
+    websocket_api.async_register_command(hass, handle_icons)
     websocket_api.async_register_command(hass, handle_subscribe_room)
     websocket_api.async_register_command(hass, handle_subscribe_status)
     websocket_api.async_register_command(hass, handle_subscribe_notifications)
@@ -76,6 +77,23 @@ def handle_list_rooms(
         for room in hass.data[DATA_REGISTRY].rooms.values()
     ]
     connection.send_result(msg["id"], rooms)
+
+
+@websocket_api.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/icons",
+        probatio.Required("icons"): probatio.All([str], probatio.Length(max=1000)),
+    }
+)
+@websocket_api.async_response
+async def handle_icons(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return the paths of icons by their name, without those that do not exist."""
+    icons = hass.data[DATA_REGISTRY].icons
+    connection.send_result(msg["id"], await icons.async_resolve(msg["icons"]))
 
 
 @websocket_api.websocket_command(

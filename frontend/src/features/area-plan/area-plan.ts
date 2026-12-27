@@ -83,7 +83,7 @@ export class AreaPlan extends RoomElement {
     const area = this.list.subject;
     return html`
       <rp-section .icon=${mdiFloorPlan} .heading=${title}>
-        <rp-floorplan .house=${house} .areas=${areas} .states=${states} .lightReader=${session.entities} .view=${this.view} .temperatureUnit=${session.room.temperature_unit}
+        <rp-floorplan .house=${house} .areas=${areas} .states=${states} .icons=${section.icons ?? {}} .lightReader=${session.entities} .view=${this.view} .temperatureUnit=${session.room.temperature_unit}
           @pointerdown=${this.start} @pointermove=${this.move} @pointerup=${this.cancel} @pointercancel=${this.cancel} @pointerleave=${this.cancel} @contextmenu=${this.menu}
           @light-toggle=${this.tapLight} @room-select=${this.tapRoom} @opening-select=${this.tapOpening}></rp-floorplan>
       </rp-section>

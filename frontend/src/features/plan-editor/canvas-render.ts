@@ -2,7 +2,7 @@ import { nothing, type SVGTemplateResult, svg } from "lit";
 import {
   GROUND_FILLS,
   GROUND_STROKES,
-  itemIconPath,
+  itemIcon,
   renderBuildingSilhouetteSvg,
   renderChimneySvg,
   renderGroundSvg,
@@ -448,7 +448,7 @@ export function renderItemsLayer(ctx: CanvasRenderContext): SVGTemplateResult {
         const selected = selection?.kind === "item" && selection.id === item.id;
         const unbound = !item.entity && !item.panel;
         const dots = item.kind === "presence" ? resolveRadarTargets(item, states) : [];
-        const path = itemIconPath(item.kind, undefined, item.entity, item.shape);
+        const path = itemIcon(item, ctx.house, states);
         return svg`
           <g>
             ${selected ? renderItemCoverage(item, ctx) : nothing}

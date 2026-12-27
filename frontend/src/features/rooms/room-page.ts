@@ -15,7 +15,7 @@ import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import {
   isOpeningOpen,
-  itemIconPath,
+  itemIcon,
   lightLiveState,
   resolveIcon,
   shutterClosedPercent,
@@ -299,12 +299,12 @@ export class AreasRoom extends LitElement {
     return html`
       <div class="card">
         <h3><rp-icon .path=${mdiLightbulbOutline}></rp-icon>${texts.lights}</h3>
-        ${lights.map(({ entity, name, icon }) => {
+        ${lights.map(({ entity, name }) => {
           const { isOn, color } = lightLiveState(entity, states);
           const label = name ?? entityFriendlyName(source, entity);
           return html`
             <div class="row" style=${isOn ? `--row-color:${color}` : ""}>
-              <rp-icon class="row-icon" .path=${resolveIcon(icon, mdiLightbulbOutline)}></rp-icon>
+              <rp-icon class="row-icon" .path=${itemIcon({ kind: "light", entity }, house, states)}></rp-icon>
               <button class="thing" data-entity=${entity} @click=${this.showMore}>
                 <strong>${label}</strong>
               </button>
@@ -420,13 +420,14 @@ export class AreasRoom extends LitElement {
           ? html`
               <div class="card">
                 <h3><rp-icon .path=${mdiDevices}></rp-icon>${texts.devices}</h3>
-                ${devices.map(({ kind, entity }) => {
+                ${devices.map((item) => {
+                  const { entity } = item;
                   const id = entity ?? "";
                   const state = states.get(id);
                   const unit = state?.attributes["unit_of_measurement"];
                   return html`
                     <div class="row">
-                      <rp-icon class="row-icon" .path=${itemIconPath(kind)}></rp-icon>
+                      <rp-icon class="row-icon" .path=${itemIcon(item, house, states)}></rp-icon>
                       <button class="thing" data-entity=${id} @click=${this.showMore}>
                         <strong>${entityFriendlyName(source, id)}</strong>
                       </button>
