@@ -147,7 +147,8 @@ outdoors is a plan of its own around all of them.
 - **Set where north is**, and the sun shines through your windows as it does right now.
 - **New floors** begin with the walls of the one below. Basements work as well.
 - **2D or 3D**, with the lights as they are right now. A tap switches one. From outside, choose what is around the house:
-  a studio, plain ground or a sky, and let the sun move through any day.
+  a studio, plain ground or a sky, and let the sun move through any day. **Sun path** shows its way over your house.
+- **Several lamps on one switch**: duplicate a lamp, or choose the same light or switch again. They go on together.
 - **The ground** can rise and fall, so that cellar windows look out and the driveway goes down to the garage.
 - **From a map:** your house with its outer walls, height and roof, the ground and the houses next door. In Germany with the
   data of the surveys, elsewhere from OpenStreetMap. Only when you ask for it, the place of your house is sent to those maps.

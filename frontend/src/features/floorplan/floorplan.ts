@@ -1064,22 +1064,26 @@ export class FloorplanElement extends LitElement {
       const geom = prepared.openings.find(({ opening }) => opening.id === selected.id);
       return geom ? renderOpeningSelection(geom, viewBox) : nothing;
     }
-    const item =
-      selected.kind === "light"
-        ? prepared.plan.items.find((i) => i.entity === selected.entity)
-        : prepared.plan.items.find((i) => i.id === selected.id);
-    if (!item) return nothing;
+    // All lamps that one switch turns on.
+    const items = prepared.plan.items.filter((i) =>
+      selected.kind === "light" ? i.entity === selected.entity : i.id === selected.id,
+    );
+    if (items.length === 0) return nothing;
     return html`
       <svg class="layer selection-layer" viewBox=${viewBox} aria-hidden="true">
-        <circle
-          cx=${item.x}
-          cy=${item.y}
-          r="0.45"
-          fill="none"
-          stroke="var(--rp-accent, #009ac7)"
-          stroke-width="2"
-          vector-effect="non-scaling-stroke"
-        ></circle>
+        ${items.map(
+          ({ x, y }) => svg`
+            <circle
+              cx=${x}
+              cy=${y}
+              r="0.45"
+              fill="none"
+              stroke="var(--rp-accent, #009ac7)"
+              stroke-width="2"
+              vector-effect="non-scaling-stroke"
+            ></circle>
+          `,
+        )}
       </svg>
     `;
   }

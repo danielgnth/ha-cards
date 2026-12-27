@@ -7,17 +7,27 @@ import { type AreasHass, type EntityOption, entityHaAreaId, listItemEntities } f
 import { areasStyles } from "./styles";
 import { type AreasTexts, formatText } from "./texts";
 
-const MAX_RENDERED = 60;
+const MAX_RENDERED = 150;
 
-interface GroupedEntities {
-  readonly inAreaUnplaced: readonly EntityOption[];
-  readonly otherUnplaced: readonly EntityOption[];
-  readonly allRemaining: readonly EntityOption[];
+interface Group {
+  readonly title: string;
+  readonly options: readonly EntityOption[];
+}
+
+type GroupKey = "area" | "areaPlaced" | "others" | "placed" | "switches";
+
+const groupOf = (isPlaced: boolean, isHere: boolean): GroupKey =>
+  isPlaced ? "placed" : isHere ? "area" : "others";
+
+/** Most switches are no lamps, but one that is in this area already may have another. */
+function lightGroupOf(key: GroupKey, isHere: boolean, id: string): GroupKey {
+  if (key === "placed" && isHere) return "areaPlaced";
+  return key === "others" && !id.startsWith("light.") ? "switches" : key;
 }
 
 /**
- * Fast, searchable grouped entity picker built to stay responsive with 300+ devices.
- * Groups entities into: (1) in this area, not placed yet, (2) not placed yet elsewhere, (3) all.
+ * Fast, searchable entity picker that stays responsive with 300+ devices. What belongs to the area
+ * comes first. Lamps on the plan can be chosen again, as several may be on the same switch.
  */
 @customElement("rp-entity-picker")
 export class AreasEntityPicker extends LitElement {
@@ -172,59 +182,48 @@ export class AreasEntityPicker extends LitElement {
     return areaEntities.has(entityId) || entityHaAreaId(this.source, entityId) === this.areaId;
   }
 
-  private groupedOptions(): { readonly groups: GroupedEntities; readonly total: number } {
+  private get filtered(): readonly EntityOption[] {
     const all = this.options ?? listItemEntities(this.source, this.kind);
     const q = this.query.trim().toLowerCase();
-    const filtered = q
-      ? all.filter((o) => o.name.toLowerCase().includes(q) || o.id.toLowerCase().includes(q))
-      : all;
+    if (!q) return all;
+    return all.filter((o) => o.name.toLowerCase().includes(q) || o.id.toLowerCase().includes(q));
+  }
 
+  private groupsOf(options: readonly EntityOption[]): readonly Group[] {
+    const { texts, areaId } = this;
     const placed = this.options ? this.used : this.placedEntityIds();
-    const inThisArea = this.areaId ? this.areaEntityIds(this.areaId) : new Set<string>();
-    const inAreaUnplaced: EntityOption[] = [];
-    const otherUnplaced: EntityOption[] = [];
-    const allRemaining: EntityOption[] = [];
-
-    for (const opt of filtered) {
-      if (placed.has(opt.id)) {
-        allRemaining.push(opt);
-      } else if (this.belongsToArea(opt.id, inThisArea)) {
-        inAreaUnplaced.push(opt);
-      } else {
-        otherUnplaced.push(opt);
-      }
-    }
-
-    return {
-      groups: { inAreaUnplaced, otherUnplaced, allRemaining },
-      total: filtered.length,
+    const own = areaId ? this.areaEntityIds(areaId) : new Set<string>();
+    const isLight = !this.options && this.kind === "light";
+    const area = this.areas.find((a) => a.id === areaId)?.name ?? areaId ?? "";
+    const groups: Record<GroupKey, EntityOption[]> = {
+      ...{ area: [], areaPlaced: [], others: [], placed: [], switches: [] },
     };
+    for (const option of options) {
+      const isHere = this.belongsToArea(option.id, own);
+      const key = groupOf(placed.has(option.id), isHere);
+      groups[isLight ? lightGroupOf(key, isHere, option.id) : key].push(option);
+    }
+    const [inArea, others, used] = this.options
+      ? [texts.pick_in_area, texts.pick_others, texts.pick_used]
+      : [texts.ed_group_in_area, texts.ed_group_unplaced, texts.ed_group_all];
+    return [
+      { title: formatText(inArea, { area }), options: groups.area },
+      { title: formatText(texts.ed_group_area_placed, { area }), options: groups.areaPlaced },
+      { title: others, options: groups.others },
+      { title: used, options: groups.placed },
+      { title: texts.ed_group_switches, options: groups.switches },
+    ];
   }
 
   protected override render(): TemplateResult {
-    const { texts } = this;
-    const { groups, total } = this.groupedOptions();
-    const areaName = this.areaId
-      ? (this.areas.find((a) => a.id === this.areaId)?.name ?? this.areaId)
-      : "";
-
-    const titles = this.options
-      ? { area: texts.pick_in_area, others: texts.pick_others, used: texts.pick_used }
-      : { area: texts.ed_group_in_area, others: texts.ed_group_unplaced, used: texts.ed_group_all };
-
+    const { texts, filtered } = this;
     let budget = MAX_RENDERED;
-    const slice = (items: readonly EntityOption[]): readonly EntityOption[] => {
-      if (budget <= 0) return [];
-      const taken = items.slice(0, budget);
-      budget -= taken.length;
-      return taken;
-    };
-
-    const g1 = slice(groups.inAreaUnplaced);
-    const g2 = slice(groups.otherUnplaced);
-    const g3 = slice(groups.allRemaining);
-    const shownCount = g1.length + g2.length + g3.length;
-    const hiddenCount = Math.max(0, total - shownCount);
+    const groups = this.groupsOf(filtered).map(({ title, options }) => {
+      const shown = options.slice(0, budget);
+      budget -= shown.length;
+      return this.renderGroup(title, shown);
+    });
+    const hiddenCount = Math.max(0, filtered.length - MAX_RENDERED);
 
     return html`
       <div class="search-wrap">
@@ -239,19 +238,11 @@ export class AreasEntityPicker extends LitElement {
         />
       </div>
       <div class="list" role="listbox">
+        ${filtered.length === 0 ? html`<div class="empty-row">${texts.none}</div>` : groups}
         ${
-          total === 0
-            ? html`<div class="empty-row">${texts.none}</div>`
-            : html`
-                ${this.renderGroup(formatText(titles.area, { area: areaName }), g1)}
-                ${this.renderGroup(titles.others, g2)}
-                ${this.renderGroup(titles.used, g3)}
-                ${
-                  hiddenCount > 0
-                    ? html`<div class="empty-row">${formatText(texts.ed_more_entities, { n: hiddenCount })}</div>`
-                    : nothing
-                }
-              `
+          hiddenCount > 0
+            ? html`<div class="empty-row">${formatText(texts.ed_more_entities, { n: hiddenCount })}</div>`
+            : nothing
         }
       </div>
     `;

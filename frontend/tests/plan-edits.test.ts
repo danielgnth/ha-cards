@@ -20,6 +20,8 @@ import {
   addBuilding,
   addPlan,
   ensureOutdoorsPlan,
+  lampsOf,
+  moveLightArea,
   removeBuilding,
 } from "../src/shared/house/edits";
 import {
@@ -244,8 +246,27 @@ describe("what is placed", () => {
     house = assignItemEntity(radar.house, id, radar.item.id, "binary_sensor.radar").house;
     expect(house.areas["living"]?.lights).toEqual([{ entity: "light.ceiling" }]);
     expect(house.areas["living"]?.presence?.sensors).toEqual(["binary_sensor.radar"]);
-    // A copy is another lamp, which has to be chosen first.
-    expect(duplicatePlanItem(house, id, light.item.id)?.item.entity).toBeNull();
+    // A copy is another lamp on the same switch, but another sensor.
+    expect(duplicatePlanItem(house, id, light.item.id)?.item.entity).toBe("light.ceiling");
+    expect(duplicatePlanItem(house, id, radar.item.id)?.item.entity).toBeNull();
+  });
+
+  test("a light stays in every room that has a lamp on the same switch", () => {
+    const { house: before, id } = start();
+    let house = assign(before, id, "living", (x) => x > 4);
+    house = assign(house, id, "kitchen", (x) => x < 4);
+    const first = addItemToPlan(house, id, "light", 7, 4);
+    house = assignItemEntity(first.house, id, first.item.id, "switch.lamps").house;
+    const other = addItemToPlan(house, id, "light", 1, 4);
+    house = assignItemEntity(other.house, id, other.item.id, "switch.lamps").house;
+    const areasOf = (h: House): string[] =>
+      Object.keys(h.areas).filter((area) =>
+        h.areas[area]?.lights?.some(({ entity }) => entity === "switch.lamps"),
+      );
+    expect(areasOf(house).sort()).toEqual(["kitchen", "living"]);
+    expect(lampsOf(house, "switch.lamps")).toHaveLength(2);
+    const moved = moveLightArea(house, "switch.lamps", "hall", first.item.id);
+    expect(areasOf(moved).sort()).toEqual(["hall", "kitchen"]);
   });
 
   test("a balcony has railings where it is free, changes its size and follows its wall", () => {

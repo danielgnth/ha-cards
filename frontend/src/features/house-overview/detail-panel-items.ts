@@ -418,12 +418,11 @@ export function renderItemDetail(
 ): TemplateResult {
   const hostRoom = roomAt(plan, [item.x, item.y]);
   const entity = item.entity ?? "";
+  // Lamps in several rooms may be on one switch, so its own room comes first.
+  const isIn = (areaId: string | null | undefined): boolean =>
+    Boolean(areaId && house.areas[areaId]?.lights?.some((l) => l.entity === entity));
   const currentAreaId =
-    (entity
-      ? Object.entries(house.areas).find(([, s]) =>
-          s?.lights?.some((l) => l.entity === entity),
-        )?.[0]
-      : undefined) ??
+    (isIn(hostRoom?.area) ? hostRoom?.area : Object.keys(house.areas).find(isIn)) ??
     hostRoom?.area ??
     "";
   const areaName = areas.find((a) => a.id === currentAreaId)?.name ?? currentAreaId;

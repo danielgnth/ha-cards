@@ -23,6 +23,7 @@ import {
   DEFAULT_LIGHT_DIRECTION,
   DEFAULT_LIGHT_REACH,
   ITEM_SIZES,
+  lampsOf,
   OPENING_SIZES,
   roomAt,
   wallLength,
@@ -341,6 +342,17 @@ function renderDeviceCoverageBlock(
   `;
 }
 
+/** Says that one switch turns on several lamps. */
+function renderSameSwitch(
+  house: House,
+  { kind, entity }: PlanItem,
+  texts: AreasTexts,
+): TemplateResult | typeof nothing {
+  const n = kind === "light" && entity ? lampsOf(house, entity).length - 1 : 0;
+  if (n < 1) return nothing;
+  return html`<small>${n === 1 ? texts.ed_same_switch_one : formatText(texts.ed_same_switch_many, { n })}</small>`;
+}
+
 export function renderDeviceInspector(
   house: House,
   plan: Plan,
@@ -383,6 +395,7 @@ export function renderDeviceInspector(
                 <div class="grow">
                   <strong>${entityFriendlyName(source, item.entity ?? "")}</strong>
                   <small>${item.entity}</small>
+                  ${renderSameSwitch(house, item, texts)}
                 </div>
                 <button class="lnk" @click=${cb.onToggleEntityPicker}>
                   <rp-icon .path=${mdiSwapHorizontal}></rp-icon>${texts.ed_change_entity}

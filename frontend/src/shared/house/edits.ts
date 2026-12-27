@@ -7,10 +7,12 @@ import type {
   House,
   Opening,
   Plan,
+  PlanItem,
   PluginKey,
   Tracker,
   Wall,
 } from "#shared/domain";
+import { roomAt } from "./geometry";
 
 let idCounter = 1;
 export const makeId = (prefix: string): string =>
@@ -291,15 +293,36 @@ export function updateAreaSettings(
   };
 }
 
-/** Moves a light's membership in `house.areas` from any old area to `toAreaId`. */
-export function moveLightArea(house: House, entity: string, toAreaId: string): House {
+/** The lamps on the plans that are switched together. */
+export const lampsOf = (house: House, entity: string): PlanItem[] =>
+  house.plans.flatMap(({ items }) =>
+    items.filter((item) => item.kind === "light" && item.entity === entity),
+  );
+
+/**
+ * Moves a light in `house.areas` to `toAreaId`. It stays in areas where another lamp than `itemId`
+ * hangs on the same switch.
+ */
+export function moveLightArea(
+  house: House,
+  entity: string,
+  toAreaId: string,
+  itemId?: string,
+): House {
+  const kept = new Set(
+    house.plans.flatMap((plan) =>
+      plan.items
+        .filter((i) => i.kind === "light" && i.entity === entity && i.id !== itemId)
+        .map(({ x, y }) => roomAt(plan, [x, y])?.area),
+    ),
+  );
   let keptMeta: AreaLight = { entity };
   const nextAreas: Record<string, AreaSettings | undefined> = { ...house.areas };
   for (const [areaId, settings] of Object.entries(house.areas)) {
     if (!settings?.lights) continue;
     const found = settings.lights.find((l) => l.entity === entity);
     if (found) keptMeta = found;
-    if (areaId !== toAreaId && found) {
+    if (areaId !== toAreaId && found && !(itemId && kept.has(areaId))) {
       nextAreas[areaId] = {
         ...settings,
         lights: settings.lights.filter((l) => l.entity !== entity),

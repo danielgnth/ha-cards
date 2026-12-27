@@ -85,10 +85,12 @@ def _plan(
     }
     return replace(
         s,
+        # Several lamps may hang on one switch, which is there only once.
         items=tuple(
-            metadata.get(i["entity"], RoomItem(i["entity"]))
-            for i in items
-            if i["entity"] and i["kind"] == "light"
+            metadata.get(entity, RoomItem(entity))
+            for entity in dict.fromkeys(
+                i["entity"] for i in items if i["entity"] and i["kind"] == "light"
+            )
         ),
         cover_targets=tuple(
             dict.fromkeys(o["shutter"] for o in openings if "shutter" in o)

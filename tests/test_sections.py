@@ -148,6 +148,27 @@ async def test_a_whole_plan_shows_what_is_in_no_room(hass, house):
     assert [i.entity for i in area.items] == ["light.yard"]
 
 
+async def test_lamps_on_one_switch_are_one_light(hass, house):
+    snapshot = house.snapshot()["house"]
+    yard = next(p for p in snapshot["plans"] if p["building"] is None)
+    lamps = [
+        {"id": f"lamp{x}", "kind": "light", "entity": "switch.lamps", "x": x, "y": 90}
+        for x in (90, 91)
+    ]
+    plans = [
+        {**p, "items": [*p["items"], *lamps]} if p is yard else p
+        for p in snapshot["plans"]
+    ]
+    house.save({**snapshot, "plans": plans}, house.revision)
+    config = clean_config({"sections": [section("plan", plan="", outdoors=True)]})
+    room = Bindings(hass).bind(RoomConfig.from_config("example", "Example", config))
+    (shown,) = room.sections
+    assert [i.entity for i in shown.items] == ["light.yard", "switch.lamps"]
+    plans = shown.content["house"]["plans"]
+    entities = [i["entity"] for plan in plans for i in plan["items"]]
+    assert entities.count("switch.lamps") == 2
+
+
 async def test_area_items_and_permissions(hass, house):
     registry = er.async_get(hass)
     scene = registry.async_get_or_create("scene", "test", "evening")

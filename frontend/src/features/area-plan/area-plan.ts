@@ -96,18 +96,22 @@ export class AreaPlan extends RoomElement {
   private tile(event: Event): void {
     void this.popup.open((event.currentTarget as LightTile).light.entity);
   }
-  private areaOf(entity: string): string | undefined {
-    const item = this.plan.items.find((i) => i.kind === "light" && i.entity === entity);
+  /** Where a lamp is. Several of them, in several rooms, may be on the same switch. */
+  private areaOf(itemId: string | undefined): string | undefined {
+    const item = this.plan.items.find(({ id }) => id === itemId);
     const area = item ? roomAt(this.plan, [item.x, item.y])?.area : undefined;
     return area ?? undefined;
   }
   private inArea(area: string): readonly RoomEntity[] {
-    return this.section.lights.filter((i) => this.areaOf(i.entity) === area);
+    const lamps = this.plan.items.filter(
+      ({ id, kind }) => kind === "light" && this.areaOf(id) === area,
+    );
+    return this.section.lights.filter(({ entity }) => lamps.some((lamp) => lamp.entity === entity));
   }
-  private tapLight({ detail }: CustomEvent<{ entity: string }>): void {
+  private tapLight({ detail }: CustomEvent<{ entity: string; itemId?: string }>): void {
     if (this.held) return;
     const id = detail.entity;
-    const area = this.areaOf(id);
+    const area = this.areaOf(detail.itemId);
     if (this.section.tap === "room" && area) this.switchArea(area);
     else void this.session.actions.setPower([id], !lightView(this.entity(id)).isOn);
   }
@@ -146,7 +150,7 @@ export class AreaPlan extends RoomElement {
     if (!(target instanceof Element)) return;
     const data = target.closest("button")?.dataset;
     const id = data?.["entity"];
-    const area = id ? this.areaOf(id) : data?.["area"];
+    const area = id ? this.areaOf(data?.["item"]) : data?.["area"];
     if (id && this.section.tap === "light" && lightView(this.entity(id)).adjustable)
       void this.popup.open(id);
     else if (area) void this.list.open(area);

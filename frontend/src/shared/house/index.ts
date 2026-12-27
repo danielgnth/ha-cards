@@ -25,6 +25,7 @@ export {
   applyDraftHouse,
   ensureOutdoorsPlan,
   floorBeside,
+  lampsOf,
   makeId,
   mergeAreaSuggestion,
   moveLightArea,

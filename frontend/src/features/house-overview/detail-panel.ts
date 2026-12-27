@@ -1043,7 +1043,7 @@ export class AreasDetailPanel extends LitElement {
     const found = this.selectedPlanItem();
     if (!found?.item.entity) return;
     const areaId = (event.currentTarget as HTMLSelectElement).value;
-    if (areaId) this.emitHouse(moveLightArea(this.house, found.item.entity, areaId));
+    if (areaId) this.emitHouse(moveLightArea(this.house, found.item.entity, areaId, found.item.id));
     this.dispatchEvent(
       new CustomEvent("entity-area-change", {
         detail: { entityId: found.item.entity, areaId: areaId || null },
