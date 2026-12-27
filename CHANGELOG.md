@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.9.0](https://github.com/danielgnth/ha-cards/compare/v0.8.0...v0.9.0) (2026-12-27)
+
+### Features
+
+* **areas:** show all rooms by floor, each with its schedules and where it is ([50acff9](https://github.com/danielgnth/ha-cards/commit/50acff9f9250b3d5e003258430c2e85242f1e3a1))
+* **editor:** say next to each section which areas it shows, and preview a Fire HD 8 ([e26492e](https://github.com/danielgnth/ha-cards/commit/e26492e1ce1e860f44f110196478aeeacd36e7e1))
+* let an assistant look at the setup over MCP, to help with problems ([eaaaa1d](https://github.com/danielgnth/ha-cards/commit/eaaaa1dc84ad5280bce7fe3ebe999566cfb6f2cf))
+* link a wall display where it hangs on the floor plan, and say in which area each one is ([ddb826d](https://github.com/danielgnth/ha-cards/commit/ddb826de015c18069f659f307e1092ee6efe389b))
+* show a single room of a plan close up, and parts of a panel only where two columns fit ([a6d72c4](https://github.com/danielgnth/ha-cards/commit/a6d72c4136a90d027ad159f324a2a89a4f95890e))
+
+### Bug Fixes
+
+* **areas:** keep furniture within reach that stands on a rug ([2b481c9](https://github.com/danielgnth/ha-cards/commit/2b481c9cbd681bdec466aff6c4e4ddaae907fa9a))
+* **areas:** show the icons that entities and areas have in Home Assistant ([e9c6be5](https://github.com/danielgnth/ha-cards/commit/e9c6be5f621907c23501d313cebca9c4aef1b424))
+* **areas:** take over schedules of Chauffage for thermostats that only have an area in Home Assistant ([601a391](https://github.com/danielgnth/ha-cards/commit/601a391b7c890bbca04a1c11b886fce749dca2ec))
+
 ## [0.8.0](https://github.com/danielgnth/ha-cards/compare/v0.7.0...v0.8.0) (2026-12-27)
 
 ### Features
