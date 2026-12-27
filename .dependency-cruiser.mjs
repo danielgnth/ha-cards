@@ -140,6 +140,9 @@ export default {
     doNotFollow: { path: "node_modules" },
     tsPreCompilationDeps: true,
     tsConfig: { fileName: "frontend/tsconfig.json" },
-    enhancedResolveOptions: { conditionNames: ["import", "types", "default"] },
+    enhancedResolveOptions: {
+      conditionNames: ["import", "types", "default"],
+      exportsFields: ["exports"],
+    },
   },
 };

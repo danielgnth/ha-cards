@@ -28,15 +28,15 @@ import {
   WALL_TOP,
   WALLS,
 } from "./colors";
-import { ALWAYS_STANDS, ALWAYS_YIELDS, type Color, Frame, Mesh, type Yielding } from "./mesh";
 import { buildObject } from "./objects";
 import { buildRoofs, type PlacedPart } from "./roofs";
-import type { Vec3 } from "./vector";
+import type { Vec3 } from "./shapes";
+import { ALWAYS_STANDS, ALWAYS_YIELDS, Frame, type Paint, Shapes, type Yielding } from "./shapes";
 
 /** What is drawn of a plan, in two parts, as one can see through glass. */
-export interface Meshes {
-  readonly solid: Mesh;
-  readonly clear: Mesh;
+export interface Parts {
+  readonly solid: Shapes;
+  readonly clear: Shapes;
 }
 
 /** What moves. */
@@ -167,7 +167,7 @@ function holesIn(plan: Plan, shape: WallShape, openings: readonly Opening[]): Ho
     .sort((a, b) => a.from - b.from);
 }
 
-const meshes = (): Meshes => ({ solid: new Mesh(), clear: new Mesh() });
+const parts = (): Parts => ({ solid: new Shapes(), clear: new Shapes() });
 
 /** What a plan stands on. */
 export interface Stand {
@@ -188,8 +188,8 @@ export function buildPlan(
   roofs?: readonly RoofShape[],
   onRoof: readonly PlacedPart[] = [],
   stand: Stand = ON_LEVEL,
-): Meshes {
-  const result = meshes();
+): Parts {
+  const result = parts();
   const { solid } = result;
   const ground = isOutdoors(plan) ? stand.ground : LEVEL;
   for (const outline of footprint) {
@@ -212,7 +212,7 @@ export function buildPlan(
   return result;
 }
 
-function buildRooms(result: Meshes, plan: Plan, { ground, hasTerrain }: Stand): void {
+function buildRooms(result: Parts, plan: Plan, { ground, hasTerrain }: Stand): void {
   for (const room of plan.rooms) {
     if (!isOutdoors(plan)) buildFloor(result.solid, room);
     else if (!hasTerrain || isLevelGround(room)) buildGround(result.solid, room, ground);
@@ -220,7 +220,7 @@ function buildRooms(result: Meshes, plan: Plan, { ground, hasTerrain }: Stand): 
   }
 }
 
-function buildObjects({ solid, clear }: Meshes, plan: Plan, ground: Ground): void {
+function buildObjects({ solid, clear }: Parts, plan: Plan, ground: Ground): void {
   for (const object of plan.objects) {
     const mesh = object.kind === "shower" ? clear : solid;
     mesh.yielding = TALL.has(object.kind) ? ALWAYS_YIELDS : ALWAYS_STANDS;
@@ -261,15 +261,15 @@ const liftOf = ({ begin, end }: Wall, ground: Ground): number =>
 const dropAlong = ({ begin, end }: Wall, ground: Ground): number =>
   Math.abs(ground.on(begin.x, begin.y) - ground.on(end.x, end.y)) / 2 + 0.05;
 
-function buildFloor(mesh: Mesh, room: PlanRoom): void {
+function buildFloor(mesh: Shapes, room: PlanRoom): void {
   const below = room.kind === "room" ? 0 : -FLOOR_THICKNESS;
   mesh.slab(room.outline, below, 0, colorOf(room));
 }
 
-const colorOf = (room: PlanRoom): Color =>
+const colorOf = (room: PlanRoom): Paint =>
   room.floor && hasFloor(room) ? FLOORS[room.floor] : GROUND[room.kind];
 
-function buildGround(mesh: Mesh, room: PlanRoom, ground: Ground): void {
+function buildGround(mesh: Shapes, room: PlanRoom, ground: Ground): void {
   // Each kind lies a little higher than the one below, so that they never flicker.
   const layer = (GROUNDS as readonly RoomKind[]).indexOf(room.kind) + 1;
   const top = heightOfRoom(room, ground) + layer * 0.012;
@@ -300,7 +300,7 @@ export function lowestAlong(outline: readonly PlanPoint[], ground: Ground): numb
 
 const RAILING = 1;
 
-function buildRailing({ solid, clear }: Meshes, [begin, end]: Edge, room: PlanRoom): void {
+function buildRailing({ solid, clear }: Parts, [begin, end]: Edge, room: PlanRoom): void {
   const length = Math.hypot(end.x - begin.x, end.y - begin.y);
   const degrees = (Math.atan2(end.y - begin.y, end.x - begin.x) * 180) / Math.PI;
   const frame = new Frame(begin.x, begin.y, degrees);
@@ -318,7 +318,7 @@ function buildRailing({ solid, clear }: Meshes, [begin, end]: Edge, room: PlanRo
 }
 
 function buildWall(
-  mesh: Mesh,
+  mesh: Shapes,
   shape: WallShape,
   all: readonly WallShape[],
   holes: readonly Hole[],
@@ -348,11 +348,11 @@ function buildWall(
 
 /** How much longer a wall has to be so that a corner is complete. */
 function reachOver(
-  mesh: Mesh,
+  mesh: Shapes,
   shape: WallShape,
   all: readonly WallShape[],
   corner: PlanPoint,
-  color: Color,
+  color: Paint,
 ): number {
   const isAt = ({ x, y }: PlanPoint): boolean => Math.hypot(x - corner.x, y - corner.y) < 0.02;
   let longest = 0;
@@ -373,9 +373,9 @@ function reachOver(
 }
 
 function buildFence(
-  mesh: Mesh,
+  mesh: Shapes,
   { frame, length, height, wall }: Pick<WallShape, "frame" | "length" | "height" | "wall">,
-  color: Color,
+  color: Paint,
 ): void {
   const isRailing = wall.kind === "railing";
   const posts = Math.max(1, Math.round(length / (isRailing ? 1.2 : 1.8)));
@@ -398,8 +398,8 @@ export function buildOpenings(
   footprint: Outlines,
   stateOf: (opening: Opening) => OpeningState,
   ground: Ground = LEVEL,
-): Meshes {
-  const result = meshes();
+): Parts {
+  const result = parts();
   for (const wall of plan.walls) {
     const shape = wallShape(plan, wall, footprint);
     const lift = isOutdoors(plan) ? liftOf(wall, ground) : 0;
@@ -414,7 +414,7 @@ export function buildOpenings(
 }
 
 function buildOpening(
-  { solid, clear }: Meshes,
+  { solid, clear }: Parts,
   shape: WallShape,
   hole: Hole,
   { isOpen, closed }: OpeningState,
@@ -459,7 +459,7 @@ function buildOpening(
 }
 
 function buildShutter(
-  mesh: Mesh,
+  mesh: Shapes,
   { frame, thickness }: WallShape,
   { from, to, sill, head }: Hole,
   outwards: 1 | -1,
@@ -478,7 +478,7 @@ function buildShutter(
 }
 
 function buildLeaf(
-  { solid, clear }: Meshes,
+  { solid, clear }: Parts,
   hinge: Frame,
   width: number,
   low: number,
@@ -501,8 +501,8 @@ function buildLeaf(
 }
 
 /** Keeps the sun out of a floor whose ceiling is not drawn, so that it only shines in at windows. */
-export function buildCeiling(plan: Plan, footprint: Outlines): Mesh {
-  const mesh = new Mesh();
+export function buildCeiling(plan: Plan, footprint: Outlines): Shapes {
+  const mesh = new Shapes();
   for (const outline of footprint) mesh.slab(outline, plan.height - 0.02, plan.height, SLAB);
   return mesh;
 }

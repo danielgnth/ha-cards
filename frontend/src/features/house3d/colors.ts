@@ -1,17 +1,20 @@
+import { Color } from "three";
 import type { FloorKind, ObjectKind, RoofColor, RoomKind, WallKind } from "#shared/domain";
-import type { Color } from "./mesh";
+import type { Paint } from "./shapes";
 
-const hex = (value: number, alpha = 1): Color => [
-  ((value >> 16) & 255) / 255,
-  ((value >> 8) & 255) / 255,
-  (value & 255) / 255,
-  alpha,
-];
+const hex = (value: number, alpha = 1): Paint => {
+  const { r, g, b } = new Color(value);
+  return [r, g, b, alpha];
+};
+
+/** To paint with it on a canvas. */
+export const styleOf = ([red, green, blue]: Paint): string =>
+  new Color(red, green, blue).getStyle();
 
 const WALL = hex(0xd9d6d0);
 /** The cut through a wall, a little darker, so that the shape of the rooms stands out. */
 export const WALL_TOP = hex(0xf1efeb);
-export const WALLS: Readonly<Record<WallKind, Color>> = {
+export const WALLS: Readonly<Record<WallKind, Paint>> = {
   outer: WALL,
   inner: WALL,
   half: WALL,
@@ -21,7 +24,7 @@ export const WALLS: Readonly<Record<WallKind, Color>> = {
   divider: WALL,
 };
 
-export const GROUND: Readonly<Record<RoomKind, Color>> = {
+export const GROUND: Readonly<Record<RoomKind, Paint>> = {
   room: hex(0xb7ab9b),
   balcony: hex(0xa8a39b),
   terrace: hex(0xaaa196),
@@ -44,7 +47,7 @@ export const GLASS = hex(0xa9c8d8, 0.34);
 export const DOOR = hex(0xc4b8a6);
 export const GATE = hex(0xc9cacb);
 export const SHUTTER = hex(0x8e9296);
-export const ROOFS: Readonly<Record<RoofColor, Color>> = {
+export const ROOFS: Readonly<Record<RoofColor, Paint>> = {
   brown: hex(0x86756b),
   red: hex(0xa8664f),
   anthracite: hex(0x4d5156),
@@ -52,7 +55,7 @@ export const ROOFS: Readonly<Record<RoofColor, Color>> = {
   green: hex(0x6f9284),
   light: hex(0xcdc8be),
 };
-export const FLOORS: Readonly<Record<FloorKind, Color>> = {
+export const FLOORS: Readonly<Record<FloorKind, Paint>> = {
   stone: hex(0xa8a39b),
   wood: hex(0xa98a68),
   tiles: hex(0xc2bbb0),

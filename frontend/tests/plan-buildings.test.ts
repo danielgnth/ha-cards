@@ -1,3 +1,4 @@
+import { Vector3 } from "three";
 import { describe, expect, test } from "vitest";
 import type { Building, BuildingRoof, House, PlanPoint, Roof } from "#shared/domain";
 import {
@@ -12,7 +13,7 @@ import {
   turnBuilding,
 } from "#shared/house";
 import { touchRoof } from "../src/features/house3d/roof-touch";
-import { normalize, subtract, type Vec3 } from "../src/features/house3d/vector";
+import type { Vec3 } from "../src/features/house3d/shapes";
 import { addPlan, EMPTY_PLAN_HOUSE } from "./sample-buildings";
 
 /** A building with one floor and these corners. */
@@ -164,7 +165,18 @@ describe("the roof of a building", () => {
     const [building] = house.buildings;
     const touch = (from: Vec3, to: Vec3) =>
       building &&
-      touchRoof(house, building, { from, direction: normalize(subtract(to, from)) }, 20);
+      touchRoof(
+        house,
+        building,
+        {
+          from,
+          direction: new Vector3(...to)
+            .sub(new Vector3(...from))
+            .normalize()
+            .toArray(),
+        },
+        20,
+      );
     expect(touch([5, 15, 3], [5, 0, 3.1])).toMatchObject({ x: expect.closeTo(5, 1) });
     // The outer rows, with the space between them.
     expect(touch([3, 15, 6.1], [3, 0, 6.1])?.part).toBe("sun");

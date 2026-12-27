@@ -1,12 +1,12 @@
+import { Box3, Spherical, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import type { EntityStates, PlanItem } from "#shared/domain";
 import { buildingRoofs, footprintOf, lightReachOutline, type RoofShape } from "#shared/house";
 import { badgesOf } from "../src/features/house3d/badges";
-import { moved, poseOf, turned, viewOf } from "../src/features/house3d/camera";
-import { FLOATS_PER_VERTEX, type Mesh, triangles } from "../src/features/house3d/mesh";
-import { buildOpenings, buildPlan, elevationOf, wallShape } from "../src/features/house3d/scene";
+import { buildOpenings, buildPlan, elevationOf, wallShape } from "../src/features/house3d/building";
+import { poseOf, subjectOf, Viewpoint } from "../src/features/house3d/camera";
+import { type Shapes, triangles } from "../src/features/house3d/shapes";
 import { sunOf } from "../src/features/house3d/sun";
-import { project } from "../src/features/house3d/vector";
 import { sampleHouse } from "./sample-house";
 
 const plan = (id: string) => {
@@ -19,8 +19,7 @@ const wallOf = (planId: string, id: string) => {
   if (!wall) throw new Error(id);
   return wallShape(plan(planId), wall, footprintOf(plan(planId)));
 };
-const heights = (mesh: Mesh): number[] =>
-  [...mesh.vertices].filter((_, i) => i % FLOATS_PER_VERTEX === 1);
+const heights = (shapes: Shapes): number[] => shapes.corners.filter((_, i) => i % 3 === 1);
 
 describe("triangles", () => {
   const area = (outline: { x: number; y: number }[]): number =>
@@ -84,14 +83,13 @@ describe("the house", () => {
   it("leaves a hole where a passage is", () => {
     const { solid } = buildPlan(plan("ground"), sampleHouse.openings, []);
     const closed = buildPlan(plan("ground"), [], []);
-    expect(solid.vertices.length).toBeGreaterThan(closed.solid.vertices.length);
+    expect(solid.count).toBeGreaterThan(closed.solid.count);
   });
 
   it("lowers a shutter as far as it is closed", () => {
     const only = sampleHouse.openings.filter(({ id }) => id === "kitchen_window");
     const vertices = (closed: number): number =>
-      buildOpenings(plan("ground"), only, [], () => ({ isOpen: false, closed })).solid.vertices
-        .length;
+      buildOpenings(plan("ground"), only, [], () => ({ isOpen: false, closed })).solid.count;
     expect(vertices(1)).toBeGreaterThan(vertices(0.5));
     expect(vertices(0.5)).toBeGreaterThan(vertices(0));
   });
@@ -127,27 +125,41 @@ describe("light", () => {
 });
 
 describe("the camera", () => {
-  const bounds = { center: [5, 1, 4], half: [5, 1, 4], radius: 6.5 } as const;
+  const subject = subjectOf(new Box3(new Vector3(0, 0, 0), new Vector3(10, 2, 8)));
+  const viewpoint = (ratio = 1) => {
+    const result = new Viewpoint(document.createElement("canvas"), () => undefined);
+    result.resize(ratio);
+    result.frame(subject, ratio, false);
+    result.flyTo(poseOf(subject, 0.9, ratio), true);
+    return result;
+  };
 
   it("shows everything at first, on wide and on narrow screens", () => {
     for (const ratio of [0.6, 1, 2]) {
-      const { matrix } = viewOf(poseOf(bounds, 0.9, ratio), bounds, ratio);
+      const { camera } = viewpoint(ratio);
       for (const x of [0, 10]) {
         for (const z of [0, 8]) {
-          const [across, up] = project(matrix, [x, 0, z]) ?? [9, 9];
-          expect(Math.abs(across)).toBeLessThan(1);
-          expect(Math.abs(up)).toBeLessThan(1);
+          const at = new Vector3(x, 0, z).project(camera);
+          expect(Math.abs(at.x)).toBeLessThan(1);
+          expect(Math.abs(at.y)).toBeLessThan(1);
         }
       }
     }
   });
 
-  it("never looks from below, and never loses the house", () => {
-    const pose = poseOf(bounds, 0.9, 1);
-    expect(turned(pose, 0, -9).pitch).toBeGreaterThan(0);
-    expect(turned(pose, 0, 9).pitch).toBeLessThan(Math.PI / 2);
-    const [x] = moved(pose, bounds, 99, 0).target;
-    expect(Math.abs(x - 5)).toBeLessThanOrEqual(6.5);
+  it("shows the same after the picture became narrower", () => {
+    const view = viewpoint(2);
+    const { distance } = view;
+    view.resize(0.5);
+    expect(view.distance).toBeCloseTo(distance * 2);
+  });
+
+  it("never looks from below, nor out of the ground", () => {
+    const view = viewpoint();
+    view.flyTo({ around: new Spherical(20, 3, 0), target: subject.sphere.center.clone() }, true);
+    expect(view.towards.y).toBeGreaterThan(0);
+    view.stayAbove(() => 40);
+    expect(view.camera.position.y).toBe(41);
   });
 });
 

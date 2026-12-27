@@ -101,9 +101,21 @@ name it at that place and add its license.
 
 ### In three dimensions
 
-`#house3d` draws the same house with WebGL and nothing else, because a library would weigh more than all of
-the rest. It only draws when something changes. Lights shine on floor and walls. The icons are elements of the page on
-top, so they look and work as they do on the flat plan.
+`#features/house3d` draws the same house with [three.js](https://threejs.org). Only the Better Areas page loads it, and
+only once somebody looks at the house in three dimensions. Displays never do. It only draws when something changes. The
+icons are elements of the page on top, so they look and work as they do on the flat plan.
+
+| File            | What it does                                                                                 |
+| --------------- | -------------------------------------------------------------------------------------------- |
+| `house-3d.ts`   | The element: what to show, touches on a roof, and the icons                                  |
+| `world.ts`      | Renderer, sun, sky and haze                                                                  |
+| `camera.ts`     | The camera, moved by `OrbitControls`, and its flight to another floor                        |
+| `model.ts`      | The house as objects of three.js, one `layer.ts` per plan, and what is around it             |
+| `materials.ts`  | The standard material with two additions: walls that get out of the way, and light of lamps  |
+| `building.ts` … | Walls, roofs, furniture and ground as triangles (`shapes.ts`), without anything of a browser |
+
+Lamps are no lights of three.js. Each plan has a picture of its light from above (`light-map.ts`), so walls keep it in, and
+any number of lamps costs the same.
 
 The sun shines from where it is right now, as `sun.sun` tells, and `House.north` says where north is on the plot. Walls that
 are cut away for whoever looks still cast their shadow, and so does the ceiling, so it only shines in at windows.

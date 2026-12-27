@@ -104,9 +104,9 @@ test("the ground is cut out where a building stands, but covers a cellar below i
   const isCovered = (top: number): boolean => {
     const box = { x0: 24, y0: 24, x1: 30, y1: 30 };
     const area = { x: 18, y: 18, width: 34, height: 34 };
-    const { vertices } = buildTerrain(ground, area, [{ outline, box, top }], false);
-    for (let i = 0; i < vertices.length; i += 14 * 3) {
-      const [x, z] = [vertices[i] ?? 0, vertices[i + 2] ?? 0];
+    const { corners } = buildTerrain(ground, area, [{ outline, box, top }], false).top;
+    for (let i = 0; i < corners.length; i += 9) {
+      const [x, z] = [corners[i] ?? 0, corners[i + 2] ?? 0];
       if (x > 25 && x < 29 && z > 25 && z < 29) return true;
     }
     return false;

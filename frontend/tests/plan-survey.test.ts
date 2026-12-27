@@ -119,8 +119,8 @@ describe("drawing from a map", () => {
     // North is to the left, because the drawing is not turned.
     expect(result.house.north).toBe(335);
     expect(result.surroundings.neighbours).toHaveLength(1);
-    const { vertices } = buildNeighbours(result.surroundings, result.house.north);
-    const xs = [...vertices].filter((_, i) => i % 14 === 0);
+    const { corners } = buildNeighbours(result.surroundings, result.house.north);
+    const xs = corners.filter((_, i) => i % 3 === 0);
     const center = buildingCenter(drawn, drawn.buildings[0]?.id ?? "");
     const middle = (Math.min(...xs) + Math.max(...xs)) / 2 - (center?.x ?? 0);
     expect(middle).toBeCloseTo(

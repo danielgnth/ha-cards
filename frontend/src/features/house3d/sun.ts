@@ -1,7 +1,8 @@
+import { MathUtils, Vector3 } from "three";
 import type { EntityState } from "#shared/domain";
-import { normalize, type Vec3 } from "./vector";
+import type { Vec3 } from "./shapes";
 
-const USUAL = normalize([-0.45, 0.85, 0.5]);
+const USUAL: Vec3 = new Vector3(-0.45, 0.85, 0.5).normalize().toArray();
 /** Below that, shadows would be longer than the garden. */
 const LOWEST = 6;
 
@@ -36,19 +37,17 @@ export function sunOf(place: SunPlace | undefined, north: number, isNight = fals
     return { direction: USUAL, seen: isNight ? [0, -1, 0] : USUAL, day, high: 1 };
   }
   const { azimuth, elevation } = place;
-  const bearing = ((north + azimuth) * Math.PI) / 180;
-  const towards = (degrees: number): Vec3 => {
-    const height = (degrees * Math.PI) / 180;
-    const flat = Math.cos(height);
-    return [Math.sin(bearing) * flat, Math.sin(height), -Math.cos(bearing) * flat];
-  };
-  const day = Math.max(0, Math.min(1, (elevation + 4) / 10));
+  // three.js counts from behind the plot and down from the top.
+  const around = MathUtils.degToRad(180 - north - azimuth);
+  const towards = (height: number): Vec3 =>
+    new Vector3().setFromSphericalCoords(1, MathUtils.degToRad(90 - height), around).toArray();
+  const day = MathUtils.clamp((elevation + 4) / 10, 0, 1);
   return {
     // At night, some light from above still shows the shapes.
     direction: day === 0 ? USUAL : towards(Math.max(LOWEST, elevation)),
     seen: towards(elevation),
     day,
-    high: Math.max(0, Math.min(1, elevation / 25)),
+    high: MathUtils.clamp(elevation / 25, 0, 1),
   };
 }
 

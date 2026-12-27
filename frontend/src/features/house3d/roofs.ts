@@ -1,8 +1,8 @@
 import type { Plan, Roof, RoofPart } from "#shared/domain";
 import { type Ground, PANEL, PUT_UP, type RoofShape, type RoofSpot, rowStep } from "#shared/house";
 import { CHOSEN, DARK, FRAME, GLASS, METAL, PANELS, ROOFS, WALLS } from "./colors";
-import { type Color, Frame, type Mesh, type Place } from "./mesh";
-import type { Vec3 } from "./vector";
+import type { Vec3 } from "./shapes";
+import { Frame, type Paint, type Place, type Shapes } from "./shapes";
 
 /** So that the light in a room does not shine through the roof. */
 const NOWHERE = [-1e5, -1e5] as const;
@@ -16,7 +16,7 @@ export interface PlacedPart {
 
 /** The small ones of a plan, those of its building, and what is on them. */
 export function buildRoofs(
-  { solid, clear }: { readonly solid: Mesh; readonly clear: Mesh },
+  { solid, clear }: { readonly solid: Shapes; readonly clear: Shapes },
   plan: Plan,
   roofs: readonly RoofShape[],
   onRoof: readonly PlacedPart[],
@@ -35,7 +35,7 @@ export function buildRoofs(
 const ROOF_THICKNESS = 0.14;
 
 /** A plate whose corners are counterclockwise from above. */
-function plate(mesh: Mesh, top: readonly Vec3[], color: Color): void {
+function plate(mesh: Shapes, top: readonly Vec3[], color: Paint): void {
   const below = top.map(([x, y, z]): Vec3 => [x, y - ROOF_THICKNESS, z]);
   mesh.polygon(top, color);
   mesh.polygon([...below].reverse(), color);
@@ -47,7 +47,7 @@ function plate(mesh: Mesh, top: readonly Vec3[], color: Color): void {
 }
 
 /** That of a building needs walls up to it, this far inside of its edges. */
-function buildRoof(mesh: Mesh, roof: Roof, over?: number): void {
+function buildRoof(mesh: Shapes, roof: Roof, over?: number): void {
   const { kind, x, y, angle, base, rise } = roof;
   const frame = new Frame(x, y, angle, base);
   const w = roof.width / 2;
@@ -82,7 +82,7 @@ function buildRoof(mesh: Mesh, roof: Roof, over?: number): void {
 }
 
 function closeGable(
-  mesh: Mesh,
+  mesh: Shapes,
   at: (x: number, y: number, z: number) => Vec3,
   w: number,
   d: number,
@@ -107,7 +107,7 @@ function closeGable(
 }
 
 function closeShed(
-  mesh: Mesh,
+  mesh: Shapes,
   frame: Frame,
   w: number,
   d: number,
@@ -160,7 +160,7 @@ class Slope implements Place {
 }
 
 function buildRoofPart(
-  { solid, clear }: { readonly solid: Mesh; readonly clear: Mesh },
+  { solid, clear }: { readonly solid: Shapes; readonly clear: Shapes },
   { part, spot, isChosen }: PlacedPart,
 ): void {
   const { x, y, kind } = part;
@@ -183,7 +183,7 @@ function buildRoofPart(
   buildPanels(solid, part, spot, rim);
 }
 
-function buildPanels(solid: Mesh, part: RoofPart, spot: RoofSpot, rim: Color): void {
+function buildPanels(solid: Shapes, part: RoofPart, spot: RoofSpot, rim: Paint): void {
   const { x, y } = part;
   const { height, falls, slope } = spot;
   const { columns = 1, rows = 1, is_landscape } = part;

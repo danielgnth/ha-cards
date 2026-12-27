@@ -246,28 +246,28 @@ features/  one folder for everything one can see and use
 shared/    what several of them need
 ```
 
-| In `shared`  | Role                                                                                  | May use             |
-| ------------ | ------------------------------------------------------------------------------------- | ------------------- |
-| `domain`     | Rooms, lights, shutters and so on, plain functions                                    |                     |
-| `house`      | Walls, rooms, roofs and ground of a house, and changes to them, plain functions       | domain              |
-| `i18n`       | Texts and number formats                                                              |                     |
-| `ui`         | Design tokens, icon, section, ripple                                                  |                     |
-| `popup`      | Dialog or bottom sheet, like Home Assistant's                                         | ui                  |
-| `session`    | What features of a display get: states, actions, texts. `RoomElement` base class      | domain, i18n        |
-| `gateway`    | The only code of displays that talks to Home Assistant                                | domain, session     |
-| `areas-kit`  | What features of Better Areas get: its connection, texts, styles and choice of entity | domain, house, ui   |
+| In `shared` | Role                                                                                  | May use           |
+| ----------- | ------------------------------------------------------------------------------------- | ----------------- |
+| `domain`    | Rooms, lights, shutters and so on, plain functions                                    |                   |
+| `house`     | Walls, rooms, roofs and ground of a house, and changes to them, plain functions       | domain            |
+| `i18n`      | Texts and number formats                                                              |                   |
+| `ui`        | Design tokens, icon, section, ripple                                                  |                   |
+| `popup`     | Dialog or bottom sheet, like Home Assistant's                                         | ui                |
+| `session`   | What features of a display get: states, actions, texts. `RoomElement` base class      | domain, i18n      |
+| `gateway`   | The only code of displays that talks to Home Assistant                                | domain, session   |
+| `areas-kit` | What features of Better Areas get: its connection, texts, styles and choice of entity | domain, house, ui |
 
-| In `features`                                                                                   | Role                                                              |
-| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `actions`, `cameras`, `climate`, `clock`, `covers`, `lights`, `notifications`, `scenes`, `status`, `tabs` | What a room shows                                       |
-| `area-plan`                                                                                     | The plan of a floor in a room                                     |
-| `pairing`, `offline`                                                                            | Log in a display, and tell when Home Assistant is out of reach    |
-| `plan-editor`                                                                                   | Draws a house: walls, rooms, openings, objects, roofs, ground     |
-| `map-import`, `drawing-import`                                                                  | Draw it from maps, or from the drawing of an architect            |
-| `house-overview`, `house3d`                                                                     | The house and its areas, flat and in three dimensions             |
-| `schedules`, `plugins`                                                                          | The other tabs of Better Areas                                    |
-| `thermostat-more-info`                                                                          | The schedule in Home Assistant's own dialog of a thermostat       |
-| `floorplan`, `thermostat`                                                                       | Building blocks: the drawing of a floor, the schedule of a thermostat |
+| In `features`                                                                                             | Role                                                                  |
+| --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `actions`, `cameras`, `climate`, `clock`, `covers`, `lights`, `notifications`, `scenes`, `status`, `tabs` | What a room shows                                                     |
+| `area-plan`                                                                                               | The plan of a floor in a room                                         |
+| `pairing`, `offline`                                                                                      | Log in a display, and tell when Home Assistant is out of reach        |
+| `plan-editor`                                                                                             | Draws a house: walls, rooms, openings, objects, roofs, ground         |
+| `map-import`, `drawing-import`                                                                            | Draw it from maps, or from the drawing of an architect                |
+| `house-overview`, `house3d`                                                                               | The house and its areas, flat and in three dimensions                 |
+| `schedules`, `plugins`                                                                                    | The other tabs of Better Areas                                        |
+| `thermostat-more-info`                                                                                    | The schedule in Home Assistant's own dialog of a thermostat           |
+| `floorplan`, `thermostat`                                                                                 | Building blocks: the drawing of a floor, the schedule of a thermostat |
 
 Features do not know each other. The exceptions are the two building blocks, `plan-editor`, which shows the
 house in three dimensions, and `area-plan`, which has the buttons of `lights`.
@@ -313,14 +313,14 @@ outdated, or when a setting is missing in the model or in the checks of `store.p
 
 Besides Biome's own rules, `lint/rules` contains GritQL rules for this project:
 
-| Rule                           | Reason                                                                                                                                                                                  |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `no-unfiltered-states`         | Displays must only receive what they show                                                                                                                                               |
-| `no-hot-reload-breakers`       | `#private` members and functions in fields survive a hot reload unchanged                                                                                                               |
-| `no-inline-template-functions` | They are new in each render, so Lit updates the binding each time                                                                                                                       |
-| `use-element-prefix`           | All elements of a page share one registry                                                                                                                                               |
-| `no-unsupported-css`           | Old WebViews                                                                                                                                                                            |
-| `no-expensive-css`             | Slow processors: shadows, blur, animated layout                                                                                                                                         |
+| Rule                           | Reason                                                                                                                                                                                |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no-unfiltered-states`         | Displays must only receive what they show                                                                                                                                             |
+| `no-hot-reload-breakers`       | `#private` members and functions in fields survive a hot reload unchanged                                                                                                             |
+| `no-inline-template-functions` | They are new in each render, so Lit updates the binding each time                                                                                                                     |
+| `use-element-prefix`           | All elements of a page share one registry                                                                                                                                             |
+| `no-unsupported-css`           | Old WebViews                                                                                                                                                                          |
+| `no-expensive-css`             | Slow processors: shadows, blur, animated layout                                                                                                                                       |
 | `no-frontend-internals`        | Not an API, slow, and missing on the wall page (narrowly exempted for `features/thermostat-more-info`, which injects `<rp-thermostat-schedule>` into Home Assistant's climate dialog) |
 
 A GritQL pattern that does not match fails silently, so each rule needs a file of the same name in

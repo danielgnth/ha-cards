@@ -1,3 +1,4 @@
+import { Vector3 } from "three";
 import type { House, Plan, PlanPoint, RoomKind, Surroundings } from "#shared/domain";
 import {
   boxOf,
@@ -8,10 +9,9 @@ import {
   isLevelGround,
   turner,
 } from "#shared/house";
-import { FLOORS, GROUND, MEADOW, NEIGHBOUR, NEIGHBOUR_ROOF, SLAB } from "./colors";
+import { FLOORS, GROUND, MEADOW, NEIGHBOUR, NEIGHBOUR_ROOF, SLAB, styleOf } from "./colors";
 import type { MapArea } from "./light-map";
-import { Mesh } from "./mesh";
-import { normalize, type Vec3 } from "./vector";
+import { type Paint, Shapes, type Vec3 } from "./shapes";
 
 /** What is around the house: nothing as in a studio, plain ground, or a landscape with a sky. */
 export type Backdrop = "studio" | "ground" | "sky";
@@ -23,6 +23,9 @@ export interface Cut {
   /** Higher ground covers it. */
   readonly top: number;
 }
+
+/** The picture of the ground has the colors. */
+const PLAIN: Paint = [1, 1, 1];
 
 /** How far one can see. */
 export const HORIZON = 3000;
@@ -46,14 +49,21 @@ function linesOf(from: number, to: number, step: number, isEndless: boolean): nu
 
 type Corner = readonly [at: Vec3, normal: Vec3];
 
+/** The ground, and the sides of the block it is on, unless it goes on to the horizon. */
+export interface TerrainShapes {
+  readonly top: Shapes;
+  readonly sides: Shapes;
+}
+
 /** The ground, up to the horizon, or like the base of a model. */
 export function buildTerrain(
   ground: Ground,
   plot: MapArea,
   cuts: readonly Cut[],
   isEndless: boolean,
-): Mesh {
-  const mesh = new Mesh();
+): TerrainShapes {
+  const top = new Shapes();
+  const sides = new Shapes();
   const margin = isEndless ? MARGIN : 0;
   const size = Math.max(plot.width, plot.height) + 2 * margin;
   const step = ground.isLevel ? Math.max(1.5, size / 40) : Math.max(0.5, size / 70);
@@ -73,11 +83,13 @@ export function buildTerrain(
         [x, at(x, z), z],
         ground.isLevel
           ? [0, 1, 0]
-          : normalize([
+          : new Vector3(
               slope(at(x - near, z), at(x + near, z)),
               1,
               slope(at(x, z - near), at(x, z + near)),
-            ]),
+            )
+              .normalize()
+              .toArray(),
       ];
     }),
   );
@@ -85,23 +97,23 @@ export function buildTerrain(
     for (let column = 0; column + 1 < xs.length; column++) {
       const [a, b] = [corners[row]?.[column], corners[row]?.[column + 1]];
       const [d, c] = [corners[row + 1]?.[column], corners[row + 1]?.[column + 1]];
-      if (a && b && c && d) buildCell(mesh, [a, b, c, d], cuts);
+      if (a && b && c && d) buildCell(top, [a, b, c, d], cuts);
     }
   }
-  if (!isEndless) buildEdge(mesh, corners);
-  return mesh;
+  if (!isEndless) buildEdge(sides, corners);
+  return { top, sides };
 }
 
 /** Its corners are at the top left, then clockwise. */
 type Cell = readonly [Corner, Corner, Corner, Corner];
 
-function buildCell(mesh: Mesh, [a, b, c, d]: Cell, cuts: readonly Cut[]): void {
+function buildCell(mesh: Shapes, [a, b, c, d]: Cell, cuts: readonly Cut[]): void {
   const near = cuts.filter(
     ({ box }) => a[0][0] < box.x1 && c[0][0] > box.x0 && a[0][2] < box.y1 && c[0][2] > box.y0,
   );
   if (near.length === 0) {
-    mesh.smooth([a, d, c], MEADOW);
-    mesh.smooth([a, c, b], MEADOW);
+    mesh.smooth([a, d, c], PLAIN);
+    mesh.smooth([a, c, b], PLAIN);
     return;
   }
   const between = (u: number, v: number): Corner => {
@@ -121,8 +133,8 @@ function buildCell(mesh: Mesh, [a, b, c, d]: Cell, cuts: readonly Cut[]): void {
       if (near.some((cut) => isCut(cut, middle))) continue;
       const corner = (dx: number, dy: number): Corner =>
         between((column + dx) / PARTS, (row + dy) / PARTS);
-      mesh.smooth([corner(0, 0), corner(0, 1), corner(1, 1)], MEADOW);
-      mesh.smooth([corner(0, 0), corner(1, 1), corner(1, 0)], MEADOW);
+      mesh.smooth([corner(0, 0), corner(0, 1), corner(1, 1)], PLAIN);
+      mesh.smooth([corner(0, 0), corner(1, 1), corner(1, 0)], PLAIN);
     }
   }
 }
@@ -139,7 +151,7 @@ function isCut({ outline, box, top }: Cut, [x, height, z]: Vec3): boolean {
 }
 
 /** The sides of the block that the plot is on. */
-function buildEdge(mesh: Mesh, rows: readonly (readonly Corner[])[]): void {
+function buildEdge(mesh: Shapes, rows: readonly (readonly Corner[])[]): void {
   const first = rows[0] ?? [];
   const last = rows[rows.length - 1] ?? [];
   const lowest = Math.min(...rows.flat().map(([at]) => at[1])) - 0.5;
@@ -164,7 +176,11 @@ export function drawGround(canvas: HTMLCanvasElement, plan: Plan | undefined, ar
   canvas.width = Math.max(1, Math.ceil(area.width * pixels));
   canvas.height = Math.max(1, Math.ceil(area.height * pixels));
   const context = canvas.getContext("2d");
-  if (!context || !plan) return;
+  if (!context) return;
+  // What is not painted lies on beyond the edge.
+  context.fillStyle = styleOf(MEADOW);
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  if (!plan) return;
   context.scale(canvas.width / area.width, canvas.height / area.height);
   context.translate(-area.x, -area.y);
   const order = (kind: RoomKind): number => (GROUNDS as readonly RoomKind[]).indexOf(kind);
@@ -172,9 +188,9 @@ export function drawGround(canvas: HTMLCanvasElement, plan: Plan | undefined, ar
     .filter((room) => order(room.kind) >= 0 && !isLevelGround(room) && room.kind !== "balcony")
     .sort((a, b) => order(a.kind) - order(b.kind));
   for (const room of rooms) {
-    const [red, green, blue] =
-      room.floor && hasFloor(room) ? FLOORS[room.floor] : GROUND[room.kind];
-    context.fillStyle = `rgb(${[red, green, blue].map((c) => Math.round(c * 255)).join(",")})`;
+    context.fillStyle = styleOf(
+      room.floor && hasFloor(room) ? FLOORS[room.floor] : GROUND[room.kind],
+    );
     context.beginPath();
     for (const { x, y } of room.outline) context.lineTo(x, y);
     context.closePath();
@@ -183,8 +199,8 @@ export function drawGround(canvas: HTMLCanvasElement, plan: Plan | undefined, ar
 }
 
 /** The houses next door, as far as maps know them. */
-export function buildNeighbours(surroundings: Surroundings, north: number): Mesh {
-  const mesh = new Mesh();
+export function buildNeighbours(surroundings: Surroundings, north: number): Shapes {
+  const mesh = new Shapes();
   const turn = turner(north, { x: 0, y: 0 });
   for (const { base, roof } of surroundings.neighbours) {
     const edges = new Map<string, readonly [Vec3, Vec3]>();

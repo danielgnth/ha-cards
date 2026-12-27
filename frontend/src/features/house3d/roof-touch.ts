@@ -1,7 +1,7 @@
 import type { Building, House, PlanPoint } from "#shared/domain";
 import { buildingRoofs, fromLot, onLot, roofAt, roofPartAt } from "#shared/house";
-import { elevationOf } from "./scene";
-import type { Vec3 } from "./vector";
+import { elevationOf } from "./building";
+import type { Vec3 } from "./shapes";
 
 /** Where one touches a roof, on the plans of its building, and what is there. */
 export interface RoofTouch extends PlanPoint {

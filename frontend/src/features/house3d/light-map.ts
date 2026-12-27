@@ -50,6 +50,12 @@ export function drawLightMap(canvas: HTMLCanvasElement, area: MapArea, lights: r
     context.fillRect(x - reach, y - reach, 2 * reach, 2 * reach);
     context.restore();
   }
+  // Beyond the edge, everything looks as it does there.
+  context.resetTransform();
+  context.globalCompositeOperation = "source-over";
+  context.strokeStyle = "#000";
+  context.lineWidth = 2;
+  context.strokeRect(0, 0, canvas.width, canvas.height);
 }
 
 const FADE = [

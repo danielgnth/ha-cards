@@ -26,8 +26,8 @@ import {
   resolveTrackerPlacements,
   roomLabelPlacements,
 } from "#shared/house";
-import { isOutdoors } from "./scene";
-import type { Vec3 } from "./vector";
+import { isOutdoors } from "./building";
+import type { Vec3 } from "./shapes";
 
 interface Label {
   readonly kind: "label";

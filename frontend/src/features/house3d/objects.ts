@@ -18,7 +18,7 @@ import {
   WHITE,
   WOOD,
 } from "./colors";
-import { type Color, Frame, type Mesh } from "./mesh";
+import { Frame, type Paint, type Shapes } from "./shapes";
 
 /** Half the width, half the depth, and the height. */
 interface Extent {
@@ -27,7 +27,7 @@ interface Extent {
   readonly h: number;
 }
 
-type Build = (mesh: Mesh, frame: Frame, size: Extent) => void;
+type Build = (mesh: Shapes, frame: Frame, size: Extent) => void;
 
 /** From the left, the back and the ground, as shares of the size, from 0 to 1. */
 type Part = readonly [
@@ -37,7 +37,7 @@ type Part = readonly [
   front: number,
   from: number,
   to: number,
-  color: Color,
+  color: Paint,
 ];
 
 const parts =
@@ -61,7 +61,7 @@ const together =
 
 /** A top on four legs. */
 const legs =
-  (color: Color, top = 0.05): Build =>
+  (color: Paint, top = 0.05): Build =>
   (mesh, frame, { w, d, h }) => {
     const leg = Math.min(0.03, w, d);
     mesh.box(frame, [-w, h - top, -d], [w, h, d], color);
@@ -73,11 +73,11 @@ const legs =
   };
 
 const cylinder =
-  (color: Color, from: number, to: number, below = 1, above = below): Build =>
+  (color: Paint, from: number, to: number, below = 1, above = below): Build =>
   (mesh, frame, { w, h }) =>
     mesh.round(frame, [0, 0], [from * h, to * h], [below * w, above * w], color, 20);
 
-const block = (color: Color): Build => parts([0, 1, 0, 1, 0, 1, color]);
+const block = (color: Paint): Build => parts([0, 1, 0, 1, 0, 1, color]);
 
 const stairs: Build = (mesh, frame, { w, d, h }) => {
   const steps = 14;
@@ -170,7 +170,7 @@ const swing: Build = (mesh, frame, { w, d, h }) => {
   }
 };
 
-const basin = (color: Color, water: Color): Build =>
+const basin = (color: Paint, water: Paint): Build =>
   parts(
     [0, 1, 0, 0.1, 0, 1, color],
     [0, 1, 0.9, 1, 0, 1, color],
@@ -304,7 +304,7 @@ const BUILDS: Readonly<Record<ObjectKind, Build>> = {
   post: block(WOOD),
 };
 
-export function buildObject(mesh: Mesh, object: PlanObject, height: number): void {
+export function buildObject(mesh: Shapes, object: PlanObject, height: number): void {
   const frame = new Frame(object.x, object.y, object.angle);
   BUILDS[object.kind](mesh, frame, { w: object.width / 2, d: object.depth / 2, h: height });
 }

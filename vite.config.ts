@@ -47,6 +47,8 @@ export default defineConfig({
     manifest: "manifest.json",
     modulePreload: false,
     reportCompressedSize: false,
+    // Those of the libraries want to be named wherever their code goes.
+    license: { fileName: "licenses.md" },
     rolldownOptions: {
       input: {
         areas: path("./frontend/src/entries/areas.ts"),

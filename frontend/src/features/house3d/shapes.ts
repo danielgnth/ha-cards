@@ -1,7 +1,9 @@
+import { BufferGeometry, Float32BufferAttribute, ShapeUtils, Vector2, Vector3 } from "three";
 import type { PlanPoint } from "#shared/domain";
-import { cross, normalize, subtract, type Vec3 } from "./vector";
 
-export type Color = readonly [red: number, green: number, blue: number, alpha?: number];
+export type Vec3 = readonly [x: number, y: number, z: number];
+/** In the linear space that three.js calculates with. */
+export type Paint = readonly [red: number, green: number, blue: number, alpha?: number];
 
 /**
  * How a wall gets out of the way when one looks into a floor: an outer wall while one looks at it
@@ -11,8 +13,6 @@ export type Yielding = readonly [x: number, z: number];
 export const ALWAYS_STANDS: Yielding = [0, 0];
 export const ALWAYS_YIELDS: Yielding = [9, 0];
 
-/** Position, normal, color, where its light comes from, how it yields. */
-export const FLOATS_PER_VERTEX = 14;
 /** How far from a surface its light is looked up, so that it is not inside a wall. */
 const OFF_SURFACE = 0.12;
 
@@ -56,33 +56,59 @@ export interface Place {
 }
 
 /** Triangles in the making. */
-export class Mesh {
-  private readonly data: number[] = [];
+export class Shapes {
+  private readonly positions: number[] = [];
+  private readonly normals: number[] = [];
+  private readonly paints: number[] = [];
+  private readonly lights: number[] = [];
+  private readonly yields: number[] = [];
   yielding: Yielding = ALWAYS_STANDS;
   /** Where light is looked up for all that follows, such as inside for the panes of a window. */
   litFrom: readonly [x: number, z: number] | null = null;
   /** How high the ground is below all that follows. */
   lift = 0;
 
-  get vertices(): Float32Array {
-    return new Float32Array(this.data);
+  /** How many corners all triangles have together. */
+  get count(): number {
+    return this.positions.length / 3;
+  }
+
+  /** All corners, one after the other. */
+  get corners(): readonly number[] {
+    return this.positions;
+  }
+
+  /** For the graphics card. `litFrom` and `yields` are for our own materials. */
+  geometry(): BufferGeometry {
+    const geometry = new BufferGeometry();
+    const attributes = {
+      position: new Float32BufferAttribute(this.positions, 3),
+      normal: new Float32BufferAttribute(this.normals, 3),
+      color: new Float32BufferAttribute(this.paints, 4),
+      litFrom: new Float32BufferAttribute(this.lights, 2),
+      yields: new Float32BufferAttribute(this.yields, 2),
+    };
+    for (const [name, attribute] of Object.entries(attributes)) {
+      geometry.setAttribute(name, attribute);
+    }
+    return geometry;
   }
 
   /** Its corners counterclockwise, as seen from outside. */
-  polygon(corners: readonly Vec3[], color: Color): void {
+  polygon(corners: readonly Vec3[], paint: Paint): void {
     const [a, b, c] = corners;
     if (!a || !b || !c) return;
-    const normal = normalize(cross(subtract(b, a), subtract(c, a)));
+    const normal = normalOf(a, b, c);
     for (let i = 1; i < corners.length - 1; i++) {
       for (const corner of [a, corners[i], corners[i + 1]]) {
-        if (corner) this.vertex(corner, normal, color);
+        if (corner) this.vertex(corner, normal, paint);
       }
     }
   }
 
   /** A triangle of something round, whose corners know where it faces. */
-  smooth(corners: readonly (readonly [at: Vec3, normal: Vec3])[], color: Color): void {
-    for (const [at, normal] of corners) this.vertex(at, normal, color);
+  smooth(corners: readonly (readonly [at: Vec3, normal: Vec3])[], paint: Paint): void {
+    for (const [at, normal] of corners) this.vertex(at, normal, paint);
   }
 
   /** From one corner to the opposite one. */
@@ -90,16 +116,16 @@ export class Mesh {
     frame: Place,
     [x0, y0, z0]: Vec3,
     [x1, y1, z1]: Vec3,
-    color: Color,
-    top: Color = color,
+    paint: Paint,
+    top: Paint = paint,
   ): void {
     if (x1 - x0 < 1e-4 || y1 - y0 < 1e-4 || z1 - z0 < 1e-4) return;
     const p = (x: number, y: number, z: number): Vec3 => frame.at(x, y, z);
     this.polygon([p(x0, y1, z0), p(x0, y1, z1), p(x1, y1, z1), p(x1, y1, z0)], top);
-    this.polygon([p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1)], color);
-    this.polygon([p(x1, y0, z0), p(x0, y0, z0), p(x0, y1, z0), p(x1, y1, z0)], color);
-    this.polygon([p(x0, y0, z0), p(x0, y0, z1), p(x0, y1, z1), p(x0, y1, z0)], color);
-    this.polygon([p(x1, y0, z1), p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1)], color);
+    this.polygon([p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1)], paint);
+    this.polygon([p(x1, y0, z0), p(x0, y0, z0), p(x0, y1, z0), p(x1, y1, z0)], paint);
+    this.polygon([p(x0, y0, z0), p(x0, y0, z1), p(x0, y1, z1), p(x0, y1, z0)], paint);
+    this.polygon([p(x1, y0, z1), p(x1, y0, z0), p(x1, y1, z0), p(x1, y1, z1)], paint);
   }
 
   /** Round, or a cone if both radii differ. */
@@ -108,7 +134,7 @@ export class Mesh {
     [x, z]: readonly [number, number],
     [from, to]: readonly [number, number],
     [below, above]: readonly [number, number],
-    color: Color,
+    paint: Paint,
     sides = 14,
   ): void {
     const corner = (i: number, y: number, radius: number): Vec3 => {
@@ -120,16 +146,16 @@ export class Mesh {
       const low = [corner(i + 1, from, below), corner(i, from, below)];
       const high = [corner(i, to, above), corner(i + 1, to, above)];
       // The point of a cone has no area, so its triangle begins at the other end.
-      if (below > 0 && above > 0) this.polygon([...low, ...high], color);
-      else if (above > 0) this.polygon([corner(i, from, below), ...high], color);
-      else this.polygon([...low, corner(i, to, above)], color);
+      if (below > 0 && above > 0) this.polygon([...low, ...high], paint);
+      else if (above > 0) this.polygon([corner(i, from, below), ...high], paint);
+      else this.polygon([...low, corner(i, to, above)], paint);
       top.unshift(corner(i, to, above));
     }
-    if (above > 0) this.polygon(top, color);
+    if (above > 0) this.polygon(top, paint);
   }
 
   /** A ball that is a little angular, for the crowns of trees. */
-  ball(frame: Frame, [x, y, z]: Vec3, radius: number, color: Color, sides = 9): void {
+  ball(frame: Frame, [x, y, z]: Vec3, radius: number, paint: Paint, sides = 9): void {
     const rings = 5;
     const point = (ring: number, i: number): Vec3 => {
       const up = (ring / rings) * Math.PI;
@@ -148,17 +174,17 @@ export class Mesh {
         const b = point(ring, i + 1);
         const c = point(ring + 1, i + shift);
         const d = point(ring + 1, i - 1 + shift);
-        this.polygon([b, a, c], color);
-        this.polygon([a, d, c], color);
+        this.polygon([b, a, c], paint);
+        this.polygon([a, d, c], paint);
       }
     }
   }
 
   /** A level area with an outline of any shape, and its edge down to the ground. */
-  slab(outline: readonly PlanPoint[], from: number, to: number, color: Color, edge = color): void {
+  slab(outline: readonly PlanPoint[], from: number, to: number, paint: Paint, edge = paint): void {
     const corners = clockwise(outline);
     for (const triangle of triangles(corners)) {
-      this.polygon(triangle.map(({ x, y }): Vec3 => [x, to, y]).reverse(), color);
+      this.polygon(triangle.map(({ x, y }): Vec3 => [x, to, y]).reverse(), paint);
     }
     if (to - from < 1e-4) return;
     corners.forEach((a, i) => {
@@ -175,68 +201,39 @@ export class Mesh {
     });
   }
 
-  private vertex(at: Vec3, normal: Vec3, [red, green, blue, alpha = 1]: Color): void {
-    const [lightX, lightZ] = this.litFrom ?? [
-      at[0] + normal[0] * OFF_SURFACE,
-      at[2] + normal[2] * OFF_SURFACE,
-    ];
+  private vertex(at: Vec3, normal: Vec3, [red, green, blue, alpha = 1]: Paint): void {
     const [x, y, z] = at;
-    this.data.push(
-      x,
-      y + this.lift,
-      z,
-      ...normal,
-      red,
-      green,
-      blue,
-      alpha,
-      lightX,
-      lightZ,
-      ...this.yielding,
+    this.positions.push(x, y + this.lift, z);
+    this.normals.push(...normal);
+    this.paints.push(red, green, blue, alpha);
+    this.lights.push(
+      ...(this.litFrom ?? [x + normal[0] * OFF_SURFACE, z + normal[2] * OFF_SURFACE]),
     );
+    this.yields.push(...this.yielding);
   }
 }
 
-const turn = (a: PlanPoint, b: PlanPoint, c: PlanPoint): number =>
-  (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+const first = new Vector3();
+const second = new Vector3();
+
+function normalOf(a: Vec3, b: Vec3, c: Vec3): Vec3 {
+  first.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  second.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+  return first.cross(second).normalize().toArray();
+}
 
 /** As seen from above, where y points down. */
 function clockwise(outline: readonly PlanPoint[]): PlanPoint[] {
-  const area = outline.reduce((sum, a, i) => {
-    const b = outline[(i + 1) % outline.length] ?? a;
-    return sum + a.x * b.y - b.x * a.y;
-  }, 0);
-  return area > 0 ? [...outline] : [...outline].reverse();
+  return ShapeUtils.isClockWise(flat(outline)) ? [...outline].reverse() : [...outline];
 }
 
-/** Cuts off one corner after the other that has no other corner inside. */
+/** An area of any shape in triangles, clockwise as seen from above. */
 export function triangles(outline: readonly PlanPoint[]): PlanPoint[][] {
-  const left = clockwise(outline);
-  const result: PlanPoint[][] = [];
-  while (left.length >= 3) {
-    const count = left.length;
-    const ear = left.findIndex((b, i) => {
-      const a = left[(i + count - 1) % count];
-      const c = left[(i + 1) % count];
-      return (
-        a !== undefined &&
-        c !== undefined &&
-        turn(a, b, c) > 1e-9 &&
-        !left.some((p) => p !== a && p !== b && p !== c && isInside(p, a, b, c))
-      );
-    });
-    // Only corners in line are left, or the outline crosses itself.
-    const at = Math.max(ear, 0);
-    const corner = [left[(at + count - 1) % count], left[at], left[(at + 1) % count]];
-    if (ear >= 0) result.push(corner.filter((p) => p !== undefined));
-    left.splice(at, 1);
-  }
-  return result;
+  const corners = clockwise(outline);
+  return ShapeUtils.triangulateShape(flat(corners), []).map((triangle) =>
+    clockwise(triangle.flatMap((i) => corners[i] ?? [])),
+  );
 }
 
-/** Whether another corner is in the way, also right on the edge. */
-const isInside = (p: PlanPoint, a: PlanPoint, b: PlanPoint, c: PlanPoint): boolean =>
-  ![a, b, c].some(({ x, y }) => Math.hypot(x - p.x, y - p.y) < 1e-6) &&
-  turn(a, b, p) >= 0 &&
-  turn(b, c, p) >= 0 &&
-  turn(c, a, p) >= 0;
+const flat = (outline: readonly PlanPoint[]): Vector2[] =>
+  outline.map(({ x, y }) => new Vector2(x, y));
