@@ -20,7 +20,7 @@ import "./preview";
 const PREVIEW_DELAY_MS = 150;
 
 interface Notice {
-  readonly type: "success" | "error";
+  readonly type: "saved" | "success" | "error";
   readonly text: string;
 }
 
@@ -89,6 +89,12 @@ export class RoomPanelsEditor extends LitElement {
       small {
         color: var(--secondary-text-color);
         font-size: 12px;
+      }
+      .saved {
+        align-self: center;
+        padding: 0 8px;
+        color: var(--success-color);
+        font-weight: 500;
       }
       .unsaved {
         color: var(--warning-color);
@@ -316,7 +322,9 @@ export class RoomPanelsEditor extends LitElement {
               ? html`<ha-button class="discard" appearance="plain" @click=${this.discard}>
                   ${texts.discard}
                 </ha-button>`
-              : nothing
+              : notice?.type === "saved"
+                ? html`<span class="saved" role="status">${notice.text}</span>`
+                : nothing
           }
           ${
             draft.slug
@@ -332,7 +340,7 @@ export class RoomPanelsEditor extends LitElement {
               : nothing
           }
         </div>
-        ${notice ? html`<ha-alert alert-type=${notice.type}>${notice.text}</ha-alert>` : nothing}
+        ${notice && notice.type !== "saved" ? html`<ha-alert alert-type=${notice.type}>${notice.text}</ha-alert>` : nothing}
         ${
           address
             ? html`<p>
@@ -374,7 +382,7 @@ export class RoomPanelsEditor extends LitElement {
       const isOpen = await this.workspace.save();
       // Somebody may have gone on typing.
       const isSaved = isOpen && !this.workspace.isChanged(this.workspace.selected);
-      if (isSaved) this.notice = { type: "success", text: this.texts.saved };
+      if (isSaved) this.notice = { type: "saved", text: this.texts.saved };
     });
   }
 

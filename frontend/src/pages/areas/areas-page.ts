@@ -1,4 +1,5 @@
 import {
+  mdiCheck,
   mdiGarage,
   mdiHomeOutline,
   mdiLightbulbOutline,
@@ -61,9 +62,11 @@ import "#features/drawing-import";
 import "#features/map-import";
 import "#features/house-overview";
 import "#features/plan-editor";
-import "#features/plan-editor";
 import "#features/plugins";
 import "#features/schedules";
+
+/** How long it says that everything is saved. */
+const SAVED_TIME = 4000;
 
 type SectionTab = "plan" | "schedules" | "plugins";
 type ViewDimension = "2d" | "3d";
@@ -162,6 +165,16 @@ export class RoomPanelsAreas extends LitElement {
         gap: 8px;
         margin-left: auto;
         padding: 6px 0;
+      }
+      .done {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 36px;
+        color: var(--ba-ok);
+        font-size: 13px;
+        font-weight: 500;
+        --rp-icon-size: 18px;
       }
       .unsaved-dot {
         color: var(--ba-warn);
@@ -487,7 +500,7 @@ export class RoomPanelsAreas extends LitElement {
       <div class="shell ${isEditing ? "editing" : ""}">
         ${this.renderHeader()}
         ${store?.hasConflict ? this.renderConflictBanner() : nothing}
-        ${this.notice ? html`<div class="banner ${this.notice.kind === "ok" ? "ok-box" : "err-box"}">${this.notice.text}</div>` : nothing}
+        ${this.notice?.kind === "err" ? html`<div class="banner err-box" role="alert">${this.notice.text}</div>` : nothing}
         ${
           !snapshot || !house
             ? html`<div class="loading">…</div>`
@@ -528,15 +541,7 @@ export class RoomPanelsAreas extends LitElement {
 
   private renderHeader(): TemplateResult {
     const { texts, store } = this;
-    const hasChanges = Boolean(store?.hasChanges);
-    const canUndo = Boolean(store?.canUndo);
-    const canRedo = Boolean(store?.canRedo);
-    const hasUndoHistory = Boolean(store?.hasUndoHistory);
-    const isSaving = Boolean(store?.isSaving);
     const showSchedules = Boolean(store?.house?.plugins.includes("schedules"));
-    // The bar above the drawing has these buttons as well.
-    const isDrawing = this.tab === "plan" && this.mode === "edit";
-
     return html`
       <header>
         <div class="brand">
@@ -560,45 +565,51 @@ export class RoomPanelsAreas extends LitElement {
             ${texts.tab_plugins}
           </button>
         </nav>
-        ${
-          hasChanges || ((hasUndoHistory || canRedo) && !isDrawing)
-            ? html`
-                <div class="header-actions">
-                  ${hasChanges ? html`<span class="unsaved-dot">${texts.unsaved}</span>` : nothing}
-                  ${
-                    (hasUndoHistory || canRedo) && !isDrawing
-                      ? html`
-                          <button class="btn-ghost" ?disabled=${!canUndo} @click=${this.undo}>
-                            <rp-icon .path=${mdiUndo}></rp-icon>${texts.undo}
-                          </button>
-                          <button
-                            class="btn-ghost"
-                            ?disabled=${!canRedo}
-                            aria-label=${texts.ed_redo}
-                            @click=${this.redo}
-                          >
-                            <rp-icon .path=${mdiRedo}></rp-icon>
-                          </button>
-                        `
-                      : nothing
-                  }
-                  ${
-                    hasChanges
-                      ? html`
-                          <button class="btn-ghost" ?disabled=${isSaving} @click=${this.discard}>
-                            ${texts.discard}
-                          </button>
-                          <button class="btn-primary" ?disabled=${isSaving} @click=${this.save}>
-                            ${texts.save}
-                          </button>
-                        `
-                      : nothing
-                  }
-                </div>
-              `
-            : nothing
-        }
+        <div class="header-actions">
+          ${this.renderState()} ${this.renderHistory()} ${this.renderSave()}
+        </div>
       </header>
+    `;
+  }
+
+  /** Said where one has just pressed the button, so that nothing on the page moves. */
+  private renderState(): TemplateResult | typeof nothing {
+    const { notice, store, texts } = this;
+    if (notice?.kind === "ok")
+      return html`<span class="done" role="status"><rp-icon .path=${mdiCheck}></rp-icon>${notice.text}</span>`;
+    return store?.hasChanges ? html`<span class="unsaved-dot">${texts.unsaved}</span>` : nothing;
+  }
+
+  private renderHistory(): TemplateResult | typeof nothing {
+    const { store, texts } = this;
+    // The bar above the drawing has these buttons as well.
+    const isDrawing = this.tab === "plan" && this.mode === "edit";
+    if (isDrawing || !store?.hasUndoHistory) return nothing;
+    return html`
+      <button class="btn-ghost" ?disabled=${!store.canUndo} @click=${this.undo}>
+        <rp-icon .path=${mdiUndo}></rp-icon>${texts.undo}
+      </button>
+      <button
+        class="btn-ghost"
+        ?disabled=${!store.canRedo}
+        aria-label=${texts.ed_redo}
+        @click=${this.redo}
+      >
+        <rp-icon .path=${mdiRedo}></rp-icon>
+      </button>
+    `;
+  }
+
+  private renderSave(): TemplateResult | typeof nothing {
+    const { store, texts } = this;
+    if (!store?.hasChanges) return nothing;
+    return html`
+      <button class="btn-ghost" ?disabled=${store.isSaving} @click=${this.discard}>
+        ${texts.discard}
+      </button>
+      <button class="btn-primary" ?disabled=${store.isSaving} @click=${this.save}>
+        ${texts.save}
+      </button>
     `;
   }
 
@@ -1328,7 +1339,11 @@ export class RoomPanelsAreas extends LitElement {
     void this.attempt(async () => {
       const ok = await this.store?.save(overwrite);
       if (ok && !this.store?.hasChanges) {
-        this.notice = { kind: "ok", text: this.texts.saved };
+        const notice: Notice = { kind: "ok", text: this.texts.saved };
+        this.notice = notice;
+        window.setTimeout(() => {
+          if (this.notice === notice) this.notice = undefined;
+        }, SAVED_TIME);
       }
     });
   }

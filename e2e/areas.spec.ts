@@ -604,7 +604,13 @@ test("turns the grid so that a house lies straight on it", async ({ page }, test
     .click();
   await expect(areas(page).getByLabel("Direction of the grid (°)")).toHaveValue("-24");
   await page.screenshot({ path: testInfo.outputPath("after.png") });
+  // Saying that it is saved must not move anything.
+  const editor = areas(page).locator("rp-plan-editor");
+  const before = await editor.boundingBox();
   await button(page, "Save").click();
+  await expect(areas(page).getByRole("status")).toHaveText("Saved.");
+  await page.screenshot({ path: testInfo.outputPath("saved.png") });
+  expect(await editor.boundingBox()).toEqual(before);
   await expect(areas(page).getByText("Unsaved changes")).toHaveCount(0);
   const saved = (await snapshot(page)).house as { north: number; buildings: { angle?: number }[] };
   expect(saved.north).toBe(24);
