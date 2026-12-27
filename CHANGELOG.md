@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.8.0](https://github.com/danielgnth/ha-cards/compare/v0.7.0...v0.8.0) (2026-12-27)
+
+### Features
+
+* **areas:** build the house from walls, floors and roofs, and see it in three dimensions ([8adb104](https://github.com/danielgnth/ha-cards/commit/8adb1043b85a455d54bc1c1dd9758ce423b9a39e))
+* **areas:** describe the house once in Better Areas, and schedule heating and shutters ([6b835f5](https://github.com/danielgnth/ha-cards/commit/6b835f5cd223a317a62ee2fcf980ded8daef39a1))
+* **areas:** draw the house from maps or from the drawing of an architect ([cf51e05](https://github.com/danielgnth/ha-cards/commit/cf51e0510cb846520c5e7ceabae11b970a6ea9b7))
+* **areas:** keep houses next door whole, and the sun far enough away ([92f62e0](https://github.com/danielgnth/ha-cards/commit/92f62e02785db3b2a922ff6e3c12e961c0954deb))
+* **areas:** put several lamps on the same switch ([6c8ccad](https://github.com/danielgnth/ha-cards/commit/6c8ccad6b7d770f773ccf58c04541c14913650a7))
+* **areas:** show the way of the sun over the house, and draw while time goes on ([22f7111](https://github.com/danielgnth/ha-cards/commit/22f71110bdc4d098204c5c506c76fa991eb4f9a5))
+* **areas:** stairs in every shape, openings in floors, and chimneys through the whole house ([71ac419](https://github.com/danielgnth/ha-cards/commit/71ac419110868db929f666f4b2b59f486dc2d56e))
+* **areas:** turn the grid, and put a house from a map straight on it ([aede8a6](https://github.com/danielgnth/ha-cards/commit/aede8a6aa24302c37fefefb5cae06be0cfe62c7c))
+* **lights:** draw a floor plan, and switch lights where they are ([1cbdd52](https://github.com/danielgnth/ha-cards/commit/1cbdd523532777334e90564f23fe81d2c7a8ed45))
+* **notifications:** choose how loud a display speaks ([edc74ff](https://github.com/danielgnth/ha-cards/commit/edc74ff32af9bdea057b235f422a954ab4698081))
+* turn the screens of Shelly Wall Displays on and off, and place panels on the plan ([88494d9](https://github.com/danielgnth/ha-cards/commit/88494d9afa2b92d6c5ede58194930aaa4a066646))
+
+### Bug Fixes
+
+* **areas:** keep a house and what is around it together, and lamps in their rooms ([8b93f0a](https://github.com/danielgnth/ha-cards/commit/8b93f0a694126999e9a11b70c25f1b87ad81e9b9))
+* **areas:** only darken walls where they meet the real ground ([5725560](https://github.com/danielgnth/ha-cards/commit/572556083360910fec2db2e4ebe7a13c0fbf1597))
+* **areas:** turn a garden without a house correctly, and say more reliably what is saved ([98853d4](https://github.com/danielgnth/ha-cards/commit/98853d4f785ca13e4671644813c5cabeb9e4ccbe))
+* **editor:** follow in the preview after the editor was in the background ([9270339](https://github.com/danielgnth/ha-cards/commit/9270339365339f3fb9e8234b14c31bbe57ad021a))
+* ignore taps on a room that is about to give way to another ([d35f6a8](https://github.com/danielgnth/ha-cards/commit/d35f6a83094b190330e4470ae85b101a8e884264))
+* **lights:** keep every light of a floor plan within reach ([f3d9710](https://github.com/danielgnth/ha-cards/commit/f3d9710dcca08c7c39605ff9723b6729a6253612))
+* **notifications:** keep one that arrives just as the one before ends ([2411774](https://github.com/danielgnth/ha-cards/commit/24117741e35200d160d69a9dfce856f6a3fef167))
+* say that it is saved next to the button, without moving the page ([1fe282e](https://github.com/danielgnth/ha-cards/commit/1fe282e4192e4ba017560fbd64e28b224a1a5c89))
+* **status:** only call the house safe if that is sure ([f83a9c2](https://github.com/danielgnth/ha-cards/commit/f83a9c2e459a1f60e1dcc19487de512f19b01184))
+* stay in the editor while a room is saved, instead of jumping to the overview ([be252c0](https://github.com/danielgnth/ha-cards/commit/be252c0cf45a5e527b0e55e57a6cfeecb2680e6f))
+
 ## [0.7.0](https://github.com/danielgnth/ha-cards/compare/v0.6.0...v0.7.0) (2026-12-25)
 
 ### Features
