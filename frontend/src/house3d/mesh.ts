@@ -61,6 +61,8 @@ export class Mesh {
   yielding: Yielding = ALWAYS_STANDS;
   /** Where light is looked up for all that follows, such as inside for the panes of a window. */
   litFrom: readonly [x: number, z: number] | null = null;
+  /** How high the ground is below all that follows. */
+  lift = 0;
 
   get vertices(): Float32Array {
     return new Float32Array(this.data);
@@ -76,6 +78,11 @@ export class Mesh {
         if (corner) this.vertex(corner, normal, color);
       }
     }
+  }
+
+  /** A triangle of something round, whose corners know where it faces. */
+  smooth(corners: readonly (readonly [at: Vec3, normal: Vec3])[], color: Color): void {
+    for (const [at, normal] of corners) this.vertex(at, normal, color);
   }
 
   /** From one corner to the opposite one. */
@@ -173,7 +180,20 @@ export class Mesh {
       at[0] + normal[0] * OFF_SURFACE,
       at[2] + normal[2] * OFF_SURFACE,
     ];
-    this.data.push(...at, ...normal, red, green, blue, alpha, lightX, lightZ, ...this.yielding);
+    const [x, y, z] = at;
+    this.data.push(
+      x,
+      y + this.lift,
+      z,
+      ...normal,
+      red,
+      green,
+      blue,
+      alpha,
+      lightX,
+      lightZ,
+      ...this.yielding,
+    );
   }
 }
 
@@ -214,5 +234,9 @@ export function triangles(outline: readonly PlanPoint[]): PlanPoint[][] {
   return result;
 }
 
+/** Whether another corner is in the way, also right on the edge. */
 const isInside = (p: PlanPoint, a: PlanPoint, b: PlanPoint, c: PlanPoint): boolean =>
-  turn(a, b, p) > 0 && turn(b, c, p) > 0 && turn(c, a, p) > 0;
+  ![a, b, c].some(({ x, y }) => Math.hypot(x - p.x, y - p.y) < 1e-6) &&
+  turn(a, b, p) >= 0 &&
+  turn(b, c, p) >= 0 &&
+  turn(c, a, p) >= 0;

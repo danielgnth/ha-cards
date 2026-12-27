@@ -108,7 +108,7 @@ export function addBuilding(
 export function updateBuilding(
   house: House,
   buildingId: string,
-  patch: Partial<Pick<Building, "name" | "kind" | "roof">>,
+  patch: Partial<Pick<Building, "name" | "kind" | "roof" | "elevation">>,
 ): House {
   return {
     ...house,
@@ -224,6 +224,16 @@ export function updatePlanMeta(
   patch: Partial<Pick<Plan, "name" | "floor" | "level" | "height">>,
 ): House {
   return updatePlan(house, planId, (plan) => ({ ...plan, ...patch }));
+}
+
+/** Takes all openings off a plan. Those that are linked to something stay, without a place. */
+export function removePlacesOn(house: House, planId: string): House {
+  const openings = house.openings.flatMap((opening) => {
+    if (opening.place?.plan !== planId) return [opening];
+    const { place: _removed, ...rest } = opening;
+    return rest.contact || rest.shutter || rest.name ? [rest] : [];
+  });
+  return { ...house, openings };
 }
 
 /** Removes a floor, and its building with the last one. Its openings stay, without a place. */

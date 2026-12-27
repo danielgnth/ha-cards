@@ -15,6 +15,8 @@ export type RoofVariant = "porch" | "carport";
 export type OutdoorsVariant =
   | { readonly kind: "ground"; readonly ground: GroundKind; readonly mode: GroundDrawMode }
   | { readonly kind: "balcony" }
+  /** How high the ground is. */
+  | { readonly kind: "height" }
   | { readonly kind: "object"; readonly object: ObjectKind };
 
 export interface EditorToolState {
@@ -52,6 +54,7 @@ export type EditorSelection =
   | { readonly kind: "item"; readonly id: string; readonly justPlaced?: boolean }
   | { readonly kind: "object"; readonly id: string }
   | { readonly kind: "roof"; readonly id: string }
+  | { readonly kind: "ground"; readonly id: string }
   | { readonly kind: "building"; readonly id: string };
 
 export function openingKindOfDoor(variant: DoorVariant): {

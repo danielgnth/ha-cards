@@ -568,6 +568,15 @@ export class AreasEditorToolbar extends LitElement {
                 </button>
               `;
             })}
+            <button
+              class="tile"
+              title=${texts.ed_ground_height}
+              aria-pressed=${toolState.active === "outdoors" && toolState.outdoors.kind === "height"}
+              @click=${this.pickHeight}
+            >
+              ${renderHeightPreview()}
+              <span class="tile-label">${texts.ed_ground_height_short}</span>
+            </button>
           </div>
         </div>
 
@@ -733,6 +742,11 @@ export class AreasEditorToolbar extends LitElement {
     });
   }
 
+  private pickHeight(): void {
+    this.openFlyout = undefined;
+    this.emitToolState({ ...this.toolState, active: "outdoors", outdoors: { kind: "height" } });
+  }
+
   private pickGround(event: Event): void {
     const ground = (event.currentTarget as HTMLElement).dataset["ground"] as GroundKind | undefined;
     if (!ground) return;
@@ -835,6 +849,14 @@ function renderBalconyPreview(): TemplateResult {
   return html`<svg viewBox="0 0 36 26" aria-hidden="true">
     <line x1="5" y1="7" x2="31" y2="7" stroke="currentColor" stroke-width="3"></line>
     <path d="M7 7 V20 H29 V7" fill="rgba(150,140,126,0.2)" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2"></path>
+  </svg>`;
+}
+
+/** A slope from the side, with a mark on it. */
+function renderHeightPreview(): TemplateResult {
+  return html`<svg viewBox="0 0 36 26" aria-hidden="true">
+    <path d="M3 21 C12 21 16 13 33 12" fill="none" stroke="#7f9d70" stroke-width="2"></path>
+    <path d="M18 3 L22 10 H14 Z" fill="currentColor"></path>
   </svg>`;
 }
 

@@ -289,6 +289,9 @@ def _visible_plans(source: list[Plan], can_read: Callable[[str], bool]) -> list[
     for plan in source:
         displayed = plan.copy()
         displayed["items"] = []
+        # Only the editor needs these.
+        displayed.pop("picture", None)
+        displayed.pop("ground", None)
         for item in plan["items"]:
             if not item["entity"] or not can_read(item["entity"]):
                 continue

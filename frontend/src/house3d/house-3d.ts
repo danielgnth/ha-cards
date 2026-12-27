@@ -6,18 +6,23 @@ import {
   buildingRoofs,
   type EntityStates,
   footprintOf,
+  type Ground,
+  groundOf,
   type House,
+  LEVEL,
   lightReachOutline,
   type Opening,
   onLot,
   type Plan,
   type PlanPoint,
+  type Surroundings,
   spotOfPart,
 } from "#domain";
 import { isOpeningOpen, lightLiveState, shutterClosedPercent } from "#floorplan";
 import { buttonReset, tokens } from "#ui";
 import { type Badge, badgesOf } from "./badges";
 import {
+  aboveGround,
   type Bounds,
   between,
   moved,
@@ -29,8 +34,9 @@ import {
   zoomed,
 } from "./camera";
 import { drawLightMap, type Lit, type MapArea } from "./light-map";
-import { type Batch, type Layer, Renderer } from "./renderer";
+import { type Batch, type Layer, Renderer, type Shot, type Terrain } from "./renderer";
 import { type RoofTouch, touchRoof } from "./roof-touch";
+import type { PlacedPart } from "./roofs";
 import {
   buildCeiling,
   buildOpenings,
@@ -38,10 +44,19 @@ import {
   contains,
   elevationOf,
   isOutdoors,
+  lowestAlong,
   type Meshes,
-  type PlacedPart,
+  type Stand,
 } from "./scene";
-import { sunOf } from "./sun";
+import { type SunPlace, skyOf, sunNow, sunOf } from "./sun";
+import {
+  type Backdrop,
+  buildNeighbours,
+  buildTerrain,
+  cutsOf,
+  drawGround,
+  HORIZON,
+} from "./terrain";
 import { project, type Vec3 } from "./vector";
 
 const INNER_WALLS = 1.15;
@@ -62,6 +77,9 @@ interface Stage {
 }
 
 type Roofs = ReturnType<typeof buildingRoofs>;
+
+/** What needs everything to be built again. */
+const BUILT = ["house", "planId", "chosenPart", "backdrop", "surroundings"] as const;
 
 /** From one floor to another. */
 interface Trip {
@@ -181,6 +199,11 @@ export class House3d extends LitElement {
   /** The building whose roof reacts to touches, with `roof-press`, `roof-drag` and `roof-drop`. */
   @property({ attribute: false }) roofId?: string | undefined;
   @property({ attribute: false }) chosenPart?: string | undefined;
+  /** What is around the house, as long as one does not look into a floor. */
+  @property({ attribute: false }) backdrop: Backdrop = "studio";
+  @property({ attribute: false }) surroundings?: Surroundings | null | undefined;
+  /** Another time than now. */
+  @property({ attribute: false }) sun?: SunPlace | undefined;
   @property({ attribute: false }) temperatureUnit = "°C";
   @property({ attribute: false }) unavailableText = "";
   @state() private hasFailed = false;
@@ -188,6 +211,8 @@ export class House3d extends LitElement {
 
   private renderer?: Renderer | undefined;
   private stages: Stage[] = [];
+  private ground: Ground = LEVEL;
+  private terrain?: Terrain | undefined;
   private bounds: Bounds = { center: [0, 0, 0], half: [1, 1, 1], radius: 10 };
   private pose?: Pose;
   private trip?: Trip | undefined;
@@ -229,11 +254,24 @@ export class House3d extends LitElement {
     return this.opened ? this.house : onLot(this.house);
   }
 
+  private get hasHorizon(): boolean {
+    return this.backdrop !== "studio" && !this.opened;
+  }
+
   protected override willUpdate(changed: PropertyValues<this>): void {
-    if (changed.has("house") || changed.has("states") || changed.has("planId")) {
+    const isMoved = changed.has("house") || changed.has("surroundings");
+    if (isMoved) this.ground = groundOf(this.house, this.surroundings);
+    if (isMoved || changed.has("states") || changed.has("planId")) {
       this.badges = this.roofId
         ? []
-        : badgesOf(this.shown, this.areas, this.states, this.opened, this.temperatureUnit);
+        : badgesOf(
+            this.shown,
+            this.areas,
+            this.states,
+            this.opened,
+            this.temperatureUnit,
+            this.ground,
+          );
     }
   }
 
@@ -264,8 +302,7 @@ export class House3d extends LitElement {
       this.hasFailed = true;
       return;
     }
-    if (isNew || changed.has("house") || changed.has("planId") || changed.has("chosenPart"))
-      this.build(this.renderer, changed);
+    if (isNew || BUILT.some((name) => changed.has(name))) this.build(this.renderer, changed);
     this.follow(this.renderer);
     this.redraw();
   }
@@ -276,24 +313,36 @@ export class House3d extends LitElement {
       for (const batch of batches) renderer.free(batch);
       if (lights) renderer.freeTexture(lights.texture);
     }
+    if (this.terrain) {
+      renderer.free(this.terrain.batch);
+      renderer.freeTexture(this.terrain.paint);
+      if (this.terrain.neighbours) renderer.free(this.terrain.neighbours);
+      this.terrain = undefined;
+    }
   }
 
   private build(renderer: Renderer, changed: PropertyValues<this>): void {
     this.clear(renderer);
     const { shown: house, opened } = this;
     const roofs = opened ? undefined : buildingRoofs(this.house, true);
+    const { ground } = this;
+    // Cellars may look out of the ground if it is not level.
     const plans = opened
       ? [opened]
-      : house.plans.filter((plan) => isOutdoors(plan) || plan.level >= 0);
+      : house.plans.filter((plan) => isOutdoors(plan) || plan.level >= 0 || !ground.isLevel);
     const onRoofs = roofs ? this.partsOn(house, roofs) : [];
+    const footprints = new Map(plans.map((plan) => [plan.id, footprintOf(plan)]));
+    const hasTerrain = !opened && (this.hasHorizon || !ground.isLevel);
     this.stages = plans.map((plan) => {
-      const footprint = footprintOf(plan);
+      const footprint = footprints.get(plan.id) ?? [];
+      const stand = { ground, hasTerrain, foot: opened ? 0 : this.footOf(plan, plans, footprint) };
       const built = buildPlan(
         plan,
         house.openings,
         footprint,
         roofs && (roofs.get(plan.id) ?? []),
         onRoofs.filter(({ spot }) => spot.planId === plan.id),
+        stand satisfies Stand,
       );
       return {
         plan,
@@ -305,9 +354,52 @@ export class House3d extends LitElement {
       };
     });
     this.bounds = boundsOf(house, plans, opened !== undefined);
+    if (hasTerrain) this.buildAround(renderer, house, plans, footprints);
     const ratio = this.clientWidth / (this.clientHeight || 1) || 1;
     const pose = poseOf(this.bounds, opened ? 0.95 : 0.5, ratio);
     if (!this.pose || changed.has("planId")) this.travel(pose);
+  }
+
+  /** How far the walls of the lowest floor have to go on, so that no building floats. */
+  private footOf(
+    plan: Plan,
+    plans: readonly Plan[],
+    footprint: readonly (readonly PlanPoint[])[],
+  ): number {
+    const isLowest = !plans.some((p) => p.building === plan.building && p.level < plan.level);
+    if (isOutdoors(plan) || !isLowest || this.ground.isLevel) return 0;
+    const lowest = Math.min(...footprint.map((outline) => lowestAlong(outline, this.ground)));
+    return Number.isFinite(lowest) ? Math.max(0, elevationOf(this.house, plan) - lowest + 0.3) : 0;
+  }
+
+  private buildAround(
+    renderer: Renderer,
+    house: House,
+    plans: readonly Plan[],
+    footprints: ReadonlyMap<string, readonly (readonly PlanPoint[])[]>,
+  ): void {
+    const { ground, hasHorizon, bounds, surroundings, backdrop } = this;
+    const [x, , y] = bounds.center;
+    const [halfX, , halfY] = bounds.half;
+    const area = {
+      x: x - halfX - 1,
+      y: y - halfY - 1,
+      width: 2 * halfX + 2,
+      height: 2 * halfY + 2,
+    };
+    const cuts = cutsOf(house, footprints, (plan) => elevationOf(this.house, plan));
+    const canvas = document.createElement("canvas");
+    drawGround(canvas, plans.find(isOutdoors), area);
+    this.terrain = {
+      batch: renderer.batch(buildTerrain(ground, area, cuts, hasHorizon)),
+      neighbours:
+        surroundings && hasHorizon
+          ? renderer.batch(buildNeighbours(surroundings, house.north))
+          : undefined,
+      paint: renderer.texture(canvas),
+      area,
+      fade: backdrop === "ground" ? [bounds.radius * 1.5, bounds.radius * 9] : [1e8, 2e8],
+    };
   }
 
   private partsOn(house: House, roofs: Roofs): PlacedPart[] {
@@ -330,8 +422,12 @@ export class House3d extends LitElement {
       const key = JSON.stringify([...now]);
       if (stage.moving?.key !== key) {
         for (const batch of stage.moving?.batches ?? []) renderer.free(batch);
-        const built = buildOpenings(plan, openings, stage.footprint, (opening) =>
-          this.stateOf(opening),
+        const built = buildOpenings(
+          plan,
+          openings,
+          stage.footprint,
+          (opening) => this.stateOf(opening),
+          this.ground,
         );
         stage.moving = { key, batches: upload(renderer, built) };
       }
@@ -407,7 +503,14 @@ export class House3d extends LitElement {
       canvas.width = wide;
       canvas.height = high;
     }
-    const { matrix, eye } = viewOf(pose, bounds, width / height);
+    const { hasHorizon } = this;
+    const view = viewOf(
+      hasHorizon ? aboveGround(pose, bounds, width / height, this.ground.at) : pose,
+      bounds,
+      width / height,
+      hasHorizon ? HORIZON : 0,
+    );
+    const { matrix, eye } = view;
     const layers = this.stages.flatMap((stage): Layer[] => {
       const { plan, fixed, moving, lights, area, shade } = stage;
       if (!moving || !lights) return [];
@@ -424,17 +527,30 @@ export class House3d extends LitElement {
     });
     const garden = layers.find((_, i) => this.stages[i]?.plan.building === null);
     const turnedBy = this.house.buildings.find(({ id }) => id === opened?.building)?.angle ?? 0;
-    const sun = sunOf(this.states.get("sun.sun"), this.house.north - turnedBy);
+    const state = this.states.get("sun.sun");
+    const sun = sunOf(
+      this.sun ?? sunNow(state),
+      this.house.north - turnedBy,
+      state?.state === "below_horizon",
+    );
     const inner = this.hasHighWalls && opened ? opened.height : INNER_WALLS;
-    renderer.draw(layers, garden, {
+    const shot: Shot = {
       view: matrix,
       eye,
+      from: view.from,
+      opening: [...view.forward, view.distance - bounds.radius * 0.85],
       heights: opened ? [opened.height, inner, FRONT_WALLS] : [0, 0, 0],
       sun: sun.direction,
       day: sun.day,
+      high: sun.high,
       center: bounds.center,
       radius: bounds.radius * 1.1,
-    });
+      sky:
+        hasHorizon && this.backdrop === "sky"
+          ? { look: view.look, seen: sun.seen, ...skyOf(sun) }
+          : undefined,
+    };
+    renderer.draw(layers, garden, shot, this.terrain);
     const elements = this.renderRoot.querySelectorAll<HTMLElement>(".badge");
     this.badges.forEach((badge, i) => {
       const element = elements[i];
@@ -455,6 +571,7 @@ export class House3d extends LitElement {
     return !this.stages.some(({ plan }) => {
       if (isOutdoors(plan)) return false;
       const top = elevationOf(this.house, plan) + plan.height;
+      if (top < y) return false;
       const outlines = footprintOf(plan);
       for (let away = 0.5; y + away * climb < top; away += 0.5) {
         const point = { x: x + eyeX * away, y: z + eyeZ * away };
@@ -472,7 +589,7 @@ export class House3d extends LitElement {
       ((event.clientX - left) / width) * 2 - 1,
       1 - ((event.clientY - top) / height) * 2,
     ]);
-    return touchRoof(this.house, building, ray, 2 * this.bounds.half[1] + 12);
+    return touchRoof(this.house, building, ray, this.bounds.center[1] + this.bounds.half[1] + 12);
   }
 
   private announceRoof(type: string, event: PointerEvent): boolean {
@@ -526,7 +643,7 @@ export class House3d extends LitElement {
     } else if (event.buttons > 1 || event.shiftKey) {
       this.pose = moved(this.pose, this.bounds, dx / height, dy / height);
     } else {
-      this.pose = turned(this.pose, -dx * 0.008, dy * 0.006);
+      this.pose = turned(this.pose, -dx * 0.008, dy * 0.006, this.hasHorizon);
     }
     this.pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     this.redraw();
@@ -599,17 +716,19 @@ function areaOf(plan: Plan): MapArea {
 }
 
 function boundsOf(house: House, plans: readonly Plan[], isOpen: boolean): Bounds {
-  const areas = plans.map(extentOf);
+  const areas = plans.length > 0 ? plans.map(extentOf) : [{ x: 0, y: 0, width: 10, height: 8 }];
   const left = Math.min(...areas.map(({ x }) => x));
   const top = Math.min(...areas.map(({ y }) => y));
   const right = Math.max(...areas.map(({ x, width }) => x + width));
   const bottom = Math.max(...areas.map(({ y, height }) => y + height));
-  const high = isOpen
-    ? 0.6
-    : Math.max(0, ...plans.map((plan) => elevationOf(house, plan) + plan.height));
-  const center: Vec3 = [(left + right) / 2, high / 2, (top + bottom) / 2];
-  const half: Vec3 = [(right - left) / 2, high / 2, (bottom - top) / 2];
-  return { center, half, radius: Math.max(2, Math.hypot(right - left, bottom - top, high) / 2) };
+  const above = plans.filter((plan) => !isOutdoors(plan) && plan.level >= 0);
+  const floors = above.map((plan) => elevationOf(house, plan));
+  const tops = above.map((plan) => elevationOf(house, plan) + plan.height);
+  const [low, high] = isOpen ? [0, 0.6] : [Math.min(0, ...floors), Math.max(0, ...tops)];
+  const center: Vec3 = [(left + right) / 2, (low + high) / 2, (top + bottom) / 2];
+  const half: Vec3 = [(right - left) / 2, (high - low) / 2, (bottom - top) / 2];
+  const size = Math.hypot(right - left, bottom - top, high - low);
+  return { center, half, radius: Math.max(2, size / 2) };
 }
 
 declare global {

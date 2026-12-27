@@ -1,9 +1,17 @@
 import { HOUSE_ACTIONS, PLAN_TAPS, STATUS_CHECKS } from "#domain";
-import { entitiesField, entityField, type Field, field, switchField, textField } from "./fields";
+import {
+  entitiesField,
+  entityField,
+  type Field,
+  field,
+  selectField,
+  switchField,
+  textField,
+} from "./fields";
 import { type DraftSection, type Sources, VISIBILITIES } from "./protocol.generated";
 import type { EditorTexts } from "./texts";
 
-export function look(section: DraftSection, texts: EditorTexts): Field[] {
+export function settings(section: DraftSection, texts: EditorTexts): Field[] {
   const fields: Field[] = [textField("name", "heading")];
   const choices = (name: "status" | "house_actions", values: readonly string[]) =>
     field(
@@ -58,13 +66,9 @@ export function look(section: DraftSection, texts: EditorTexts): Field[] {
       break;
     case "plan":
       fields.push(
-        field(
+        selectField(
           "tap",
-          {
-            select: {
-              options: PLAN_TAPS.map((value) => ({ value, label: texts[`plan_tap_${value}`] })),
-            },
-          },
+          PLAN_TAPS.map((value) => ({ value, label: texts[`plan_tap_${value}`] })),
           "plan_tap",
         ),
       );
@@ -73,17 +77,26 @@ export function look(section: DraftSection, texts: EditorTexts): Field[] {
   return fields;
 }
 
+const PLACES = ["left", "right", "top", "bottom"] as const;
+
+export const place = (texts: EditorTexts): Field =>
+  selectField(
+    "place",
+    PLACES.map((value) => ({ value, label: texts[value] })),
+  );
+
 export function visibility({ when }: DraftSection, texts: EditorTexts, sources: Sources): Field[] {
   const fields: Field[] = [
-    field("when", {
-      select: { options: VISIBILITIES.map((value) => ({ value, label: texts[`when_${value}`] })) },
-    }),
+    selectField(
+      "when",
+      VISIBILITIES.map((value) => ({ value, label: texts[`when_${value}`] })),
+    ),
   ];
   if (when && ["occupied", "in_use"].includes(when))
     fields.push(
-      field(
+      selectField(
         "condition_area",
-        { select: { options: sources.areas.map((a) => ({ value: a.id, label: a.name })) } },
+        sources.areas.map((a) => ({ value: a.id, label: a.name })),
         "area",
       ),
     );
@@ -93,6 +106,6 @@ export function visibility({ when }: DraftSection, texts: EditorTexts, sources: 
       field("start", { time: { no_second: true } }),
       field("end", { time: { no_second: true } }),
     );
-  fields.push(switchField("inverted"));
+  if (when && when !== "always") fields.push(switchField("inverted"));
   return fields;
 }

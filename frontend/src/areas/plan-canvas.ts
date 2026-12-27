@@ -10,17 +10,23 @@ import {
   distPlan,
   type EntityStates,
   findOpeningPlacement,
+  type Ground,
+  type GroundBox,
+  groundOf,
   type House,
   isIndoorRoom,
   isOutdoorsPlan,
+  LEVEL,
   neighborFloor,
   OBJECT_SIZES,
+  onLot,
   type Plan,
   type PlanPoint,
   type Point,
   planOpenings,
   type RoomFace,
   roundMm,
+  type Surroundings,
   snapBalconyToWall,
   snapGrid,
   snapObjectToWall,
@@ -39,6 +45,7 @@ import {
   renderGroundsLayer,
   renderItemsLayer,
   renderObjectsLayer,
+  renderPicture,
   renderRoofsLayer,
   renderRoomsAndFacesLayer,
   renderSelectionGrips,
@@ -46,12 +53,14 @@ import {
   renderUnderlaySvg,
   renderWallsAndOpeningsLayer,
 } from "./editor-canvas-render";
+import { renderContours, renderGroundPoints } from "./editor-ground";
 import {
   type EditorSelection,
   type EditorToolState,
   itemKindOfDevice,
   openingKindOfDoor,
 } from "./editor-types";
+import { addGroundPoint } from "./house-edits-ground";
 import {
   addBalconyToPlan,
   addGroundToPlan,
@@ -294,6 +303,42 @@ export class AreasPlanCanvas extends LitElement {
         stroke: var(--ba-pri);
         fill: rgba(3, 155, 229, 0.1);
       }
+      .contour {
+        fill: none;
+        stroke: var(--ba-sub);
+        stroke-width: 1;
+        opacity: 0.45;
+      }
+      .contour-text {
+        fill: var(--ba-sub);
+        opacity: 0.8;
+      }
+      .ground-point {
+        cursor: move;
+      }
+      .ground-hit {
+        fill: transparent;
+      }
+      .ground-mark {
+        fill: var(--ba-card);
+        stroke: var(--ba-fg);
+        stroke-width: 1.5;
+      }
+      .ground-point.selected .ground-mark {
+        fill: var(--ba-pri);
+        stroke: var(--ba-pri);
+      }
+      .ground-reach {
+        fill: rgba(3, 155, 229, 0.06);
+        stroke: var(--ba-pri);
+        stroke-width: 1.2;
+        stroke-dasharray: 4 4;
+        pointer-events: none;
+      }
+      .ground-text {
+        fill: var(--ba-fg);
+        font-weight: 500;
+      }
       .roof-ridge {
         stroke: var(--ba-sub);
         stroke-width: 1.1;
@@ -429,6 +474,7 @@ export class AreasPlanCanvas extends LitElement {
     `,
   ];
 
+  @property({ attribute: false }) surroundings?: Surroundings | null | undefined;
   @property({ attribute: false }) house!: House;
   @property({ attribute: false }) areas: readonly AreaInfo[] = [];
   @property({ attribute: false }) states: EntityStates = new Map();
@@ -486,6 +532,8 @@ export class AreasPlanCanvas extends LitElement {
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
+    if (changed.has("house") || changed.has("surroundings"))
+      this.ground = groundOf(onLot(this.house), this.surroundings);
     if (changed.has("planId") && this.planId !== this.fittedPlanId) {
       this.cancelActiveDrawing();
       this.fitToView();
@@ -498,8 +546,17 @@ export class AreasPlanCanvas extends LitElement {
     }
   }
 
+  private ground: Ground = LEVEL;
+
   private get plan(): Plan | undefined {
     return this.house?.plans.find((p) => p.id === this.planId);
+  }
+
+  /** A little more than what has been drawn. */
+  private groundBox(plan: Plan): GroundBox {
+    const view = { kind: "outdoors", planId: plan.id } as const;
+    const { x, y, width, height } = viewBounds(plan, view, this.house, true);
+    return { x0: x - 10, y0: y - 10, x1: x + width + 10, y1: y + height + 10 };
   }
 
   private get viewBox(): Box {
@@ -688,14 +745,17 @@ export class AreasPlanCanvas extends LitElement {
           </pattern>
         </defs>
         ${renderGridSvg(vb)}
+        ${renderPicture(plan)}
         ${renderUnderlaySvg(ctx.floorBelow)}
         ${renderGroundsLayer(plan, this.selection)}
+        ${isOutdoorsPlan(plan) ? renderContours(this.ground, this.groundBox(plan), px) : nothing}
         ${renderSilhouettesLayer(ctx.silhouettes, this.selection, px)}
         ${renderRoomsAndFacesLayer(ctx)}
         ${renderRoofsLayer(plan, this.selection)}
         ${renderObjectsLayer(plan, this.selection)}
         ${renderWallsAndOpeningsLayer(ctx)}
         ${renderItemsLayer(ctx)}
+        ${renderGroundPoints(plan, this.selection, px)}
         ${renderSelectionGrips(ctx)}
         ${renderGhostLayer(this.ghost, px)}
       </svg>
@@ -730,7 +790,8 @@ export class AreasPlanCanvas extends LitElement {
   private activeHintText(plan: Plan): string {
     const { texts, toolState } = this;
     if (this.typedLength) return `${this.typedLength} m ↵`;
-    if (this.bannerHint && (plan.walls ?? []).length === 0) return this.bannerHint;
+    if (this.bannerHint && !isOutdoorsPlan(plan) && (plan.walls ?? []).length === 0)
+      return this.bannerHint;
     if (toolState.active === "wall") {
       return toolState.wall === "outer_rect" ? texts.ed_rect_draw_hint : texts.ed_wall_draw_hint;
     }
@@ -911,6 +972,10 @@ export class AreasPlanCanvas extends LitElement {
       case "roof":
         this.selectAndDragRect("roof", id, world);
         break;
+      case "ground":
+        this.emitSelect({ kind: "ground", id });
+        this.beginDrag({ kind: "move-ground", id, startHouse: this.house });
+        break;
       case "building":
         this.emitSelect({ kind: "building", id });
         this.beginDrag({ kind: "move-building", id, startWorld: world, startHouse: this.house });
@@ -1013,6 +1078,8 @@ export class AreasPlanCanvas extends LitElement {
         return grip === "rect-rotate"
           ? { kind: "rect-rotate", target: sel.kind, id: sel.id, startHouse }
           : { kind: "rect-resize", target: sel.kind, id: sel.id, corner: extra, startHouse };
+      case "ground":
+        return { kind: "ground-reach", id: sel.id, startHouse };
       case "item":
         return grip === "cone-reach" || grip === "cone-angle" || grip === "circle-reach"
           ? { kind: grip, id: sel.id, startHouse }
@@ -1221,6 +1288,10 @@ export class AreasPlanCanvas extends LitElement {
       this.placeObjectAt(world, variant.object, free);
       return;
     }
+    if (variant.kind === "height") {
+      this.placeGroundPoint(world, free);
+      return;
+    }
     if (variant.kind === "balcony") {
       const balc = snapBalconyToWall(plan, world);
       if (!balc) return;
@@ -1249,6 +1320,15 @@ export class AreasPlanCanvas extends LitElement {
     }
     this.polyPoints = [...this.polyPoints, pt];
     this.ghost = { kind: "poly", points: this.polyPoints, end: pt };
+  }
+
+  private placeGroundPoint(world: Point, free: boolean): void {
+    const x = free ? roundMm(world[0]) : snapGrid(world[0]);
+    const y = free ? roundMm(world[1]) : snapGrid(world[1]);
+    const height = this.ground.at(x, y);
+    const { house, point } = addGroundPoint(this.house, this.planId, { x, y, height });
+    this.emitHouse(house);
+    this.emitSelect({ kind: "ground", id: point.id });
   }
 
   private commitGroundPolygon(): void {

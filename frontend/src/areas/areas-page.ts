@@ -7,7 +7,6 @@ import {
   mdiThermometer,
   mdiTreeOutline,
   mdiUndo,
-  mdiWall,
   mdiWindowClosedVariant,
 } from "@mdi/js";
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
@@ -51,10 +50,13 @@ import {
   setAlarmEntity,
   togglePlugin,
 } from "./house-edits";
+import type { MapResult } from "./house-edits-map";
 import { type HouseStore, sessionHouseStore } from "./house-store";
 import { areasStyles } from "./styles";
 import { type AreasTexts, areasErrorText, textsFor } from "./texts";
 import "./detail-panel";
+import "./drawing-import";
+import "./map-import";
 import "./overview-panel";
 import "./plan-editor";
 import "./plan-start";
@@ -227,11 +229,6 @@ export class RoomPanelsAreas extends LitElement {
       .plan-left {
         min-width: 0;
       }
-      .view-3d {
-        display: block;
-        width: 100%;
-        height: 540px;
-      }
       .tools {
         display: flex;
         flex-wrap: wrap;
@@ -272,9 +269,6 @@ export class RoomPanelsAreas extends LitElement {
         .shell.editing {
           padding: 0;
         }
-        .view-3d {
-          height: 360px;
-        }
       }
       .loading {
         padding: 40px 16px;
@@ -293,7 +287,9 @@ export class RoomPanelsAreas extends LitElement {
   @state() private dimension: ViewDimension = loadViewDimension();
   @state() private house3dLoaded = false;
   @state() private activePlanId = "";
-  @state() private hasHighWalls = false;
+  @state() private isMapOpen = false;
+  /** The floor that a drawing is taken over for. */
+  @state() private drawingFor?: string | undefined;
   /** The building whose roof is open, on top of the floor that was. */
   @state() private roofId?: string | undefined;
   @state() private initialEditorTool?: EditorTool;
@@ -318,7 +314,7 @@ export class RoomPanelsAreas extends LitElement {
     const before = this.source;
     this.source = source;
     if (!this.gateway && before?.connection !== source.connection) {
-      this.connectGateway(createHouseGateway(source.connection), source.connection);
+      this.connectGateway(this.gatewayTo(source), source.connection);
     }
     const languageChanged = before?.locale.language !== source.locale.language;
     const statesChanged = this.syncRelevantStates();
@@ -336,7 +332,7 @@ export class RoomPanelsAreas extends LitElement {
       this.attachStoreListener();
       if (!this.store.isConnected) this.reconnectStore();
     } else if (!this.gateway && this.source) {
-      this.connectGateway(createHouseGateway(this.source.connection), this.source.connection);
+      this.connectGateway(this.gatewayTo(this.source), this.source.connection);
     }
     this.requestUpdate();
   }
@@ -373,7 +369,7 @@ export class RoomPanelsAreas extends LitElement {
 
   private ensureHouse3dLoaded(): void {
     if (this.house3dLoaded) return;
-    void import("#house3d").then(() => {
+    void import("./house-view").then(() => {
       this.house3dLoaded = true;
     });
   }
@@ -391,6 +387,10 @@ export class RoomPanelsAreas extends LitElement {
       }
       this.requestUpdate();
     });
+  }
+
+  private gatewayTo({ connection }: AreasHass): HouseGateway {
+    return createHouseGateway(connection, (path, init) => this.source?.fetchWithAuth?.(path, init));
   }
 
   private connectGateway(gateway: HouseGateway, key: object): void {
@@ -625,6 +625,9 @@ export class RoomPanelsAreas extends LitElement {
     hints: readonly HouseHint[],
   ): TemplateResult {
     const { texts, store } = this;
+    if (this.isMapOpen) return this.renderMap(house, floors);
+    const drawn = house.plans.find(({ id }) => id === this.drawingFor);
+    if (drawn) return this.renderDrawing(house, drawn);
     if (house.plans.length === 0) {
       return html`
         <rp-areas-start
@@ -633,6 +636,7 @@ export class RoomPanelsAreas extends LitElement {
           .texts=${texts}
           @start-draft=${this.onStartDraft}
           @start-empty=${this.onStartEmpty}
+          @map-open=${this.openMap}
         ></rp-areas-start>
       `;
     }
@@ -644,6 +648,7 @@ export class RoomPanelsAreas extends LitElement {
       return html`
         <rp-plan-editor
           .house=${house}
+          .surroundings=${this.store?.surroundings}
           .areas=${areas}
           .floors=${floors}
           .states=${this.relevantStates}
@@ -663,6 +668,8 @@ export class RoomPanelsAreas extends LitElement {
           @editor-undo=${this.undo}
           @editor-redo=${this.redo}
           @editor-done=${this.onEditorDone}
+          @map-open=${this.openMap}
+          @drawing-open=${this.openDrawing}
         ></rp-plan-editor>
       `;
     }
@@ -771,34 +778,97 @@ export class RoomPanelsAreas extends LitElement {
     `;
   }
 
+  private renderMap(house: House, floors: readonly FloorInfo[]): TemplateResult {
+    return html`
+      <rp-map-import
+        .house=${house}
+        .floors=${floors}
+        .surroundings=${this.store?.surroundings}
+        .gateway=${this.activeGateway}
+        .latitude=${this.source?.config?.latitude}
+        .longitude=${this.source?.config?.longitude}
+        .texts=${this.texts}
+        @map-apply=${this.applyMap}
+        @map-close=${this.closeMap}
+        @surroundings-forget=${this.forgetSurroundings}
+      ></rp-map-import>
+    `;
+  }
+
+  private renderDrawing(house: House, plan: Plan): TemplateResult {
+    return html`
+      <rp-drawing-import
+        .house=${house}
+        .plan=${plan}
+        .gateway=${this.activeGateway}
+        .source=${this.source}
+        .texts=${this.texts}
+        @drawing-apply=${this.applyDrawing}
+        @drawing-close=${this.closeDrawing}
+      ></rp-drawing-import>
+    `;
+  }
+
+  private openDrawing(): void {
+    this.drawingFor = this.activePlanId;
+    this.notice = undefined;
+  }
+
+  private closeDrawing(): void {
+    this.drawingFor = undefined;
+  }
+
+  private applyDrawing({ detail }: CustomEvent<House>): void {
+    this.store?.edit(detail);
+    this.drawingFor = undefined;
+    this.initialEditorTool = "select";
+    this.editorHint = "";
+  }
+
+  private openMap(): void {
+    this.isMapOpen = true;
+    this.notice = undefined;
+  }
+
+  private closeMap(): void {
+    this.isMapOpen = false;
+  }
+
+  private applyMap({ detail }: CustomEvent<MapResult>): void {
+    this.store?.edit(detail.house, detail.surroundings);
+    this.isMapOpen = false;
+    this.roofId = undefined;
+    this.selected = undefined;
+    this.ensureValidPlan();
+    const outdoors = detail.house.plans.find(({ building }) => building === null);
+    if (outdoors) this.activePlanId = outdoors.id;
+    this.mode = "live";
+    this.dimension = "3d";
+    this.ensureHouse3dLoaded();
+    this.notice = { kind: "ok", text: this.texts.map_applied };
+  }
+
+  private forgetSurroundings(): void {
+    this.isMapOpen = false;
+    const house = this.store?.house;
+    if (house) this.store?.edit({ ...house }, null);
+  }
+
   /** One floor, or everything from outside. */
   private render3d(house: House, areas: readonly AreaInfo[], planId: string | null) {
-    const { texts } = this;
     if (!this.house3dLoaded) return html`<div class="loading">…</div>`;
     return html`
-      <rp-house-3d
-        class="view-3d"
+      <rp-areas-3d
         .house=${house}
         .areas=${areas}
         .states=${this.relevantStates}
         .planId=${planId}
-        .hasHighWalls=${this.hasHighWalls}
-        .temperatureUnit=${haTemperatureUnit(this.source)}
-        .unavailableText=${texts.ed_3d_unavailable}
+        .surroundings=${this.store?.surroundings}
+        .texts=${this.texts}
+        .source=${this.source}
         @light-toggle=${this.onLightToggle}
         @item-select=${this.onItemSelect}
-      ></rp-house-3d>
-      ${
-        planId
-          ? html`
-              <div class="tools">
-                <button class="chip" aria-pressed=${this.hasHighWalls} @click=${this.toggleWalls}>
-                  <rp-icon .path=${mdiWall}></rp-icon>${texts.ed_high_walls}
-                </button>
-              </div>
-            `
-          : nothing
-      }
+      ></rp-areas-3d>
     `;
   }
 
@@ -955,10 +1025,6 @@ export class RoomPanelsAreas extends LitElement {
     if (this.roofId) this.ensureHouse3dLoaded();
     else this.activePlanId = id;
     this.selected = undefined;
-  }
-
-  private toggleWalls(): void {
-    this.hasHighWalls = !this.hasHighWalls;
   }
 
   private selectDimension(event: Event): void {

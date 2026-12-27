@@ -710,6 +710,30 @@ def test_accepts_what_the_editor_draws():
         assert checked_house(house) == house
 
 
+def test_ground_and_heights_are_kept():
+    garden = {
+        **outdoors([]),
+        "ground": [{"id": "g", "x": 1.0, "y": 2.0, "height": -1.5, "reach": 8.0}],
+        "rooms": [
+            {
+                "id": "lawn",
+                "kind": "lawn",
+                "area": None,
+                "outline": [{"x": x, "y": y} for x, y in [(0, 0), (9, 0), (9, 9)]],
+                "elevation": -1.4,
+                "slope": 3,
+            }
+        ],
+    }
+    building = {"id": "house", "name": "House", "kind": "house", "elevation": 0.3}
+    house = {**empty_house(), "plans": [garden], "buildings": [building]}
+    assert checked_house(house)["plans"] == [garden]
+    assert checked_house(house)["buildings"] == [building]
+    twice = {**garden, "ground": garden["ground"] * 2}
+    with pytest.raises(probatio.Invalid):
+        checked_house({**house, "plans": [twice]})
+
+
 @pytest.mark.parametrize("version", ["2.1", "2.2"])
 async def test_whatever_was_drawn_stays(hass, hass_storage, version):
     """These files are what older versions have stored. They must never be changed.

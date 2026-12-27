@@ -15,6 +15,7 @@ import {
   type PlanObject,
   type Roof,
   roundMm,
+  type Surroundings,
   unassignedRoomFaces,
 } from "#domain";
 import { buttonReset } from "#ui";
@@ -27,6 +28,7 @@ import {
 } from "./editor-types";
 import type { AreasHass } from "./hass";
 import { addBuilding, addPlan, ensureOutdoorsPlan, type NewFloor } from "./house-edits";
+import { duplicateGroundPoint, removeGroundPoint, updateGroundPoint } from "./house-edits-ground";
 import {
   addItemToPlan,
   addObjectToPlan,
@@ -138,6 +140,7 @@ export class AreasPlanEditor extends LitElement {
     `,
   ];
 
+  @property({ attribute: false }) surroundings?: Surroundings | null | undefined;
   @property({ attribute: false }) house!: House;
   @property({ attribute: false }) areas: readonly AreaInfo[] = [];
   @property({ attribute: false }) floors: readonly FloorInfo[] = [];
@@ -217,6 +220,8 @@ export class AreasPlanEditor extends LitElement {
         return has(plan?.objects, selection.id);
       case "roof":
         return has(plan?.roofs, selection.id);
+      case "ground":
+        return has(plan?.ground, selection.id);
       case "building":
         return has(house.buildings, selection.id);
       case "opening":
@@ -393,6 +398,8 @@ export class AreasPlanEditor extends LitElement {
         return this.nudgeObject(plan, sel.id, dx, dy);
       case "roof":
         return this.nudgeRoof(plan, sel.id, dx, dy);
+      case "ground":
+        return this.nudgeGround(plan, sel.id, dx, dy);
       case "opening":
         return this.nudgeSelectedOpening(plan, sel.id, dx !== 0 ? dx : dy, step);
       default:
@@ -430,6 +437,13 @@ export class AreasPlanEditor extends LitElement {
       : undefined;
   }
 
+  private nudgeGround(plan: Plan, id: string, dx: number, dy: number): House | undefined {
+    const point = plan.ground?.find((g) => g.id === id);
+    if (!point) return undefined;
+    const place = { x: roundMm(point.x + dx), y: roundMm(point.y + dy) };
+    return updateGroundPoint(this.house, plan.id, id, place);
+  }
+
   private nudgeSelectedOpening(
     plan: Plan,
     id: string,
@@ -453,6 +467,7 @@ export class AreasPlanEditor extends LitElement {
     else if (sel.kind === "item") next = removeItemFromPlan(this.house, planId, sel.id);
     else if (sel.kind === "object") next = removeObjectFromPlan(this.house, planId, sel.id);
     else if (sel.kind === "roof") next = removeRoofFromPlan(this.house, planId, sel.id);
+    else if (sel.kind === "ground") next = removeGroundPoint(this.house, planId, sel.id);
     if (next) this.emitHouse(next);
     this.selection = undefined;
   }
@@ -477,6 +492,12 @@ export class AreasPlanEditor extends LitElement {
       if (res) {
         this.emitHouse(res.house);
         this.selection = { kind: "roof", id: res.roof.id };
+      }
+    } else if (sel.kind === "ground") {
+      const res = duplicateGroundPoint(this.house, this.planId, sel.id);
+      if (res) {
+        this.emitHouse(res.house);
+        this.selection = { kind: "ground", id: res.point.id };
       }
     }
   }
@@ -604,6 +625,7 @@ export class AreasPlanEditor extends LitElement {
         <div class="stage">
           <rp-plan-canvas
             .house=${this.house}
+            .surroundings=${this.surroundings}
             .areas=${this.areas}
             .states=${this.states}
             .planId=${this.planId}

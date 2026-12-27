@@ -95,6 +95,7 @@ _OPENING = _fields(
     hinge=p.In(get_args(h.Hinge.__value__)),
     is_alarmed=bool,
 )
+_LEVEL = p.All(_NUMBER, p.Range(min=-1000, max=1000))
 _POINT = _fields(h.PlanPoint, x=_NUMBER, y=_NUMBER)
 _WALL = _fields(
     h.Wall,
@@ -113,6 +114,11 @@ _ROOM = _fields(
     outline=p.All([_POINT], p.Length(min=3)),
     railing=p.In(get_args(h.RailingKind.__value__)),
     floor=p.In(get_args(h.FloorKind.__value__)),
+    elevation=_LEVEL,
+    slope=p.All(_NUMBER, p.Range(min=0, max=100)),
+)
+_GROUND = _fields(
+    h.GroundPoint, id=_ID, x=_NUMBER, y=_NUMBER, height=_LEVEL, reach=_SIZE
 )
 _ITEM = _fields(
     h.PlanItem,
@@ -174,6 +180,15 @@ _PLAN = _fields(
     items=[_ITEM],
     objects=[_OBJECT],
     roofs=[_ROOF],
+    ground=[_GROUND],
+    picture=_fields(
+        h.PlanPicture,
+        image=p.All(str, p.Match(r"^[0-9a-f]{32}\Z")),
+        x=_NUMBER,
+        y=_NUMBER,
+        width=_SIZE,
+        height=_SIZE,
+    ),
 )
 _MOMENT = _fields(
     h.Moment,
@@ -223,6 +238,7 @@ _SCHEMA = p.Schema(
                 kind=p.In(get_args(h.BuildingKind.__value__)),
                 angle=p.All(_integer, p.Range(min=0, max=359)),
                 pivot=_POINT,
+                elevation=_LEVEL,
                 roof=_fields(
                     h.BuildingRoof,
                     kind=p.In(get_args(h.RoofKind.__value__)),
@@ -305,6 +321,7 @@ def checked_house(data: object) -> h.House:
         raise p.Invalid(msg)
     for key in ("rooms", "items", "walls", "objects", "roofs"):
         _unique(key, (entry["id"] for plan in plans for entry in plan[key]))
+    _unique("ground", (g["id"] for plan in plans for g in plan.get("ground", [])))
     walls = {(plan["id"], wall["id"]) for plan in plans for wall in plan["walls"]}
     _unique("opening", (opening["id"] for opening in house["openings"]))
     for opening in house["openings"]:

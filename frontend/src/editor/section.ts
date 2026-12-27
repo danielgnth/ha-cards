@@ -3,7 +3,7 @@ import { customElement, property, state } from "lit/decorators.js";
 import { buttonReset } from "#ui";
 import type { Slot } from "./arrangement";
 import { editItems, shown } from "./draft";
-import { type Field, field } from "./fields";
+import { type Field, selectField } from "./fields";
 import type { Hass } from "./hass";
 import {
   DEFAULTS,
@@ -12,10 +12,9 @@ import {
   type SectionSource,
   type Sources,
 } from "./protocol.generated";
-import { look, visibility } from "./section-fields";
+import { place, settings, visibility } from "./section-fields";
 import { cardStyles } from "./styles";
 import type { EditorTexts } from "./texts";
-import "./choice";
 import "./items";
 import "./stepper";
 
@@ -99,7 +98,7 @@ export class EditorSection extends LitElement {
       ${this.proposal ? this.previewArea(this.proposal) : nothing}
       <details @toggle=${this.toggle}>
         <summary>${t.customize}</summary>
-        ${this.expanded ? this.settings() : nothing}
+        ${this.expanded ? this.customized() : nothing}
       </details>
     `;
   }
@@ -127,23 +126,13 @@ export class EditorSection extends LitElement {
     this.expanded = (event.currentTarget as HTMLDetailsElement).open;
   }
 
-  private settings(): TemplateResult {
+  private customized(): TemplateResult {
     const { section: s, texts: t } = this;
     return html`
       <div class="settings">
         ${s.kind === "plan" || s.kind === "status" ? nothing : this.contents()}
-        <h3>${t.look}</h3>
-        <rp-editor-choice
-          .label=${t.width}
-          .options=${[
-            { value: "column", label: t.in_column },
-            { value: "top", label: t.full_top },
-            { value: "bottom", label: t.full_bottom },
-          ]}
-          .value=${this.slotted === "left" || this.slotted === "right" ? "column" : this.slotted}
-          @choice-changed=${this.place}
-        ></rp-editor-choice>
-        ${this.fields(look(s, t))}
+        <h3>${t.settings}</h3>
+        ${this.fields(settings(s, t))}
         ${
           s.kind === "status" && s.status?.includes("batteries")
             ? html`<div class="chips">
@@ -151,15 +140,12 @@ export class EditorSection extends LitElement {
         @number-changed=${this.battery}></rp-editor-stepper></div>`
             : nothing
         }
-        <h3>${t.visibility}</h3>
-        ${this.fields(visibility(s, t, this.sources))}
+        <h3>${t.place_and_time}</h3>
+        ${this.fields([place(t), ...visibility(s, t, this.sources)])}
       </div>
     `;
   }
 
-  private place({ detail }: CustomEvent<string>) {
-    this.dispatchEvent(new CustomEvent("section-placed", { detail }));
-  }
   private battery({ detail }: CustomEvent<number>) {
     this.patch({ battery_below: detail });
   }
@@ -217,7 +203,7 @@ export class EditorSection extends LitElement {
       <rp-editor-fields
         .hass=${this.hass}
         .texts=${this.texts}
-        .data=${{ ...DEFAULTS.DraftSection, ...this.section }}
+        .data=${{ ...DEFAULTS.DraftSection, ...this.section, place: this.slotted }}
         .fields=${fields}
         @fields-changed=${this.change}
       ></rp-editor-fields>
@@ -239,7 +225,7 @@ export class EditorSection extends LitElement {
     if (!sources.plans.length) return html`<p>${t.no_plan}</p>`;
     const options = sources.plans.map((p) => ({ value: p.id, label: p.name }));
     return html`
-      ${this.fields([field("plan", { select: { options } })])}
+      ${this.fields([selectField("plan", options)])}
       ${
         plan
           ? html`
@@ -396,7 +382,11 @@ export class EditorSection extends LitElement {
   private actions({ detail }: CustomEvent<readonly DraftItem[]>): void {
     this.patch({ cover_actions: detail });
   }
-  private change({ detail }: CustomEvent<Partial<DraftSection>>): void {
+  private change({ detail }: CustomEvent<Partial<DraftSection> & { place?: Slot }>): void {
+    if (detail.place) {
+      this.dispatchEvent(new CustomEvent("section-placed", { detail: detail.place }));
+      return;
+    }
     this.patch("plan" in detail ? { ...detail, areas: [], outdoors: false } : detail);
   }
   private patch(changes: Partial<DraftSection>): void {

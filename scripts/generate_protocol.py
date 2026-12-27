@@ -63,7 +63,8 @@ def translate(node: ast.expr) -> str:
         case ast.Subscript(value=ast.Name(id="Literal"), slice=values):
             return " | ".join(constant(value) for value in elements(values))
         case ast.Subscript(value=ast.Name(id="list"), slice=item):
-            return f"readonly {translate(item)}[]"
+            inner = translate(item)
+            return f"readonly {f'({inner})' if ' ' in inner else inner}[]"
         case ast.Subscript(value=ast.Name(id="tuple"), slice=items):
             return f"readonly [{', '.join(map(translate, elements(items)))}]"
         case ast.Subscript(

@@ -857,8 +857,10 @@ export function moveBuildingPlans(house: House, buildingId: string, dx: number, 
     }),
     plans: house.plans.map((plan) => {
       if (plan.building !== buildingId) return plan;
+      const { picture } = plan;
       return {
         ...plan,
+        ...(picture && { picture: { ...picture, ...shift(picture) } }),
         walls: (plan.walls ?? []).map((w) => ({ ...w, begin: shift(w.begin), end: shift(w.end) })),
         rooms: (plan.rooms ?? []).map((r) => ({ ...r, outline: r.outline.map(shift) })),
         items: (plan.items ?? []).map((i) => ({

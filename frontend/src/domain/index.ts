@@ -34,6 +34,8 @@ export type {
   FloorInfo,
   FloorKind,
   GlowShape,
+  GroundGrid,
+  GroundPoint,
   Hinge,
   HintKind,
   HoldEnd,
@@ -43,6 +45,7 @@ export type {
   ItemKind,
   ItemTarget,
   Moment,
+  Neighbour,
   ObjectKind,
   Opening,
   OpeningKind,
@@ -50,7 +53,9 @@ export type {
   Plan,
   PlanItem,
   PlanObject,
+  PlanPicture,
   PlanPoint,
+  PlanReading,
   PlanRoom,
   PluginKey,
   PresetChange,
@@ -75,6 +80,9 @@ export type {
   ScheduleSegment,
   ScheduleState,
   SunEvent,
+  Surroundings,
+  Survey,
+  SurveyedBuilding,
   ThermostatDay,
   ThermostatHold,
   ThermostatPreset,
@@ -153,6 +161,19 @@ export {
   wallSideNormal,
 } from "./plan-geometry";
 export {
+  boxOf,
+  type Contour,
+  contoursOf,
+  type Ground,
+  type GroundBox,
+  groundOf,
+  heightOfRoom,
+  isLevelGround,
+  LEVEL,
+  USUAL_REACH,
+  USUAL_SLOPE,
+} from "./plan-ground";
+export {
   DEFAULT_LIGHT_ANGLE,
   DEFAULT_LIGHT_DIRECTION,
   DEFAULT_LIGHT_REACH,
@@ -163,7 +184,7 @@ export {
   type RadarTargetDot,
   resolveRadarTargets,
 } from "./plan-lighting";
-export { onLot } from "./plan-lot";
+export { onLot, turner } from "./plan-lot";
 export {
   type IconClusterPlacement,
   type OpeningGeometry,

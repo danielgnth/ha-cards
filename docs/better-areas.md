@@ -108,6 +108,47 @@ top, so they look and work as they do on the flat plan.
 The sun shines from where it is right now, as `sun.sun` tells, and `House.north` says where north is on the plot. Walls that
 are cut away for whoever looks still cast their shadow, and so does the ceiling, so it only shines in at windows.
 
+### The ground, and what is around
+
+The ground outdoors is level until somebody shapes it (`domain/plan-ground.ts`). There are two ways, which add up:
+
+- **Height points** (`Plan.ground`) say how high it is at a place, and how far that reaches. Between several, it rises
+  and falls evenly.
+- **Lawns, paths and the like** can have a height of their own (`PlanRoom.elevation`), with a slope around them. A terrace
+  or a pool is always level, everything else follows the ground.
+
+0 is the ground floor of a building, unless it is raised or lowered (`Building.elevation`). Fences, trees and lamps stand on
+the ground, walls go down to it, and cellars look out where it is low enough.
+
+Seen from outside, the house stands in a **studio**, on **plain** ground that fades away, or under a **sky**. Each browser
+remembers that. The sun can be moved through any day of the year (`house3d/sun.ts`).
+
+### From a map
+
+`areas/maps.py` asks maps about a place, and only when somebody presses the button, because it tells their owners where the
+house is. The page says to whom it goes. Nothing but the place is sent.
+
+|           | In Germany                                                                           | Elsewhere, or if that fails           |
+| --------- | ------------------------------------------------------------------------------------ | ------------------------------------- |
+| Buildings | Surveys of the states, with their roofs, through [Lodapi](https://lodapi.de)         | Outlines and heights of OpenStreetMap |
+| Ground    | Surveys of the states, every metre, through [hoehendaten.de](https://hoehendaten.de) | Terrain Tiles, about every 5 metres   |
+| Horizon   | Terrain Tiles                                                                        | Terrain Tiles                         |
+
+Do not use basemap.de 3D for this. Its license only allows to show the buildings, not to store them.
+
+Somebody's own buildings are drawn as if by hand (`areas/plan-survey.ts`): straight outer walls, floors, and of all roofs that
+we can draw, the one that is closest to the real one. Rooms are on no map. Everything else around the house is stored on its
+own in `.storage/room_panels.surroundings`, with its sources, and can be removed or asked for again.
+
+### From a drawing
+
+`areas/plan-scan.ts` finds walls, windows and doors in the picture of a floor plan, in the browser and without help from
+elsewhere. Walls are bars that are thicker than all other lines and go straight across or down, filled or with an outline.
+Slanted and round walls are not found, so the picture stays below the plan in the editor, to trace what is missing.
+
+If somebody chooses an AI Task of Home Assistant, it reads the names of the rooms (`areas/reading.py`). It is never asked
+about walls, because its measures are not exact enough. Its answer is checked like any other input.
+
 ### What is stored stays readable
 
 A plan is a lot of work, so nothing may ever break one. `tests/house-*.json` are what older versions have stored, and they

@@ -29,6 +29,7 @@ import {
   openingKindOfDoor,
   type RoofVariant,
 } from "./editor-types";
+import { updateGroundPoint } from "./house-edits-ground";
 import {
   moveWallEndInPlan,
   moveWallInPlan,
@@ -75,6 +76,8 @@ export type DragMode =
       readonly offset: Point;
       readonly startHouse: House;
     }
+  | { readonly kind: "move-ground"; readonly id: string; readonly startHouse: House }
+  | { readonly kind: "ground-reach"; readonly id: string; readonly startHouse: House }
   | {
       readonly kind: "move-building";
       readonly id: string;
@@ -168,6 +171,13 @@ export function applyCanvasDrag(
         x: coord(world[0] - drag.offset[0], free),
         y: coord(world[1] - drag.offset[1], free),
       });
+    case "move-ground":
+      return updateGroundPoint(drag.startHouse, planId, drag.id, {
+        x: coord(world[0], free),
+        y: coord(world[1], free),
+      });
+    case "ground-reach":
+      return applyGroundReachDrag(drag, planId, world);
     case "move-building":
       return moveBuildingPlans(
         drag.startHouse,
@@ -369,6 +379,19 @@ function applyCoverageGripDrag(
   return updatePlanItem(drag.startHouse, planId, drag.id, { angle });
 }
 
+function applyGroundReachDrag(
+  { startHouse, id }: Extract<DragMode, { readonly kind: "ground-reach" }>,
+  planId: string,
+  world: Point,
+): House | undefined {
+  const plan = startHouse.plans.find((p) => p.id === planId);
+  const point = plan?.ground?.find((g) => g.id === id);
+  if (!point) return undefined;
+  const away = Math.hypot(world[0] - point.x, world[1] - point.y);
+  const reach = clamp(Math.round(away * 2) / 2, 1, 200);
+  return updateGroundPoint(startHouse, planId, id, { reach });
+}
+
 /** A small roof: above the door that is near, or one on posts for a car. */
 export function buildPlacedRoof(
   plan: Plan,
@@ -489,6 +512,7 @@ function buildOutdoorsGhost(
       },
     };
   }
+  if (variant.kind === "height") return undefined;
   if (variant.mode === "poly" && polyPoints.length > 0) {
     return {
       kind: "poly",

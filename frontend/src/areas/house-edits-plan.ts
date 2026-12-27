@@ -201,7 +201,8 @@ export function updateRoomInPlan(
     rooms: (plan.rooms ?? []).map((room) => {
       if (room.id !== roomId) return room;
       const merged: Record<string, unknown> = { ...room, ...patch };
-      if (merged["name"] === undefined || merged["area"] !== null) delete merged["name"];
+      if (merged["area"] !== null) delete merged["name"];
+      for (const key of Object.keys(merged)) if (merged[key] === undefined) delete merged[key];
       return merged as unknown as PlanRoom;
     }),
   }));

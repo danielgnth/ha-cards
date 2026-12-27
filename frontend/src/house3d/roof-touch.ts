@@ -56,7 +56,8 @@ export function touchRoof(
     if (above < -BELOW_EDGE) return null;
     return { ...fromLot(building, point), part: part?.id };
   };
-  const last = from[1] / -direction[1];
+  // A building may stand lower than the plot.
+  const last = (from[1] + 30) / -direction[1];
   for (let away = Math.max(0, (highest - from[1]) / direction[1]); away < last; away += STEP) {
     const touch = at(
       from[0] + direction[0] * away,

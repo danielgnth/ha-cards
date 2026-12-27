@@ -33,6 +33,11 @@ export const GROUND: Readonly<Record<RoomKind, Color>> = {
   pool: hex(0x5d9fc0),
 };
 
+/** Around everything that has been drawn. */
+export const MEADOW = hex(0x71806a);
+export const NEIGHBOUR = hex(0xbdbbb6);
+export const NEIGHBOUR_ROOF = hex(0x98928c);
+
 export const SLAB = hex(0xa9a69f);
 export const FRAME = hex(0xf4f3f0);
 export const GLASS = hex(0xa9c8d8, 0.34);

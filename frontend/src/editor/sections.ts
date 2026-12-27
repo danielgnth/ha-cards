@@ -188,9 +188,9 @@ export class EditorSections extends LitElement {
     const side = this.sections.find((s) => s.id === detail)?.column === "left" ? "right" : "left";
     this.place(detail, side);
   }
-  private move({ currentTarget, detail }: CustomEvent<Slot | "column">): void {
+  private move({ currentTarget, detail }: CustomEvent<Slot>): void {
     const { section } = currentTarget as EditorSection;
-    this.place(section.id, detail === "column" ? sideOf(section.kind) : detail);
+    this.place(section.id, detail);
   }
   private place(id: string, side: Slot): void {
     const there = grouped(this.sections)[side].map((s) => s.id);

@@ -125,6 +125,29 @@ async def test_full_width_separates_columns(hass, house):
     ]
 
 
+async def test_a_whole_plan_shows_what_is_in_no_room(hass, house):
+    snapshot = house.snapshot()["house"]
+    yard = next(p for p in snapshot["plans"] if p["building"] is None)
+    lamp = {"id": "lamp", "kind": "light", "entity": "light.lamp", "x": 90, "y": 90}
+    plans = [
+        {**p, "items": [*p["items"], lamp]} if p is yard else p
+        for p in snapshot["plans"]
+    ]
+    house.save({**snapshot, "plans": plans}, house.revision)
+    config = clean_config(
+        {
+            "sections": [
+                section("plan", plan="floor", outdoors=True),
+                section("plan", id="area", plan=yard["id"], areas=["yard"]),
+            ]
+        }
+    )
+    room = Bindings(hass).bind(RoomConfig.from_config("example", "Example", config))
+    everything, area = room.sections
+    assert [i.entity for i in everything.items] == ["light.yard", "light.lamp"]
+    assert [i.entity for i in area.items] == ["light.yard"]
+
+
 async def test_area_items_and_permissions(hass, house):
     registry = er.async_get(hass)
     scene = registry.async_get_or_create("scene", "test", "evening")

@@ -9,12 +9,16 @@ import probatio
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api as ws
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import STORAGE_DIR
 
 from .chauffage import convert, load
 from .house import ScheduleKind
 from .manager import DATA_AREAS, ConflictError
+from .maps import NothingFoundError, async_survey
+from .places import Middle
+from .reading import async_read_plan
 from .store import checked_house
 
 
@@ -30,6 +34,10 @@ def async_register_areas(hass: HomeAssistant) -> None:
         handle_preview,
         handle_resume,
         handle_import,
+        handle_survey,
+        handle_read_plan,
+        handle_surroundings,
+        handle_save_surroundings,
         handle_preset,
         handle_hold,
         handle_release,
@@ -209,6 +217,81 @@ async def handle_import(
     if entries := hass.config_entries.async_entries("chauffage"):
         data["options"] = entries[0].options
     connection.send_result(msg["id"], convert(data, house))
+
+
+@ws.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/areas/survey",
+        probatio.Required("latitude"): cv.latitude,
+        probatio.Required("longitude"): cv.longitude,
+    }
+)
+@ws.require_admin
+@ws.async_response
+async def handle_survey(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Ask maps about a place. Nothing is stored."""
+    try:
+        survey = await async_survey(hass, Middle(msg["latitude"], msg["longitude"]))
+    except NothingFoundError:
+        connection.send_error(msg["id"], "not_found", "No map knows this place")
+    else:
+        connection.send_result(msg["id"], survey)
+
+
+@ws.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/areas/plan/read",
+        probatio.Required("image"): probatio.All(
+            str, probatio.Match(r"^[0-9a-f]{32}\Z")
+        ),
+        probatio.Required("entity_id"): cv.entity_domain("ai_task"),
+    }
+)
+@ws.require_admin
+@ws.async_response
+async def handle_read_plan(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Read an uploaded floor plan with an AI. Nothing is stored."""
+    areas = {a["id"]: a["name"] for a in hass.data[DATA_AREAS].snapshot()["areas"]}
+    try:
+        reading = await async_read_plan(hass, msg["image"], msg["entity_id"], areas)
+    except (HomeAssistantError, TimeoutError, probatio.Invalid) as err:
+        connection.send_error(msg["id"], "failed", str(err))
+    else:
+        connection.send_result(msg["id"], reading)
+
+
+@ws.websocket_command({probatio.Required("type"): "room_panels/areas/surroundings"})
+@ws.require_admin
+@callback
+def handle_surroundings(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send what is around the house, or nothing."""
+    connection.send_result(msg["id"], hass.data[DATA_AREAS].surroundings.value)
+
+
+@ws.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/areas/surroundings/save",
+        probatio.Required("surroundings"): object,
+    }
+)
+@ws.require_admin
+@ws.async_response
+async def handle_save_surroundings(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Replace what is around the house, or forget it."""
+    try:
+        await hass.data[DATA_AREAS].surroundings.async_save(msg["surroundings"])
+    except probatio.Invalid as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+    else:
+        connection.send_result(msg["id"])
 
 
 def _thermostat(command: str, **options: Any) -> dict[Any, Any]:

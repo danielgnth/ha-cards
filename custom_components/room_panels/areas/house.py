@@ -263,6 +263,8 @@ class Building(_Building, total=False):
     """The place that stays where it is when it is turned."""
     roof: BuildingRoof
     """Without it, the usual one of its kind."""
+    elevation: float
+    """How high its ground floor is, in metres. 0 is where the plot has its zero."""
 
 
 class _Wall(TypedDict):
@@ -296,6 +298,11 @@ class PlanRoom(_PlanRoom, total=False):
     """Of a balcony."""
     floor: FloorKind
     """Of a balcony or a terrace."""
+    elevation: float
+    """Outdoors, how high it is. A terrace without it is at 0, all others follow the
+    ground."""
+    slope: float
+    """How far around it the ground takes to get there, in metres."""
 
 
 class ItemTarget(TypedDict):
@@ -370,9 +377,31 @@ class Roof(_Roof, total=False):
     color: RoofColor
 
 
-class Plan(TypedDict):
-    """One floor of a building from above, or everything outdoors."""
+class GroundPoint(TypedDict):
+    """How high the ground is at a place outdoors."""
 
+    id: str
+    x: float
+    y: float
+    height: float
+    """In metres. 0 is the ground floor of a building that is not raised."""
+    reach: float
+    """How far it changes the ground around it, in metres."""
+
+
+class PlanPicture(TypedDict):
+    """A drawing to trace, which only the editor shows below a plan."""
+
+    image: str
+    """The id of an image that has been uploaded to Home Assistant."""
+    x: float
+    y: float
+    """Its upper left corner."""
+    width: float
+    height: float
+
+
+class _Plan(TypedDict):
     id: str
     name: str
     building: str | None
@@ -388,6 +417,14 @@ class Plan(TypedDict):
     items: list[PlanItem]
     objects: list[PlanObject]
     roofs: list[Roof]
+
+
+class Plan(_Plan, total=False):
+    """One floor of a building from above, or everything outdoors."""
+
+    picture: PlanPicture
+    ground: list[GroundPoint]
+    """Only outdoors. Without any, the ground is level, or as in `Surroundings`."""
 
 
 class Tracker(TypedDict):
@@ -502,6 +539,78 @@ class House(TypedDict):
     """The control panel whose state openings show."""
     north: int
     """Where north is on the plot, in degrees, clockwise from the top."""
+
+
+class GroundGrid(TypedDict):
+    """Heights of the ground, row by row from the north-western corner."""
+
+    x: float
+    y: float
+    """Where it begins, from the middle of the surroundings."""
+    step: float
+    columns: int
+    heights: list[float]
+
+
+class Neighbour(TypedDict):
+    """Another building nearby. Nobody can edit it."""
+
+    base: float
+    """Where its walls begin. They go straight up to the edge of its roof."""
+    roof: list[float]
+    """The corners of its triangles, one coordinate after the other: x, y and height."""
+
+
+class SurveyedBuilding(Neighbour):
+    """A building as maps know it, to choose one's own from."""
+
+    outlines: list[list[PlanPoint]]
+    has_roof: bool
+    """Otherwise only its height is known, and `roof` is flat."""
+
+
+class Survey(TypedDict):
+    """What maps know about a place, which is in the middle of it. Not stored."""
+
+    grids: list[GroundGrid]
+    """The finest one first. Heights are above sea level."""
+    buildings: list[SurveyedBuilding]
+    sources: list[str]
+
+
+class Surroundings(TypedDict):
+    """What maps know about the place. It is stored apart from the house.
+
+    All places are in metres from its middle, with north at the top. `House.north` turns
+    it on the plot.
+    """
+
+    x: float
+    y: float
+    """Where its middle is on the plot."""
+    grids: list[GroundGrid]
+    """The finest one first."""
+    neighbours: list[Neighbour]
+    sources: list[str]
+    """Whom to name for the data."""
+
+
+class ReadRoom(TypedDict):
+    """A room whose name is written on a floor plan."""
+
+    name: str
+    area: str | None
+    x: float
+    y: float
+    """Shares of the width and of the height of the picture, from 0 to 1."""
+
+
+class PlanReading(TypedDict):
+    """What an AI has read on the picture of a floor plan."""
+
+    rooms: list[ReadRoom]
+    width: float | None
+    """Of the whole picture in reality, in metres."""
 
 
 class AreaInfo(TypedDict):

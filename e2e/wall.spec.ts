@@ -59,7 +59,8 @@ test("keeps the original columns and spans both with a full-width section", asyn
   const row = editor.locator('rp-editor-section[data-kind="scenes"]');
   const save = editor.locator("room-panels-editor .save");
   await row.locator("summary").click();
-  await row.getByRole("radio", { name: "Full, at the top" }).click();
+  await row.getByText(/^Position/).click();
+  await editor.getByText("Full width, at the top").last().click();
   await save.click();
   try {
     await expect.poll(async () => (await box(scenes)).width).toBe(944);
@@ -72,7 +73,8 @@ test("keeps the original columns and spans both with a full-width section", asyn
   } finally {
     await page.setViewportSize({ width: 960, height: 480 });
     await row.locator("summary").click();
-    await row.getByRole("radio", { name: "One column" }).click();
+    await row.getByText(/^Position/).click();
+    await editor.getByText("Left", { exact: true }).last().click();
     await save.click();
     await expect.poll(original).toEqual(before);
   }

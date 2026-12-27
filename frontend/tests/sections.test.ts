@@ -5,7 +5,7 @@ import { loadPlan } from "#features";
 import { editItems, shown, withSuggestion } from "../src/editor/draft";
 import type { DraftSection, Sources } from "../src/editor/protocol.generated";
 import "../src/editor/section";
-import { look } from "../src/editor/section-fields";
+import { settings } from "../src/editor/section-fields";
 import { textsFor } from "../src/editor/texts";
 import { entity, session } from "./helpers";
 
@@ -345,15 +345,15 @@ test("heating group adoption previews member area sensors instead of group summa
 
 test("climate section uses thermostat sensor labels when no area or sensor_area is selected", () => {
   const en = textsFor("en");
-  const standalone = look({ id: "c1", kind: "climate", column: "right" }, en);
+  const standalone = settings({ id: "c1", kind: "climate", column: "right" }, en);
   expect(standalone.find((f) => f.name === "temperature")?.label).toBe("heating_temperature");
   expect(standalone.find((f) => f.name === "humidity")?.label).toBe("heating_humidity");
 
-  const withArea = look({ id: "c2", kind: "climate", column: "right", areas: ["study"] }, en);
+  const withArea = settings({ id: "c2", kind: "climate", column: "right", areas: ["study"] }, en);
   expect(withArea.find((f) => f.name === "temperature")?.label).toBeUndefined();
   expect(withArea.find((f) => f.name === "humidity")?.label).toBeUndefined();
 
-  const withSensorArea = look(
+  const withSensorArea = settings(
     { id: "c3", kind: "climate", column: "right", sensor_area: "study" },
     en,
   );

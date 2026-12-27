@@ -1,7 +1,9 @@
 import {
   mdiClose,
   mdiContentCopy,
+  mdiFileUploadOutline,
   mdiFloorPlan,
+  mdiMapSearchOutline,
   mdiRotateRight,
   mdiTrashCanOutline,
 } from "@mdi/js";
@@ -30,22 +32,31 @@ import {
   type RoomKind,
   railingOf,
   turnBuilding,
+  USUAL_SLOPE,
   unassignedRoomFaces,
   type Wall,
   type WallKind,
   wallLength,
 } from "#domain";
 import { buttonReset } from "#ui";
+import { renderGroundPoint } from "./editor-ground";
 import {
   type InspectorCallbacks,
   renderDeviceInspector,
   renderOpeningInspector,
 } from "./editor-inspector-items";
+import { updateGroundPoint } from "./house-edits-ground";
 import "./roof-colors";
 import type { EditorSelection, GroundKind } from "./editor-types";
 import type { EntitySelect } from "./entity-select";
 import type { AreasHass } from "./hass";
-import { removeBuilding, removePlan, updateBuilding, updatePlanMeta } from "./house-edits";
+import {
+  removeBuilding,
+  removePlan,
+  updateBuilding,
+  updatePlan,
+  updatePlanMeta,
+} from "./house-edits";
 import {
   assignFaceToRoom,
   assignItemEntity,
@@ -446,6 +457,19 @@ export class AreasEditorInspector extends LitElement {
                 <button class="lnk" data-building=${plan.building} @click=${this.openBuilding}>
                   <rp-icon .path=${mdiRotateRight}></rp-icon>${texts.ed_turn_building}
                 </button>
+                <button class="lnk" @click=${this.openDrawing}>
+                  <rp-icon .path=${mdiFileUploadOutline}></rp-icon>${texts.scan_open}
+                </button>
+                ${
+                  plan.picture
+                    ? html`
+                        <div class="row">
+                          <div class="grow">${texts.scan_picture}</div>
+                          <button class="lnk del" @click=${this.removePicture}>${texts.scan_picture_remove}</button>
+                        </div>
+                      `
+                    : nothing
+                }
                 ${this.renderFloorDeleteControls(plan)}
               `
             : html`
@@ -453,10 +477,26 @@ export class AreasEditorInspector extends LitElement {
                   <div class="grow">${texts.ed_north_deg}</div>
                   <input class="field num" type="number" min="0" max="359" step="5" aria-label=${texts.ed_north_deg} .value=${String(this.house.north)} @change=${this.onNorth} />
                 </div>
+                <button class="lnk" @click=${this.openMap}>
+                  <rp-icon .path=${mdiMapSearchOutline}></rp-icon>${texts.map_open}
+                </button>
               `
         }
       </div>
     `;
+  }
+
+  private openDrawing(): void {
+    this.dispatchEvent(new CustomEvent("drawing-open", { bubbles: true, composed: true }));
+  }
+
+  private removePicture(): void {
+    const next = updatePlan(this.house, this.planId, ({ picture: _picture, ...plan }) => plan);
+    this.emitHouse(next);
+  }
+
+  private openMap(): void {
+    this.dispatchEvent(new CustomEvent("map-open", { bubbles: true, composed: true }));
   }
 
   private renderSelected(plan: Plan, sel: EditorSelection): TemplateResult {
@@ -475,6 +515,8 @@ export class AreasEditorInspector extends LitElement {
         return this.renderSelectedObject(plan, sel.id);
       case "roof":
         return this.renderSelectedRoof(plan, sel.id);
+      case "ground":
+        return this.renderSelectedGround(plan, sel.id);
       case "building":
         return this.renderBuilding(sel.id);
     }
@@ -536,6 +578,28 @@ export class AreasEditorInspector extends LitElement {
   private renderSelectedRoof(plan: Plan, id: string): TemplateResult {
     const roof = plan.roofs.find((r) => r.id === id);
     return roof ? this.renderRoof(roof) : this.renderNothingSelected(plan);
+  }
+
+  private renderSelectedGround(plan: Plan, id: string): TemplateResult {
+    const point = plan.ground?.find((g) => g.id === id);
+    if (!point) return this.renderNothingSelected(plan);
+    return html`
+      ${this.renderHeader(this.texts.ed_ground_height)}
+      ${renderGroundPoint(point, this.texts, {
+        onField: (event) => this.onGroundField(event),
+        onDuplicate: () => this.onDuplicateSelected(),
+        onDelete: () => this.onDeleteSelected(),
+      })}
+    `;
+  }
+
+  private onGroundField(event: Event): void {
+    if (this.selection?.kind !== "ground") return;
+    const value = readNumber(event);
+    const prop = (event.currentTarget as HTMLElement).dataset["prop"];
+    if (value === undefined || !prop) return;
+    const patch = { [prop]: value };
+    this.emitHouse(updateGroundPoint(this.house, this.planId, this.selection.id, patch));
   }
 
   private renderWall(wall: Wall): TemplateResult {
@@ -684,6 +748,7 @@ export class AreasEditorInspector extends LitElement {
             ? this.renderChoice("floor", FLOOR_KINDS, room.floor ?? "stone")
             : nothing
         }
+        ${!indoor && room.kind !== "balcony" ? this.renderRoomHeight(room) : nothing}
         <div class="row">
           <div class="grow">${texts.room_area}</div>
           <select class="field" aria-label=${texts.room_area} .value=${room.area ?? ""} @change=${this.onRoomArea}>
@@ -709,6 +774,38 @@ export class AreasEditorInspector extends LitElement {
         </button>
       </div>
     `;
+  }
+
+  /** Terraces and pools are level. All others follow the ground until they get a height. */
+  private renderRoomHeight(room: PlanRoom): TemplateResult {
+    const { texts } = this;
+    const placeholder = room.kind === "terrace" ? "0" : texts.ed_ground_follows;
+    return html`
+      <div class="row">
+        <div class="grow">${texts.ed_height_m}</div>
+        <input class="field num wide" type="number" min="-50" max="50" step="0.05" data-prop="elevation" placeholder=${placeholder} aria-label=${texts.ed_height_m} .value=${room.elevation === undefined ? "" : String(room.elevation)} @change=${this.onRoomHeight} />
+      </div>
+      ${
+        room.elevation === undefined
+          ? nothing
+          : html`
+              <div class="row">
+                <div class="grow">${texts.ed_ground_slope}</div>
+                <input class="field num" type="number" min="0" max="50" step="0.1" data-prop="slope" aria-label=${texts.ed_ground_slope} .value=${String(room.slope ?? (room.kind === "terrace" ? 1 : USUAL_SLOPE))} @change=${this.onRoomHeight} />
+              </div>
+            `
+      }
+    `;
+  }
+
+  private onRoomHeight(event: Event): void {
+    if (this.selection?.kind !== "room") return;
+    const input = event.currentTarget as HTMLInputElement;
+    const prop = input.dataset["prop"] ?? "";
+    const value = readNumber(event);
+    if (value === undefined && input.value) return;
+    const patch = { [prop]: value };
+    this.emitHouse(updateRoomInPlan(this.house, this.planId, this.selection.id, patch));
   }
 
   private renderChoice<K extends "railing" | "floor">(
@@ -827,6 +924,13 @@ export class AreasEditorInspector extends LitElement {
     `;
   }
 
+  private onBuildingHeight(event: Event): void {
+    const elevation = readNumber(event);
+    const id = (event.currentTarget as HTMLElement).dataset["building"];
+    if (elevation === undefined || !id) return;
+    this.emitHouse(updateBuilding(this.house, id, { elevation }));
+  }
+
   private renderBuilding(buildingId: string): TemplateResult {
     const { texts } = this;
     const bld = this.house.buildings.find((b) => b.id === buildingId);
@@ -855,6 +959,10 @@ export class AreasEditorInspector extends LitElement {
         <div class="row">
           <div class="grow">${texts.ed_angle_deg}</div>
           <input class="field num" type="number" min="-360" max="360" step="5" aria-label=${texts.ed_angle_deg} .value=${String(bld.angle ?? 0)} @change=${this.onBuildingAngle} />
+        </div>
+        <div class="row">
+          <div class="grow">${texts.ed_building_height}</div>
+          <input class="field num" type="number" min="-50" max="50" step="0.05" data-building=${bld.id} aria-label=${texts.ed_building_height} .value=${String(bld.elevation ?? 0)} @change=${this.onBuildingHeight} />
         </div>
       </div>
       <button class="btn-ghost cover-btn" data-building=${bld.id} @click=${this.onOpenBuildingGround}>
@@ -1333,4 +1441,12 @@ declare global {
   interface HTMLElementTagNameMap {
     "rp-editor-inspector": AreasEditorInspector;
   }
+}
+
+/** What somebody has entered, unless it is empty or out of range. */
+function readNumber(event: Event): number | undefined {
+  const input = event.currentTarget as HTMLInputElement;
+  const value = Number(input.value);
+  if (!input.value || !Number.isFinite(value) || !input.reportValidity()) return undefined;
+  return value;
 }

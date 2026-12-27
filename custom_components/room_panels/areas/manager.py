@@ -30,6 +30,7 @@ from .references import hints, renamed
 from .runner import Runner
 from .store import HouseStore, checked_house
 from .suggestions import async_suggest_area
+from .surroundings import SurroundingsStore
 
 
 class ConflictError(Exception):
@@ -69,6 +70,7 @@ class AreaManager:
         """Prepare storage and built-in features."""
         self._hass = hass
         self._store = HouseStore(hass)
+        self.surroundings = SurroundingsStore(hass)
         self._plugins = Plugins(
             HeatingSchedule(), Lights(), Openings(), Presence(), Schedules()
         )
@@ -81,6 +83,7 @@ class AreaManager:
     async def async_load(self) -> None:
         """Load the house and follow registry changes."""
         await self._store.async_load()
+        await self.surroundings.async_load()
         await self.schedules.async_load()
         self._plugins.observe(self._store.house)
         self._refresh()

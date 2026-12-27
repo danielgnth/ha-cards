@@ -411,7 +411,7 @@ export function renderDeviceInspector(
       <summary>${texts.ed_customize}</summary>
       <div class="row">
         <div class="grow">${texts.ed_height_m}</div>
-        <input class="field num" type="number" min="0" max="5" step="0.1" data-prop="height" .value=${String(item.height ?? defaults.height)} @change=${cb.onItemField} />
+        <input class="field num" type="number" min="0" max="30" step="0.1" data-prop="height" .value=${String(item.height ?? defaults.height)} @change=${cb.onItemField} />
       </div>
       ${item.kind === "presence" ? renderRadarTargets(item, source, texts, cb) : nothing}
     </details>

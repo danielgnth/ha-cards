@@ -41,9 +41,16 @@ export interface HassEntityRegistryEntry {
 }
 
 export interface AreasHass {
+  /** Requests with the login of whoever looks at the page. */
+  readonly fetchWithAuth?: (path: string, init?: RequestInit) => Promise<Response>;
   readonly connection: HassConnection;
   readonly locale: { readonly language: string };
-  readonly config?: { readonly unit_system?: { readonly temperature?: string } };
+  readonly config?: {
+    readonly unit_system?: { readonly temperature?: string };
+    readonly latitude?: number;
+    readonly longitude?: number;
+    readonly time_zone?: string;
+  };
   readonly themes?: { readonly darkMode?: boolean };
   readonly states: Readonly<Record<string, RawEntityState | undefined>>;
   readonly devices?: Readonly<Record<string, HassDeviceEntry | undefined>>;

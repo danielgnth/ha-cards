@@ -1,8 +1,15 @@
-import type { AreaSettings, House, HouseSnapshot } from "#domain";
+import type { AreaSettings, House, HouseSnapshot, Surroundings } from "#domain";
 import { errorCode, type HouseGateway } from "./gateway";
 import { mergeAreaSuggestion } from "./house-edits";
 
 const MAX_UNDO = 50;
+
+/** One step back or forth. What is around the house belongs to it, although it is stored apart. */
+interface Step {
+  readonly house: House;
+  /** Nothing if it is what is stored. */
+  readonly around: Surroundings | null | undefined;
+}
 
 const sessionStores = new WeakMap<object, HouseStore>();
 const dirtyStores = new Set<HouseStore>();
@@ -41,8 +48,11 @@ export class HouseStore {
   private snapshot?: HouseSnapshot;
   private draft?: House;
   private baseRevision?: number;
-  private undoStack: House[] = [];
-  private redoStack: House[] = [];
+  private undoStack: Step[] = [];
+  private redoStack: Step[] = [];
+  private storedAround: Surroundings | null = null;
+  /** Not saved yet. Nothing if it is what is stored. */
+  private around: Surroundings | null | undefined;
   private transactionBase?: House;
   private transactionRevision?: number;
   private conflict = false;
@@ -81,6 +91,11 @@ export class HouseStore {
   /** The active house to render and edit: unsaved draft if present, otherwise server house. */
   get house(): House | undefined {
     return this.draft ?? this.snapshot?.house;
+  }
+
+  /** What maps know about the place, as it belongs to `house`. */
+  get surroundings(): Surroundings | null {
+    return this.around === undefined ? this.storedAround : this.around;
   }
 
   get hasChanges(): boolean {
@@ -122,6 +137,10 @@ export class HouseStore {
       return;
     }
     this.unsubscribe = unsubscribe;
+    const stored = await this.gateway.surroundings?.().catch(() => undefined);
+    if (stored === undefined || token !== this.connectToken || this.saving) return;
+    this.storedAround = stored;
+    this.notify();
   }
 
   disconnect(): void {
@@ -145,7 +164,7 @@ export class HouseStore {
   }
 
   /** Applies a discrete edit and records the previous house on the undo stack. */
-  edit(next: House): void {
+  edit(next: House, around = this.around): void {
     const current = this.house;
     if (!current || next === current) return;
     if (this.draft === undefined) {
@@ -154,6 +173,7 @@ export class HouseStore {
     this.pushUndo(current);
     this.redoStack = [];
     this.draft = next;
+    this.around = around;
     this.notify();
   }
 
@@ -194,20 +214,22 @@ export class HouseStore {
     const current = this.house;
     const previous = this.undoStack.pop();
     if (!previous) return;
-    if (current) this.redoStack.push(current);
+    if (current) this.redoStack.push({ house: current, around: this.around });
+    this.around = previous.around;
     this.transactionBase = undefined;
     this.transactionRevision = undefined;
     if (
       this.undoStack.length === 0 &&
       !this.conflict &&
       this.snapshot &&
-      (previous === this.snapshot.house ||
-        JSON.stringify(previous) === JSON.stringify(this.snapshot.house))
+      previous.around === undefined &&
+      (previous.house === this.snapshot.house ||
+        JSON.stringify(previous.house) === JSON.stringify(this.snapshot.house))
     ) {
       this.draft = undefined;
       this.baseRevision = undefined;
     } else {
-      this.draft = previous;
+      this.draft = previous.house;
     }
     this.notify();
   }
@@ -223,12 +245,14 @@ export class HouseStore {
     if (current) this.pushUndo(current);
     this.transactionBase = undefined;
     this.transactionRevision = undefined;
-    this.draft = next;
+    this.draft = next.house;
+    this.around = next.around;
     this.notify();
   }
 
   discard(): void {
     this.draft = undefined;
+    this.around = undefined;
     this.baseRevision = undefined;
     this.undoStack = [];
     this.redoStack = [];
@@ -254,15 +278,15 @@ export class HouseStore {
         house: submitted,
         revision: result.revision,
       };
+      // Until everything is stored, it can be saved again.
+      this.baseRevision = result.revision;
+      this.conflict = false;
+      await this.saveAround();
       if (this.draft === submitted) {
         this.draft = undefined;
         this.baseRevision = undefined;
         this.undoStack = [];
         this.redoStack = [];
-        this.conflict = false;
-      } else {
-        this.baseRevision = result.revision;
-        this.conflict = false;
       }
       return true;
     } catch (error) {
@@ -274,6 +298,19 @@ export class HouseStore {
       this.saving = false;
       this.notify();
     }
+  }
+
+  private async saveAround(): Promise<void> {
+    const { around, storedAround: before } = this;
+    if (around === undefined) return;
+    await this.gateway.saveSurroundings?.(around);
+    // Earlier steps still mean what was stored before.
+    const named = (step: Step): Step =>
+      step.around === undefined ? { ...step, around: before } : step;
+    this.undoStack = this.undoStack.map(named);
+    this.redoStack = this.redoStack.map(named);
+    this.storedAround = around;
+    if (this.around === around) this.around = undefined;
   }
 
   /** Requests suggested settings for an area and merges them into the draft. */
@@ -288,7 +325,7 @@ export class HouseStore {
   }
 
   private pushUndo(house: House): void {
-    this.undoStack.push(house);
+    this.undoStack.push({ house, around: this.around });
     if (this.undoStack.length > MAX_UNDO) {
       this.undoStack.shift();
     }

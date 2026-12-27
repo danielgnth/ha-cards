@@ -2,10 +2,13 @@ import type {
   AreaSettings,
   House,
   HouseSnapshot,
+  PlanReading,
   ScheduleDay,
   ScheduleImport,
   ScheduleKind,
   ScheduleState,
+  Surroundings,
+  Survey,
 } from "#domain";
 import type { ThermostatHoldDetail } from "#thermostat";
 import type { HassConnection } from "./hass";
@@ -42,6 +45,14 @@ export interface HouseGateway {
   holdThermostat?(entityId: string, hold: ThermostatHoldDetail): Promise<void>;
   releaseThermostat?(entityId: string): Promise<void>;
   pauseThermostat?(entityId: string, isPaused: boolean): Promise<void>;
+  /** Asks maps about a place, which tells their owners where it is. */
+  /** Stores a picture in Home Assistant, and returns its id. */
+  uploadPicture?(picture: Blob): Promise<string>;
+  /** Lets an AI of Home Assistant read a floor plan that has been uploaded. */
+  readPlan?(image: string, reader: string): Promise<PlanReading>;
+  surveyPlace?(latitude: number, longitude: number): Promise<Survey>;
+  surroundings?(): Promise<Surroundings | null>;
+  saveSurroundings?(surroundings: Surroundings | null): Promise<void>;
   fetchTemperatureHistory?(
     entityIds: readonly string[],
     startIso: string,
@@ -49,7 +60,10 @@ export interface HouseGateway {
   ): Promise<TemperatureHistoryRaw>;
 }
 
-export function createHouseGateway(connection: HassConnection): HouseGateway {
+export function createHouseGateway(
+  connection: HassConnection,
+  fetchWithAuth?: (path: string, init: RequestInit) => Promise<Response> | undefined,
+): HouseGateway {
   return {
     async subscribe(onSnapshot) {
       const unsubscribe = await connection.subscribeMessage<HouseSnapshot>(onSnapshot, {
@@ -157,6 +171,36 @@ export function createHouseGateway(connection: HassConnection): HouseGateway {
         type: "room_panels/areas/thermostat/pause",
         entity_id: entityId,
         is_paused: isPaused,
+      });
+    },
+    uploadPicture: async (picture) => {
+      const body = new FormData();
+      body.append("file", picture, "floor-plan.jpg");
+      const answer = await fetchWithAuth?.("/api/image/upload", { method: "POST", body });
+      if (!answer?.ok) throw new Error("The picture was not stored");
+      const { id } = (await answer.json()) as { readonly id: string };
+      return id;
+    },
+    readPlan: (image, reader) =>
+      connection.sendMessagePromise<PlanReading>({
+        type: "room_panels/areas/plan/read",
+        image,
+        entity_id: reader,
+      }),
+    surveyPlace: (latitude, longitude) =>
+      connection.sendMessagePromise<Survey>({
+        type: "room_panels/areas/survey",
+        latitude,
+        longitude,
+      }),
+    surroundings: () =>
+      connection.sendMessagePromise<Surroundings | null>({
+        type: "room_panels/areas/surroundings",
+      }),
+    saveSurroundings: async (surroundings) => {
+      await connection.sendMessagePromise({
+        type: "room_panels/areas/surroundings/save",
+        surroundings,
       });
     },
     fetchTemperatureHistory: (entityIds, startIso, endIso) =>

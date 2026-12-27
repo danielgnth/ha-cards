@@ -39,11 +39,12 @@ def _plan(
         if i["entity"]
         and i["entity"] not in s.hidden
         and (i["kind"] != "light" or "lights" in plugins)
-        and host(plan, i["x"], i["y"]) in rooms
+        # Without a choice of areas, everything is shown, also what is in none.
+        and (not s.areas or host(plan, i["x"], i["y"]) in rooms)
     ]
     lights = {i["entity"] for i in items if i["kind"] == "light"}
     plans: list[Plan] = [{**plan, "rooms": rooms, "items": items}]
-    openings = _openings(house, plans)
+    openings = _openings(house, plans, is_whole=not s.areas)
     alarm = (
         house["alarm"]
         if "alarm" in plugins and any(o.get("is_alarmed") for o in openings)
@@ -253,7 +254,7 @@ def visible_room(
     ).visible_to(can_read)
 
 
-def _openings(house: House, plans: list[Plan]) -> list[Opening]:
+def _openings(house: House, plans: list[Plan], *, is_whole: bool) -> list[Opening]:
     plan = plans[0]
     outdoors = plan["building"] is None
     rooms = plan["rooms"]
@@ -269,7 +270,7 @@ def _openings(house: House, plans: list[Plan]) -> list[Opening]:
     for opening in house["openings"]:
         if "openings" not in plugins or not (place := opening.get("place")):
             continue
-        if borders(plan, rooms, place):
+        if (is_whole and place["plan"] == plan["id"]) or borders(plan, rooms, place):
             openings.append(opening)
         elif place["plan"] in silhouettes:
             outline = opening.copy()

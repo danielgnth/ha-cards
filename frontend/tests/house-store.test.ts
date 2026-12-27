@@ -16,7 +16,7 @@ import {
   togglePlugin,
   updateRoomInPlan,
 } from "#areas";
-import type { House, HouseSnapshot, PlanRoom, Wall } from "#domain";
+import type { House, HouseSnapshot, PlanRoom, Surroundings, Wall } from "#domain";
 
 /** Two rooms next to each other, 4 and 3 metres wide. */
 function sampleHouse(): House {
@@ -413,5 +413,89 @@ describe("house-edits helpers", () => {
     const moved = updateRoomInPlan(sampleHouse(), "ground", "r_living", { area: "study" });
     expect(moved.plans[0]?.rooms[0]?.area).toBe("study");
     expect(moved.openings[0]?.area).toBe("study");
+  });
+});
+
+describe("what is around the house", () => {
+  const around = (name: string): Surroundings => ({
+    x: 0,
+    y: 0,
+    grids: [],
+    neighbours: [],
+    sources: [name],
+  });
+  const open = async (stored: Surroundings | null = null) => {
+    const { gateway } = fakeGateway();
+    const saved: (Surroundings | null)[] = [];
+    let isBroken = false;
+    Object.assign(gateway, {
+      surroundings: async () => stored,
+      saveSurroundings: async (next: Surroundings | null) => {
+        if (isBroken) throw new Error("Gone");
+        saved.push(next);
+      },
+    });
+    const store = new HouseStore(gateway);
+    await store.connect();
+    store.receive(sampleSnapshot(1));
+    const change = (name: string, next?: Surroundings | null) =>
+      store.edit({ ...must(store.house), alarm: `alarm_control_panel.${name}` }, next);
+    return {
+      store,
+      saved,
+      change,
+      setBroken: (value: boolean) => {
+        isBroken = value;
+      },
+    };
+  };
+  const nameOf = (store: HouseStore) => store.surroundings?.sources[0];
+
+  test("goes back and forth with the house it belongs to", async () => {
+    const { store, saved, change } = await open(around("old"));
+    change("first");
+    change("map", around("new"));
+    change("later");
+    expect(nameOf(store)).toBe("new");
+    store.undo();
+    expect(nameOf(store)).toBe("new");
+    store.undo();
+    expect(nameOf(store)).toBe("old");
+    store.redo();
+    expect(nameOf(store)).toBe("new");
+    store.undo();
+    await store.save();
+    // What was taken back is not stored.
+    expect(saved).toEqual([]);
+  });
+
+  test("survives a page that comes and goes, and can be removed", async () => {
+    const { store, saved, change } = await open(around("old"));
+    change("map", around("new"));
+    store.release({});
+    await store.connect();
+    expect(nameOf(store)).toBe("new");
+    store.discard();
+    expect(nameOf(store)).toBe("old");
+    change("without", null);
+    expect(store.surroundings).toBeNull();
+    await store.save();
+    expect(saved).toEqual([null]);
+    expect(store.hasChanges).toBe(false);
+    expect(store.surroundings).toBeNull();
+  });
+
+  test("can be saved again if only the house was stored", async () => {
+    const { store, saved, change, setBroken } = await open();
+    change("map", around("new"));
+    setBroken(true);
+    await expect(store.save()).rejects.toThrow();
+    expect(store.hasChanges).toBe(true);
+    expect(nameOf(store)).toBe("new");
+    setBroken(false);
+    await store.save();
+    expect(saved).toEqual([around("new")]);
+    expect(store.hasChanges).toBe(false);
+    expect(nameOf(store)).toBe("new");
   });
 });

@@ -429,7 +429,10 @@ test("arranges the sections by dragging and with buttons", async ({ page }) => {
 
   // As wide as both columns, above them.
   await customize(page, "climate");
-  await section(page, "climate").getByRole("radio", { name: "Full, at the top" }).click();
+  await section(page, "climate")
+    .getByText(/^Position/)
+    .click();
+  await page.getByText("Full width, at the top").last().click();
   await expect.poll(() => names("top")).toEqual(["climate"]);
   await expect.poll(() => names("right")).toEqual(["covers"]);
   await editor(page).locator(".discard").click();

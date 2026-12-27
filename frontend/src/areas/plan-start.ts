@@ -73,6 +73,9 @@ export class AreasPlanStart extends LitElement {
           <button class="lnk" ?disabled=${this.busy} @click=${this.startEmpty}>
             ${texts.start_empty_floor}
           </button>
+          <button class="lnk" ?disabled=${this.busy} @click=${this.openMap}>
+            ${texts.map_open}
+          </button>
         </div>
       </div>
     `;
@@ -80,6 +83,10 @@ export class AreasPlanStart extends LitElement {
 
   private startDraft(): void {
     this.dispatchEvent(new CustomEvent("start-draft"));
+  }
+
+  private openMap(): void {
+    this.dispatchEvent(new CustomEvent("map-open"));
   }
 
   private startEmpty(): void {

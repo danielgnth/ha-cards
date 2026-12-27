@@ -12,9 +12,11 @@ import {
 import {
   type AreaInfo,
   type EntityStates,
+  type Ground,
   type House,
   ITEM_SIZES,
   type ItemKind,
+  LEVEL,
   type Plan,
   type PlanItem,
   type PlanRoom,
@@ -22,7 +24,7 @@ import {
   roomLabelPlacements,
 } from "#domain";
 import { lightLiveState, resolveIcon, roomLiveState, trackerInitials } from "#floorplan";
-import { elevationOf, isOutdoors } from "./scene";
+import { isOutdoors } from "./scene";
 import type { Vec3 } from "./vector";
 
 interface Label {
@@ -64,28 +66,30 @@ export function badgesOf(
   states: EntityStates,
   opened: Plan | undefined,
   unit: string,
+  ground: Ground = LEVEL,
 ): Badge[] {
   // From outside, one only sees what is outdoors.
   const plans = opened ? [opened] : house.plans.filter(isOutdoors);
   const byId = new Map(areas.map((area) => [area.id, area]));
   return plans.flatMap((plan): Badge[] => {
-    const elevation = opened ? 0 : elevationOf(house, plan);
+    // From outside, only outdoors is left, where the ground may rise and fall.
+    const floor = opened ? LEVEL : ground;
     const labels = biggest(plan.rooms).map((room): Badge => {
       const [x, y] = middleOf(room);
       const live = room.area ? roomLiveState(room.area, byId, house, states) : undefined;
       return {
         kind: "label",
-        at: [x, elevation + 0.05, y],
+        at: [x, floor.on(x, y) + 0.05, y],
         name: (room.area && byId.get(room.area)?.name) ?? room.name ?? "",
         detail: live?.temperature && `${live.temperature} ${live.temperatureUnit ?? unit}`,
       };
     });
-    const items = plan.items.flatMap((item) => itemBadge(item, elevation, states));
+    const items = plan.items.flatMap((item) => itemBadge(item, floor.on(item.x, item.y), states));
     const placed = resolveTrackerPlacements(house, plan, roomLabelPlacements(plan), areas, states);
     const people = placed.map(
       ({ tracker, center: [x, y] }): Badge => ({
         kind: "person",
-        at: [x, elevation + 0.9, y],
+        at: [x, floor.on(x, y) + 0.9, y],
         name: tracker.name,
         ...(tracker.icon
           ? { icon: resolveIcon(tracker.icon) }

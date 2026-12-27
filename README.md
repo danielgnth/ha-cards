@@ -146,7 +146,13 @@ outdoors is a plan of its own around all of them.
   panels, chimneys and roof windows on it. Turn whole buildings on the plot.
 - **Set where north is**, and the sun shines through your windows as it does right now.
 - **New floors** begin with the walls of the one below. Basements work as well.
-- **2D or 3D**, with the lights as they are right now. A tap switches one.
+- **2D or 3D**, with the lights as they are right now. A tap switches one. From outside, choose what is around the house:
+  a studio, plain ground or a sky, and let the sun move through any day.
+- **The ground** can rise and fall, so that cellar windows look out and the driveway goes down to the garage.
+- **From a map:** your house with its outer walls, height and roof, the ground and the houses next door. In Germany with the
+  data of the surveys, elsewhere from OpenStreetMap. Only when you ask for it, the place of your house is sent to those maps.
+- **From a drawing:** upload the plan of your architect as a PDF or a picture. Walls, windows and doors are found in your
+  browser. If you like, an AI Task of Home Assistant reads the names of the rooms.
 - **Combine areas** that belong together, such as a guest room and its bathroom. Schedules, panels and
   automations can use them like one.
 - **Each area gets a device** with entities for automations: occupied, lights on, open windows, and a

@@ -25,6 +25,16 @@ export const field = <Name extends string>(
 export const textField = <Name extends string>(name: Name, label?: keyof EditorTexts) =>
   field(name, { text: {} }, label);
 
+/** One of a few things. Without a mode, Home Assistant shows up to five as radio buttons. */
+export const selectField = <Name extends string>(
+  name: Name,
+  options: readonly { readonly value: string; readonly label: string }[],
+  label?: keyof EditorTexts,
+): Field<Name> => ({
+  ...field(name, { select: { mode: "dropdown", options } }, label),
+  required: true,
+});
+
 export const switchField = <Name extends string>(name: Name) => field(name, { boolean: {} });
 
 export const entityField = <Name extends string>(

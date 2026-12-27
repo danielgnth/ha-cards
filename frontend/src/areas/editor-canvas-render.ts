@@ -623,6 +623,8 @@ export function renderSelectionGrips(ctx: CanvasRenderContext): SVGTemplateResul
       return renderSelectedObjectGrips(plan, selection.id, px);
     case "roof":
       return renderSelectedRoofGrips(plan, selection.id, px);
+    case "ground":
+      return renderGroundGrip(plan, selection.id, px);
     case "building":
       return renderBuildingGrips(ctx, selection.id);
     case "opening":
@@ -634,6 +636,19 @@ export function renderSelectionGrips(ctx: CanvasRenderContext): SVGTemplateResul
     default:
       return nothing;
   }
+}
+
+/** On the edge of what a point changes around it. */
+function renderGroundGrip(plan: Plan, id: string, px: number): SVGTemplateResult | typeof nothing {
+  const point = plan.ground?.find((g) => g.id === id);
+  if (!point) return nothing;
+  const { x, y, reach } = point;
+  return svg`
+    <g class="grips-layer">
+      ${renderGripCircle(x + reach, y, px, "ground-reach", "")}
+      ${renderDimensionTag(x + reach, y - 18 * px, `${reach} m`, px)}
+    </g>
+  `;
 }
 
 /** A handle to turn it, which points where its front has turned to. */
@@ -866,4 +881,17 @@ export function niceScaleBar(scalePxPerMetre: number): {
     metres: fallback,
     widthPx: Math.round(Math.max(36, Math.min(140, fallback * scalePxPerMetre))),
   };
+}
+
+/** The drawing that a floor was made from, to trace what is still missing. */
+export function renderPicture({ picture }: Plan): SVGTemplateResult | typeof nothing {
+  if (!picture) return nothing;
+  const { image, x, y, width, height } = picture;
+  return svg`<image
+    href=${`/api/image/serve/${image}/original`}
+    x=${x} y=${y} width=${width} height=${height}
+    opacity="0.4"
+    preserveAspectRatio="none"
+    pointer-events="none"
+  ></image>`;
 }

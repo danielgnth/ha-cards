@@ -119,8 +119,9 @@ layers = [
     "presets",
     "thermostat",
     "plugin | references | store | suggestions",
-    "plugins | migration",
-    "geometry",
+    "plugins | migration | surroundings | maps | reading",
+    "elevation : buildings",
+    "geometry | places",
     "schedule",
     "house",
 ]

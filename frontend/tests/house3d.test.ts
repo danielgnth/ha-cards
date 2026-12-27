@@ -180,7 +180,7 @@ describe("badges", () => {
 
 describe("the sun", () => {
   const at = (azimuth: number, elevation: number, north = 0) =>
-    sunOf({ state: "", attributes: { azimuth, elevation }, changedAt: 0 }, north);
+    sunOf({ azimuth, elevation }, north);
 
   it("shines from where it is, seen from north", () => {
     const [x, y, z] = at(90, 45).direction;

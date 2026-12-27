@@ -528,3 +528,95 @@ test("focused text field survives an incoming save and preview reflects draft ed
   await expect(button(page, "Back to schedule")).toBeVisible();
   await button(page, "Discard").click();
 });
+
+test("shapes the ground, and shows it with a sky and the sun of another time", async ({ page }) => {
+  await open(page);
+  await button(page, "Outdoors").first().click();
+  await button(page, "Edit").click();
+  await areas(page).locator('[data-tool="outdoors"]').click();
+  await areas(page).getByRole("button", { name: "Height", exact: true }).click();
+  const canvas = areas(page).locator("rp-plan-canvas");
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error("No canvas");
+  await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.85);
+  const height = areas(page).getByLabel("Height (m)");
+  await height.fill("-1.5");
+  await height.press("Enter");
+  await expect(canvas.locator(".ground-point")).toContainText("−1.50");
+  await expect(canvas.locator(".contour").first()).toBeAttached();
+  await button(page, "Save").click();
+  await expect(areas(page).getByText("Unsaved changes")).toHaveCount(0);
+  const plans = (await snapshot(page)).house["plans"] as { ground?: { height: number }[] }[];
+  expect(plans.flatMap(({ ground = [] }) => ground.map((point) => point.height))).toEqual([-1.5]);
+
+  await button(page, "Done").click();
+  await button(page, "3D").first().click();
+  const view = areas(page).locator("rp-areas-3d");
+  await expect(view.locator("rp-house-3d canvas")).toBeVisible();
+  for (const backdrop of ["Studio", "Plain", "Sky"]) {
+    await view.getByRole("button", { name: backdrop, exact: true }).click();
+    await expect(view.getByRole("button", { name: backdrop, exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  }
+  await view.getByRole("slider").fill("720");
+  await expect(view.locator(".clock")).toHaveText("12:00");
+  await view.getByRole("button", { name: "Now" }).click();
+  await expect(view.getByRole("button", { name: "Now" })).toHaveAttribute("aria-pressed", "true");
+});
+
+/** Two rooms of 5 by 4 metres, 100 to a metre, with a door between them. */
+const DRAWING = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700">
+  <rect width="1200" height="700" fill="#fff"/>
+  <path fill="#222" d="M100 100H1100V130H100ZM100 520H1100V550H100ZM100 100H130V550H100ZM1070 100H1100V550H1070ZM590 130H610V250H590ZM590 340H610V520H590Z"/>
+  <path fill="none" stroke="#222" stroke-width="2" d="M610 250H700A90 90 0 0 1 610 340"/>
+</svg>`;
+
+test("turns a drawing into a floor", async ({ page }) => {
+  await open(page);
+  await button(page, "Ground floor").first().click();
+  await button(page, "Edit").click();
+  await button(page, "From a drawing").click();
+  const dialog = areas(page).locator("rp-drawing-import");
+  await dialog.locator('input[type="file"]').setInputFiles({
+    name: "plan.svg",
+    mimeType: "image/svg+xml",
+    buffer: Buffer.from(DRAWING),
+  });
+  const sheet = dialog.locator(".sheet");
+  const box = await sheet.boundingBox();
+  if (!box) throw new Error("No sheet");
+  // Along the lower edge of the house, which is 10 metres long.
+  for (const [end, x] of [
+    ["from", 100],
+    ["to", 1100],
+  ] as const) {
+    const handle = await dialog.locator(`[data-handle="${end}"]`).boundingBox();
+    if (!handle) throw new Error("No handle");
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + (x / 1200) * box.width, box.y + (550 / 700) * box.height, {
+      steps: 5,
+    });
+    await page.mouse.up();
+  }
+  await dialog.getByLabel("Length (m)").fill("10");
+  await dialog.getByLabel("Length (m)").press("Tab");
+  await dialog.getByRole("button", { name: "Find the walls" }).click();
+  await expect(dialog.getByText("5 walls, 0 windows, 1 doors")).toBeVisible();
+  await dialog.getByRole("button", { name: "Take over" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(areas(page).locator("rp-plan-canvas image")).toBeAttached();
+  await button(page, "Save").click();
+  await expect(areas(page).getByText("Unsaved changes")).toHaveCount(0);
+  const plans = (await snapshot(page)).house["plans"] as {
+    name: string;
+    walls: unknown[];
+    picture?: { image: string };
+  }[];
+  const floor = plans.find(({ name }) => name === "Ground floor");
+  expect(floor?.walls).toHaveLength(5);
+  const image = await page.request.get(`/api/image/serve/${floor?.picture?.image}/original`);
+  expect(image.ok()).toBe(true);
+});

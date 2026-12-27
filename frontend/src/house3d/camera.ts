@@ -13,6 +13,8 @@ import {
 
 const VIEW_ANGLE = (28 * Math.PI) / 180;
 const LOWEST = 0.16;
+/** With a horizon there is something to see down there. */
+const LOWEST_WITH_SKY = 0.04;
 const HIGHEST = Math.PI / 2 - 0.02;
 
 export interface Bounds {
@@ -52,15 +54,31 @@ export function poseOf(bounds: Bounds, pitch: number, ratio: number): Pose {
 const limited = (value: number, least: number, most: number): number =>
   Math.max(least, Math.min(most, value));
 
-export const turned = (pose: Pose, yaw: number, pitch: number): Pose => ({
+export const turned = (pose: Pose, yaw: number, pitch: number, hasHorizon = false): Pose => ({
   ...pose,
   yaw: pose.yaw + yaw,
-  pitch: limited(pose.pitch + pitch, LOWEST, HIGHEST),
+  pitch: limited(pose.pitch + pitch, hasHorizon ? LOWEST_WITH_SKY : LOWEST, HIGHEST),
 });
+
+/** Looks down a little more, as long as the eye is in the ground. */
+export function aboveGround(
+  pose: Pose,
+  bounds: Bounds,
+  ratio: number,
+  ground: (x: number, z: number) => number,
+): Pose {
+  let result = pose;
+  for (let i = 0; i < 60; i++) {
+    const [x, y, z] = eyeOf(result, bounds, ratio);
+    if (y > ground(x, z) + 1 || result.pitch >= HIGHEST) return result;
+    result = { ...result, pitch: Math.min(HIGHEST, result.pitch + 0.02) };
+  }
+  return result;
+}
 
 export const zoomed = (pose: Pose, by: number): Pose => ({
   ...pose,
-  zoom: limited(pose.zoom * by, 0.6, 8),
+  zoom: limited(pose.zoom * by, 0.35, 8),
 });
 
 /** Moves what is in the middle, by shares of the height of the picture. */
@@ -132,17 +150,32 @@ function eyeOf(pose: Pose, bounds: Bounds, ratio: number): Vec3 {
 const distanceOf = ({ zoom }: Pose, { radius }: Bounds, ratio: number): number =>
   radius / Math.sin(VIEW_ANGLE / 2) / Math.min(1, ratio) / zoom;
 
-export function viewOf(
-  pose: Pose,
-  bounds: Bounds,
-  ratio: number,
-): { readonly matrix: Matrix; readonly eye: readonly [number, number] } {
+export interface View {
+  readonly matrix: Matrix;
+  /** From where one looks, seen from above. */
+  readonly eye: readonly [x: number, z: number];
+  readonly from: Vec3;
+  /** Straight ahead, and how far the middle is away. */
+  readonly forward: Vec3;
+  readonly distance: number;
+  /** Turns a place in the picture into where one looks there, column by column. */
+  readonly look: readonly number[];
+}
+
+export function viewOf(pose: Pose, bounds: Bounds, ratio: number, horizon = 0): View {
   const distance = distanceOf(pose, bounds, ratio);
   const eye = [Math.sin(pose.yaw), Math.cos(pose.yaw)] as const;
   const from = eyeOf(pose, bounds, ratio);
-  const far = distance + 3 * bounds.radius;
-  const near = Math.max(0.1, distance - 3 * bounds.radius);
+  const far = distance + 3 * bounds.radius + horizon;
+  const near = Math.max(0.1, horizon ? distance * 0.05 : distance - 3 * bounds.radius);
+  const forward = normalize(subtract(pose.target, from));
+  const right = normalize(cross(forward, [0, 1, 0]));
+  const reach = Math.tan(VIEW_ANGLE / 2);
   return {
+    from,
+    forward,
+    distance,
+    look: [...scale(right, reach * ratio), ...scale(cross(right, forward), reach), ...forward],
     matrix: multiply(perspective(VIEW_ANGLE, ratio, near, far), lookAt(from, pose.target)),
     eye,
   };

@@ -175,6 +175,8 @@ export interface Building extends _Building {
   readonly pivot?: PlanPoint;
   /** Without it, the usual one of its kind. */
   readonly roof?: BuildingRoof;
+  /** How high its ground floor is, in metres. 0 is where the plot has its zero. */
+  readonly elevation?: number;
 }
 
 interface _Wall {
@@ -206,6 +208,10 @@ export interface PlanRoom extends _PlanRoom {
   readonly railing?: RailingKind;
   /** Of a balcony or a terrace. */
   readonly floor?: FloorKind;
+  /** Outdoors, how high it is. A terrace without it is at 0, all others follow the ground. */
+  readonly elevation?: number;
+  /** How far around it the ground takes to get there, in metres. */
+  readonly slope?: number;
 }
 
 /** Two sensors with the place of somebody, as a radar sees it. */
@@ -276,8 +282,29 @@ export interface Roof extends _Roof {
   readonly color?: RoofColor;
 }
 
-/** One floor of a building from above, or everything outdoors. */
-export interface Plan {
+/** How high the ground is at a place outdoors. */
+export interface GroundPoint {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  /** In metres. 0 is the ground floor of a building that is not raised. */
+  readonly height: number;
+  /** How far it changes the ground around it, in metres. */
+  readonly reach: number;
+}
+
+/** A drawing to trace, which only the editor shows below a plan. */
+export interface PlanPicture {
+  /** The id of an image that has been uploaded to Home Assistant. */
+  readonly image: string;
+  readonly x: number;
+  /** Its upper left corner. */
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+interface _Plan {
   readonly id: string;
   readonly name: string;
   /** Nothing for outdoors, of which there is only one. */
@@ -293,6 +320,13 @@ export interface Plan {
   readonly items: readonly PlanItem[];
   readonly objects: readonly PlanObject[];
   readonly roofs: readonly Roof[];
+}
+
+/** One floor of a building from above, or everything outdoors. */
+export interface Plan extends _Plan {
+  readonly picture?: PlanPicture;
+  /** Only outdoors. Without any, the ground is level, or as in `Surroundings`. */
+  readonly ground?: readonly GroundPoint[];
 }
 
 /** A person, a watch or a phone whose place in the house is known. */
@@ -396,6 +430,67 @@ export interface House {
   readonly alarm: string | null;
   /** Where north is on the plot, in degrees, clockwise from the top. */
   readonly north: number;
+}
+
+/** Heights of the ground, row by row from the north-western corner. */
+export interface GroundGrid {
+  readonly x: number;
+  /** Where it begins, from the middle of the surroundings. */
+  readonly y: number;
+  readonly step: number;
+  readonly columns: number;
+  readonly heights: readonly number[];
+}
+
+/** Another building nearby. Nobody can edit it. */
+export interface Neighbour {
+  /** Where its walls begin. They go straight up to the edge of its roof. */
+  readonly base: number;
+  /** The corners of its triangles, one coordinate after the other: x, y and height. */
+  readonly roof: readonly number[];
+}
+
+/** A building as maps know it, to choose one's own from. */
+export interface SurveyedBuilding extends Neighbour {
+  readonly outlines: readonly (readonly PlanPoint[])[];
+  /** Otherwise only its height is known, and `roof` is flat. */
+  readonly has_roof: boolean;
+}
+
+/** What maps know about a place, which is in the middle of it. Not stored. */
+export interface Survey {
+  /** The finest one first. Heights are above sea level. */
+  readonly grids: readonly GroundGrid[];
+  readonly buildings: readonly SurveyedBuilding[];
+  readonly sources: readonly string[];
+}
+
+/** What maps know about the place. It is stored apart from the house. All places are in metres from its middle, with north at the top. `House.north` turns it on the plot. */
+export interface Surroundings {
+  readonly x: number;
+  /** Where its middle is on the plot. */
+  readonly y: number;
+  /** The finest one first. */
+  readonly grids: readonly GroundGrid[];
+  readonly neighbours: readonly Neighbour[];
+  /** Whom to name for the data. */
+  readonly sources: readonly string[];
+}
+
+/** A room whose name is written on a floor plan. */
+export interface ReadRoom {
+  readonly name: string;
+  readonly area: string | null;
+  readonly x: number;
+  /** Shares of the width and of the height of the picture, from 0 to 1. */
+  readonly y: number;
+}
+
+/** What an AI has read on the picture of a floor plan. */
+export interface PlanReading {
+  readonly rooms: readonly ReadRoom[];
+  /** Of the whole picture in reality, in metres. */
+  readonly width: number | null;
 }
 
 /** An area as Home Assistant knows it. */

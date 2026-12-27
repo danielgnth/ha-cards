@@ -3,6 +3,9 @@
 homeassistant:
   name: Development
   time_zone: Europe/Berlin
+  # The Brandenburg Gate, for the sun and for what maps know.
+  latitude: 52.5163
+  longitude: 13.3777
   unit_system: metric
   auth_providers:
     - type: trusted_networks
