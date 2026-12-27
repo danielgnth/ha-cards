@@ -108,6 +108,7 @@ export {
   type RoomScene,
   type RoomSection,
   type RoomSummary,
+  type Screen,
   SECTIONS,
   type Section,
   STATUS_CHECKS,

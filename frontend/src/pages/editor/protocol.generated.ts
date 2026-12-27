@@ -1,6 +1,6 @@
 /** Generated from `custom_components/room_panels/rooms/drafts.py`. Run `pnpm generate`. */
 
-import type { Column, HouseActionKey, PlanTap, Section, StatusCheck } from "#shared/domain";
+import type { Column, HouseActionKey, PlanTap, Screen, Section, StatusCheck } from "#shared/domain";
 
 /** What a button for an action can run or switch. */
 export const ACTION_DOMAINS = [
@@ -218,16 +218,6 @@ export interface RoomDraft {
   readonly slug: string | null;
   readonly name: string;
   readonly config: RoomConfig;
-}
-
-/** A display whose screen Home Assistant can control. */
-export interface Screen {
-  readonly id: string;
-  readonly name: string;
-  /** Where it is. Many people give all of them the same name. */
-  readonly area: string | null;
-  readonly turn_on: string;
-  readonly turn_off: string;
 }
 
 /** Everything that is stored. The answer to each change, so nobody has to ask. */

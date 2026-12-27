@@ -248,6 +248,8 @@ export interface PlanItem extends _PlanItem {
   readonly targets?: readonly ItemTarget[];
   /** What a panel shows. It can be gone by now. */
   readonly panel?: string;
+  /** The device of the display, so that Home Assistant can switch its screen. */
+  readonly screen?: string;
 }
 
 interface _PlanObject {

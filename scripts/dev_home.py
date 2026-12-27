@@ -378,6 +378,14 @@ class Client:
         garden = area("Garden", ground, icon="mdi:tree")
         bedroom = area("Bedroom", upper, icon="mdi:bed")
         hall = area("Hall", ground)
+        [display] = [
+            device
+            for device in self.command("config/device_registry/list")
+            if device["name"] == "Hallway display"
+        ]
+        self.command(
+            "config/device_registry/update", device_id=display["id"], area_id=hall
+        )
         study = area("Study", ground)
         garage = area("Garage", ground)
         house = snapshot["house"]

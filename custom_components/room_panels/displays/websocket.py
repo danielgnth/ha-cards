@@ -23,6 +23,7 @@ from custom_components.room_panels.rooms.protocol import (
 )
 from custom_components.room_panels.rooms.registry import DATA_REGISTRY
 from custom_components.room_panels.rooms.status import StatusWatcher
+from custom_components.room_panels.screens.links import async_screens
 from homeassistant.auth.models import User
 from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components import websocket_api
@@ -51,6 +52,7 @@ def async_register_commands(hass: HomeAssistant) -> None:
     """Register all commands."""
     websocket_api.async_register_command(hass, handle_list_rooms)
     websocket_api.async_register_command(hass, handle_icons)
+    websocket_api.async_register_command(hass, handle_screens)
     websocket_api.async_register_command(hass, handle_subscribe_room)
     websocket_api.async_register_command(hass, handle_subscribe_status)
     websocket_api.async_register_command(hass, handle_subscribe_notifications)
@@ -77,6 +79,18 @@ def handle_list_rooms(
         for room in hass.data[DATA_REGISTRY].rooms.values()
     ]
     connection.send_result(msg["id"], rooms)
+
+
+@websocket_api.websocket_command({probatio.Required("type"): "room_panels/screens"})
+@websocket_api.require_admin
+@callback
+def handle_screens(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return the displays that can be linked to a room."""
+    connection.send_result(msg["id"], async_screens(hass))
 
 
 @websocket_api.websocket_command(

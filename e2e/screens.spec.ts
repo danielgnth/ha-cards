@@ -25,7 +25,9 @@ test("a linked display is switched, and wakes up for a notification", async ({
   const card = page.locator('[data-card="screens"]');
   await card.scrollIntoViewIfNeeded();
   await card.getByRole("button", { name: "Displays that show this panel" }).click();
-  await page.getByText("Hallway display").last().click();
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: testInfo.outputPath("choose.png") });
+  await page.getByText("Hall · Hallway display").last().click();
   await expect(card.getByText("Turn off now")).toBeVisible();
   await page.keyboard.press("Escape");
   await card.locator("rp-editor-choice button").last().click();

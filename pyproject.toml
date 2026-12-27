@@ -123,7 +123,7 @@ name = "Screens: what decides about them on top of what controls them"
 type = "layers"
 exhaustive = true
 containers = ["custom_components.room_panels.screens"]
-layers = ["keeper", "devices | loudness"]
+layers = ["keeper", "links", "devices | loudness"]
 
 [[tool.importlinter.contracts]]
 name = "Assistant: how it is offered on top of what it says"

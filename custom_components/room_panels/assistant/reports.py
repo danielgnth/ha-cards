@@ -10,7 +10,7 @@ from custom_components.room_panels.areas.schedules.chauffage import (
 from custom_components.room_panels.const import DOMAIN
 from custom_components.room_panels.displays.pairing import DATA_PAIRING
 from custom_components.room_panels.rooms.store import stored_defaults, stored_rooms
-from custom_components.room_panels.screens.devices import all_screens
+from custom_components.room_panels.screens.links import async_screens
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.loader import async_get_integration
@@ -80,8 +80,8 @@ async def async_overview(
             for display in displays
         ],
         "screens": [
-            {"device": screen.id, "name": screen.name, "area": screen.area}
-            for screen in all_screens(hass)
+            {key: screen[key] for key in ("id", "name", "area", "panel", "is_placed")}
+            for screen in async_screens(hass)
         ],
     }
 

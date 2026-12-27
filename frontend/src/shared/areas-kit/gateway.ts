@@ -8,6 +8,7 @@ import type {
   ScheduleImport,
   ScheduleKind,
   ScheduleState,
+  Screen,
   Surroundings,
   Survey,
   ThermostatHoldDetail,
@@ -61,6 +62,9 @@ export interface HouseGateway {
   surroundings?(): Promise<Surroundings | null>;
   /** What displays on the walls can show. */
   panels?(): Promise<readonly RoomSummary[]>;
+  /** The displays that can be linked to them. */
+  screens?(): Promise<readonly Screen[]>;
+  pressButton?(entityId: string): Promise<void>;
   fetchTemperatureHistory?(
     entityIds: readonly string[],
     startIso: string,
@@ -207,6 +211,16 @@ export function createHouseGateway(
       connection.sendMessagePromise<Surroundings | null>({
         type: "room_panels/areas/surroundings",
       }),
+    screens: () =>
+      connection.sendMessagePromise<readonly Screen[]>({ type: "room_panels/screens" }),
+    pressButton: async (entityId) => {
+      await connection.sendMessagePromise({
+        type: "call_service",
+        domain: "button",
+        service: "press",
+        target: { entity_id: entityId },
+      });
+    },
     panels: () =>
       connection.sendMessagePromise<readonly RoomSummary[]>({ type: "room_panels/list_rooms" }),
     fetchTemperatureHistory: (entityIds, startIso, endIso) =>

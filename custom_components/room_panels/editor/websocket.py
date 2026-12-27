@@ -34,7 +34,7 @@ from custom_components.room_panels.rooms.store import (
     with_defaults,
 )
 from custom_components.room_panels.rooms.suggestions import async_suggest_room, sources
-from custom_components.room_panels.screens.devices import all_screens
+from custom_components.room_panels.screens.links import async_screens
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
@@ -103,18 +103,7 @@ def _snapshot(hass: HomeAssistant, entry: ConfigEntry) -> EditorSnapshot:
             for slug, room in stored_rooms(entry).items()
         ],
         "defaults": stored_defaults(entry),
-        "screens": [
-            {
-                "id": screen.id,
-                "name": screen.name,
-                "area": screen.area,
-                "turn_on": screen.turn_on,
-                "turn_off": screen.turn_off,
-            }
-            for screen in sorted(
-                all_screens(hass), key=lambda screen: (screen.area or "", screen.name)
-            )
-        ],
+        "screens": async_screens(hass),
     }
 
 

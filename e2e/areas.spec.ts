@@ -750,6 +750,9 @@ test("places a display on the wall, and opens what it shows", async ({ page }, t
   await areas(page).getByRole("button", { name: "Panel", exact: true }).click();
   await page.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.35);
   await areas(page).getByLabel("What does it show?").selectOption("Hallway");
+  await areas(page)
+    .getByLabel("Which display is it?")
+    .selectOption({ label: "Hall · Hallway display" });
   await expect(canvas.locator(".item-circle.selected")).not.toHaveClass(/unbound/);
   await page.screenshot({ path: testInfo.outputPath("panel.png") });
   await button(page, "Save").click();
@@ -758,6 +761,7 @@ test("places a display on the wall, and opens what it shows", async ({ page }, t
   await areas(page).locator("rp-floorplan").getByRole("button", { name: "Hallway" }).click();
   const link = areas(page).getByRole("link", { name: "Open panel" });
   await expect(link).toHaveAttribute("href", "/wall/hallway");
+  await expect(areas(page).getByRole("button", { name: "Turn on screen" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("opened.png") });
 });
 

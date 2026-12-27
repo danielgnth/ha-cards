@@ -1,5 +1,6 @@
 """Tests for the screens of displays that are linked to a room."""
 
+from copy import deepcopy
 from datetime import timedelta
 
 import pytest
@@ -9,6 +10,8 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
+from custom_components.room_panels.areas.house.geometry import blank_plan
+from custom_components.room_panels.areas.manager import DATA_AREAS
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import (
     area_registry as ar,
@@ -124,6 +127,8 @@ async def test_the_editor_offers_displays(
             "area": "Hallway",
             "turn_on": ON,
             "turn_off": OFF,
+            "panel": None,
+            "is_placed": False,
         }
     ]
 
@@ -280,3 +285,41 @@ async def test_an_offline_display_speaks_as_before(
     await notify(hass, message="Hello", rooms=["hall"])
     assert volumes == []
     assert await shown_volume(hass, hass_ws_client) == 60
+
+
+async def test_a_display_on_a_floor_plan_is_linked(
+    hass: HomeAssistant, device, pressed, link, hass_ws_client
+) -> None:
+    areas = hass.data[DATA_AREAS]
+
+    async def place(**item) -> None:
+        house = deepcopy(areas.snapshot()["house"])
+        house["buildings"] = [{"id": "house", "kind": "house", "name": "House"}]
+        plan = blank_plan("floor", "Floor", None, 0)
+        display = {"id": "a", "kind": "panel", "entity": None, "x": 1, "y": 1, **item}
+        house["plans"] = [{**plan, "building": "house", "items": [display]}]
+        areas.save(house, areas.revision)
+        await hass.async_block_till_done()
+
+    client = await hass_ws_client(hass)
+
+    async def linked():
+        await client.send_json_auto_id({"type": "room_panels/screens"})
+        [screen] = (await client.receive_json())["result"]
+        return screen["panel"], screen["is_placed"]
+
+    # The room says so.
+    await link()
+    assert await linked() == ("hall", False)
+    # The plan knows better, but only once it is said what the display shows.
+    await place(screen=device)
+    assert await linked() == ("hall", False)
+    await place(screen=device, panel="garden")
+    assert await linked() == ("garden", True)
+    await notify(hass, message="Hello", rooms=["hall"])
+    assert pressed() == []
+    await notify(hass, message="Hello", rooms=["garden"])
+    assert pressed() == [ON]
+    # A room that was deleted shows nothing.
+    await place(screen=device, panel="gone")
+    assert await linked() == ("hall", False)

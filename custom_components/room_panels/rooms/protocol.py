@@ -277,6 +277,22 @@ class RoomSummary(TypedDict):
     name: str
 
 
+class Screen(TypedDict):
+    """A display that Home Assistant can control. Only administrators get them."""
+
+    id: str
+    """Of its device."""
+    name: str
+    area: str | None
+    """Where it is. Many people give all of them the same name."""
+    turn_on: str
+    turn_off: str
+    panel: str | None
+    """The room that it shows, as far as somebody has said so."""
+    is_placed: bool
+    """Whether that is said on a floor plan, and not for the room."""
+
+
 class StatusItem(TypedDict):
     """Something that needs attention."""
 

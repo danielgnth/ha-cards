@@ -1,5 +1,6 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
+import type { Screen } from "#shared/domain";
 import { entityField, type Field, field, switchField, textField } from "./fields";
 import type { Hass } from "./hass";
 import {
@@ -7,7 +8,6 @@ import {
   type DraftSection,
   type RoomConfig,
   type RoomDraft,
-  type Screen,
   type SharedConfig,
   type Sources,
 } from "./protocol.generated";
@@ -196,31 +196,48 @@ export class EditorForm extends LitElement {
     `;
   }
 
+  /** Those that say so here, and those on a floor plan, which only the plan can change. */
+  private get linkedScreens(): readonly Screen[] {
+    const { slug, config } = this.draft;
+    return this.screens.filter(({ id, panel, is_placed }) =>
+      is_placed ? panel === slug : config.screens?.includes(id),
+    );
+  }
+
   private renderScreens(): TemplateResult {
-    const { texts } = this;
-    const linked = this.draft.config.screens ?? [];
-    const known = new Set(this.screens.map(({ id }) => id));
+    const { texts, screens } = this;
+    const chosen = this.draft.config.screens ?? [];
+    const known = new Set(screens.map(({ id }) => id));
+    const own = this.sources.areas.find(({ id }) => id === this.draft.config.area)?.name;
+    // The one in this room comes first. Many people give all of them the same name.
+    const isHere = ({ area }: Screen): number => Number(own !== undefined && area === own);
     const options = [
-      ...this.screens.map(({ id, name, area }) => ({
-        value: id,
-        label: area ? `${area} · ${name}` : name,
-      })),
-      ...linked
+      ...screens
+        .filter(({ is_placed }) => !is_placed)
+        .sort((a, b) => isHere(b) - isHere(a))
+        .map((screen) => ({ value: screen.id, label: screenLabel(screen) })),
+      ...chosen
         .filter((id) => !known.has(id))
         .map((id) => ({ value: id, label: texts.screen_missing })),
     ];
-    if (options.length === 0) {
+    if (options.length === 0 && screens.length === 0) {
       return html`<ha-card data-card="screens">
         <h2>${texts.wall_display}</h2>
         <p>${texts.screens_none}</p>
       </ha-card>`;
     }
     const select = { select: { mode: "dropdown", multiple: true, options } };
+    const placed = this.linkedScreens.filter(({ is_placed }) => is_placed).map(screenLabel);
     return html`
       <ha-card data-card="screens">
         <h2>${texts.wall_display}</h2>
-        ${this.renderFields([field("screens", select)])}
-        ${linked.length > 0 ? this.renderLinked() : html`<p>${texts.screens_help}</p>`}
+        ${placed.length > 0 ? html`<p>${texts.screens_placed}: <strong>${placed.join(", ")}</strong></p>` : nothing}
+        ${options.length > 0 ? this.renderFields([field("screens", select)]) : nothing}
+        ${
+          this.linkedScreens.length > 0 || chosen.length > 0
+            ? this.renderLinked()
+            : html`<p>${texts.screens_help}</p>`
+        }
       </ha-card>
     `;
   }
@@ -242,10 +259,7 @@ export class EditorForm extends LitElement {
 
   private switchScreens(event: Event): void {
     const button = (event.currentTarget as HTMLElement).dataset["button"] as "turn_on" | "turn_off";
-    const linked = this.draft.config.screens ?? [];
-    const detail = this.screens
-      .filter(({ id }) => linked.includes(id))
-      .map((screen) => screen[button]);
+    const detail = this.linkedScreens.map((screen) => screen[button]);
     this.dispatchEvent(new CustomEvent("screen-switch", { detail }));
   }
 
@@ -308,6 +322,8 @@ export class EditorForm extends LitElement {
     this.dispatchEvent(new CustomEvent("notification-test"));
   }
 }
+
+const screenLabel = ({ name, area }: Screen): string => (area ? `${area} · ${name}` : name);
 
 declare global {
   interface HTMLElementTagNameMap {

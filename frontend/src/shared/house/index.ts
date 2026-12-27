@@ -78,6 +78,7 @@ export {
   duplicatePlanItem,
   duplicateRoofInPlan,
   insertGroundVertex,
+  linkScreen,
   moveWallEndInPlan,
   moveWallInPlan,
   placeNewOpeningOnPlan,

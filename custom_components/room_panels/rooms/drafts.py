@@ -11,6 +11,7 @@ from .protocol import (
     Column,
     HouseActionKey,
     PlanTap,
+    Screen,
     Section,
     StatusCheck,
 )
@@ -235,17 +236,6 @@ class RoomDraft(TypedDict):
     """`null` until the room is saved for the first time."""
     name: str
     config: RoomConfig
-
-
-class Screen(TypedDict):
-    """A display whose screen Home Assistant can control."""
-
-    id: str
-    name: str
-    area: str | None
-    """Where it is. Many people give all of them the same name."""
-    turn_on: str
-    turn_off: str
 
 
 class EditorSnapshot(TypedDict):

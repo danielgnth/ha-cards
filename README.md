@@ -216,7 +216,8 @@ instead, choose **Log in with a user name** on the display.
 ### Turning the screen on and off
 
 A Shelly Wall Display that Home Assistant knows through its Shelly integration can be linked to the
-panel it shows: open the panel, **Customize the whole panel**, **Wall display**. Nothing has to be installed on
+panel it shows: open the panel, **Customize the whole panel**, **Wall display**, or choose it where you place the
+panel on a floor plan. Nothing has to be installed on
 the display for that. Then, as you like it,
 
 - notifications and the doorbell turn on its screen,

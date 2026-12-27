@@ -46,6 +46,7 @@ import type {
   PlanItem,
   RoomSummary,
   ScheduleKind,
+  Screen,
 } from "#shared/domain";
 import {
   isOutdoorsPlan,
@@ -140,6 +141,7 @@ export class AreasDetailPanel extends LitElement {
   @property({ attribute: false }) states: EntityStates = new Map();
   /** What displays on the walls can show. */
   @property({ attribute: false }) panels: readonly RoomSummary[] = [];
+  @property({ attribute: false }) screens: readonly Screen[] = [];
   @property({ attribute: false }) planId = "";
   @property({ attribute: false }) selected!: FloorplanSelection;
   @property({ attribute: false }) texts!: AreasTexts;
@@ -195,6 +197,7 @@ export class AreasDetailPanel extends LitElement {
       onItemShape: (e) => this.onItemShape(e),
       onItemNumber: (e) => this.onItemNumber(e),
       onRemoveItem: () => this.onRemoveItem(),
+      onButton: (e) => this.pressButton(e),
     };
   }
 
@@ -224,6 +227,7 @@ export class AreasDetailPanel extends LitElement {
         this.areas,
         found.item,
         this.panels,
+        this.screens,
         this.texts,
         this.itemCallbacks,
       );
@@ -768,6 +772,11 @@ export class AreasDetailPanel extends LitElement {
     if (entity && areaId) {
       this.dispatchEvent(new CustomEvent("place-light", { detail: { entity, areaId } }));
     }
+  }
+
+  private pressButton(event: Event): void {
+    const detail = (event.currentTarget as HTMLElement).dataset["button"];
+    this.dispatchEvent(new CustomEvent("button-press", { detail }));
   }
 
   private openRoom(event: Event): void {

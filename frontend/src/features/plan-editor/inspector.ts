@@ -23,6 +23,7 @@ import type {
   Opening,
   OpeningKind,
   Plan,
+  PlanItem,
   PlanObject,
   PlanRoom,
   RailingKind,
@@ -31,6 +32,7 @@ import type {
   RoofKind,
   RoomKind,
   RoomSummary,
+  Screen,
   Wall,
   WallKind,
 } from "#shared/domain";
@@ -55,7 +57,7 @@ import {
   renderDeviceInspector,
   renderOpeningInspector,
 } from "./inspector-items";
-import { renderPanelInspector } from "./inspector-panel";
+import { renderPanelInspector, type ScreenChoice } from "./inspector-panel";
 import "./roof-colors";
 import "./structure";
 import {
@@ -72,6 +74,7 @@ import {
   duplicateObjectInPlan,
   duplicatePlanItem,
   duplicateRoofInPlan,
+  linkScreen,
   removeBuilding,
   removeChimneyAt,
   removeItemFromPlan,
@@ -82,6 +85,7 @@ import {
   removeRoomFromPlan,
   removeWallFromPlan,
   resizeWallLengthInPlan,
+  roomAt,
   unplaceOpening,
   updateBuilding,
   updateObjectInPlan,
@@ -323,6 +327,7 @@ export class AreasEditorInspector extends LitElement {
   @property({ attribute: false }) areas: readonly AreaInfo[] = [];
   @property({ attribute: false }) floors: readonly FloorInfo[] = [];
   @property({ attribute: false }) panels: readonly RoomSummary[] = [];
+  @property({ attribute: false }) screens: readonly Screen[] = [];
   @property({ attribute: false }) planId = "";
   @property({ attribute: false }) selection?: EditorSelection;
   @property({ attribute: false }) source?: AreasHass;
@@ -621,9 +626,10 @@ export class AreasEditorInspector extends LitElement {
     if (item.kind === "panel") {
       return html`
         ${this.renderHeader(this.texts.ed_dev_panel)}
-        ${renderPanelInspector(item, this.panels, this.texts, {
+        ${renderPanelInspector(item, this.panels, this.screensFor(plan, item), this.texts, {
           ...this.callbacks,
           onPanel: (event) => this.onPanel(event),
+          onScreen: (event) => this.onScreen(event),
         })}
       `;
     }
@@ -1321,6 +1327,31 @@ export class AreasEditorInspector extends LitElement {
     } else {
       this.linkNote = "";
     }
+  }
+
+  private screensFor(plan: Plan, item: PlanItem): ScreenChoice {
+    const area = roomAt(plan, [item.x, item.y])?.area;
+    const others = this.house.plans
+      .flatMap(({ items }) => items)
+      .filter(({ id }) => id !== item.id);
+    return {
+      screens: this.screens,
+      used: new Set(others.flatMap(({ screen }) => screen ?? [])),
+      area: this.areas.find(({ id }) => id === area)?.name,
+    };
+  }
+
+  private onScreen(event: Event): void {
+    if (this.selection?.kind !== "item") return;
+    const { id } = this.selection;
+    const screen = this.screens.find(
+      (one) => one.id === (event.currentTarget as HTMLSelectElement).value,
+    );
+    const house = linkScreen(this.house, this.planId, id, screen?.id);
+    const item = this.plan?.items.find((one) => one.id === id);
+    // It may be known already what it shows.
+    const panel = item?.panel ?? screen?.panel;
+    this.emitHouse(panel ? updatePlanItem(house, this.planId, id, { panel }) : house);
   }
 
   private onPanel(event: Event): void {

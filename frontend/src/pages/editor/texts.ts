@@ -210,6 +210,7 @@ const en = {
     "Link a Shelly Wall Display, and Home Assistant turns its screen on and off, and sets its volume while it speaks.",
   screens_none:
     "Home Assistant can turn the screen of a Shelly Wall Display on and off. Add yours with the Shelly integration first, then choose it here.",
+  screens_placed: "Linked on the floor plan",
   screen_missing: "A display that is gone",
   screen_test_on: "Turn on now",
   screen_test_off: "Turn off now",
@@ -441,6 +442,7 @@ const de: EditorTexts = {
     "Verknüpfe ein Shelly Wall Display, und Home Assistant schaltet seinen Bildschirm ein und aus und stellt die Lautstärke ein, während es spricht.",
   screens_none:
     "Home Assistant kann den Bildschirm eines Shelly Wall Displays ein- und ausschalten. Füge deines zuerst mit der Shelly-Integration hinzu, dann wähle es hier.",
+  screens_placed: "Im Grundriss verknüpft",
   screen_missing: "Ein Display, das es nicht mehr gibt",
   screen_test_on: "Jetzt einschalten",
   screen_test_off: "Jetzt ausschalten",

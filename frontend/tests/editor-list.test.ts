@@ -1,6 +1,7 @@
 import type { LitElement } from "lit";
 import { afterEach, describe, expect, test } from "vitest";
 import { arranged, grouped, put } from "../src/pages/editor/arrangement";
+import type { Field } from "../src/pages/editor/fields";
 import type { Hass } from "../src/pages/editor/hass";
 import {
   DEFAULTS,
@@ -199,7 +200,10 @@ test("a panel is linked to the displays that show it", async () => {
   const card = () => inside(form, '.panel-options [data-card="screens"]');
   expect(card().textContent).toContain("Add yours with the Shelly integration");
   form.screens = [
-    { id: "d1", name: "Hall", area: null, turn_on: "button.on", turn_off: "button.off" },
+    {
+      ...{ id: "d1", name: "Hall", area: null, turn_on: "button.on", turn_off: "button.off" },
+      ...{ panel: null, is_placed: false },
+    },
   ];
   await form.updateComplete;
   expect(card().querySelector("[data-button]")).toBeNull();
@@ -212,6 +216,42 @@ test("a panel is linked to the displays that show it", async () => {
   const pressed = record<string[]>(form, "screen-switch");
   card().querySelector<HTMLElement>('[data-button="turn_off"]')?.click();
   expect(pressed).toEqual([["button.off"]]);
+});
+
+test("displays with the same name are told apart by their area, the one here first", async () => {
+  const screen = (id: string, area: string | null) => ({
+    ...{ id, area, name: "Wall display", panel: null, is_placed: false },
+    ...{ turn_on: `button.${id}_on`, turn_off: `button.${id}_off` },
+  });
+  const area = { icon: null, items: {}, temperature: null, humidity: null };
+  const form = await mount("rp-editor-form", {
+    draft: { slug: "a", name: "A", config: { area: "study" } } satisfies RoomDraft,
+    defaults: DEFAULTS.SharedConfig as Defaults,
+    sources: { areas: [{ ...area, id: "study", name: "Study" }], plans: [] },
+    screens: [screen("x", null), screen("k", "Kitchen"), screen("s", "Study")],
+  });
+  const card = inside(form, '.panel-options [data-card="screens"]');
+  const labels = () => {
+    const fields = card.querySelector<HTMLElement & { fields: Field[] }>("rp-editor-fields");
+    const selector = fields?.fields[0]?.selector as
+      | { select: { options: { label: string }[] } }
+      | undefined;
+    return selector?.select.options.map(({ label }) => label);
+  };
+  expect(labels()).toEqual(["Study · Wall display", "Wall display", "Kitchen · Wall display"]);
+  // One that hangs on a floor plan is linked there, and only there.
+  form.screens = [
+    { ...screen("k", "Kitchen"), panel: "a", is_placed: true },
+    { ...screen("s", "Study"), panel: "b", is_placed: true },
+    screen("x", null),
+  ];
+  await form.updateComplete;
+  expect(labels()).toEqual(["Wall display"]);
+  expect(card.textContent).toContain("Kitchen · Wall display");
+  expect(card.textContent).not.toContain("Study");
+  const pressed = record<string[]>(form, "screen-switch");
+  card.querySelector<HTMLElement>('[data-button="turn_on"]')?.click();
+  expect(pressed).toEqual([["button.k_on"]]);
 });
 
 test("the drawing changes one setting", async () => {

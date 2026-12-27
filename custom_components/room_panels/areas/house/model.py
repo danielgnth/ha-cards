@@ -348,6 +348,8 @@ class PlanItem(_PlanItem, total=False):
     targets: list[ItemTarget]
     panel: str
     """What a panel shows. It can be gone by now."""
+    screen: str
+    """The device of the display, so that Home Assistant can switch its screen."""
 
 
 class _PlanObject(TypedDict):

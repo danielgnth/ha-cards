@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 import logging
 from typing import Any, Final
 
+from custom_components.room_panels.areas.manager import DATA_AREAS
 from custom_components.room_panels.const import DOMAIN
 from custom_components.room_panels.rooms.models import RoomConfig
 from homeassistant.components.button import DOMAIN as BUTTON, SERVICE_PRESS
@@ -39,6 +40,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from .devices import ScreenDevice, find_screen
+from .links import linked_rooms, placed_screens
 from .loudness import Loudness
 
 _LOGGER = logging.getLogger(__name__)
@@ -72,6 +74,8 @@ class ScreenKeeper:
         self._hass = hass
         self._rooms: tuple[RoomConfig, ...] = ()
         self._screens: dict[str, _Screen] = {}
+        self._placed: dict[str, str] = {}
+        self._linked: dict[str, RoomConfig] = {}
         self._tracked: frozenset[str] = frozenset()
         self._stop_listening: list[CALLBACK_TYPE] = []
         self._loudness = Loudness(hass)
@@ -81,15 +85,15 @@ class ScreenKeeper:
         """Take over what the rooms say about their screens."""
         self.async_stop()
         self._rooms = tuple(rooms)
+        self._placed = self._places()
+        self._linked = linked_rooms(self._rooms, self._placed)
         before, self._screens = self._screens, {}
-        for room in self._rooms:
-            for device_id in room.screens:
-                device = find_screen(self._hass, device_id)
-                if device is None or device_id in self._screens:
-                    continue
-                screen = before.pop(device_id, None) or _Screen(device, room)
-                screen.device, screen.room = device, room
-                self._screens[device_id] = screen
+        for device_id, room in self._linked.items():
+            if (device := find_screen(self._hass, device_id)) is None:
+                continue
+            screen = before.pop(device_id, None) or _Screen(device, room)
+            screen.device, screen.room = device, room
+            self._screens[device_id] = screen
         for screen in before.values():
             self._keep(screen, None)
         self._tracked = frozenset(
@@ -107,14 +111,24 @@ class ScreenKeeper:
             stop()
         self._stop_listening = []
 
+    def _places(self) -> dict[str, str]:
+        return placed_screens(self._hass.data[DATA_AREAS].snapshot()["house"])
+
+    @callback
+    def _handle_house(self) -> None:
+        """Follow displays that are placed on a plan, or taken away again."""
+        if self._places() != self._placed:
+            self.async_start(self._rooms)
+
     def _listen(self) -> None:
-        if not any(room.screens for room in self._rooms):
+        self._stop_listening = [self._hass.data[DATA_AREAS].listen(self._handle_house)]
+        if not self._linked:
             return
-        self._stop_listening = [
+        self._stop_listening.append(
             self._hass.bus.async_listen(
                 er.EVENT_ENTITY_REGISTRY_UPDATED, self._handle_registry
             )
-        ]
+        )
         if self._tracked:
             self._stop_listening.append(
                 async_track_state_change_event(
@@ -211,8 +225,7 @@ class ScreenKeeper:
         """Follow renamed entities, and displays that were set up again."""
         data: Any = event.data
         entry = er.async_get(self._hass).async_get(data["entity_id"])
-        linked = {device_id for room in self._rooms for device_id in room.screens}
-        if (entry and entry.device_id in linked) or not self._tracked.isdisjoint(
+        if (entry and entry.device_id in self._linked) or not self._tracked.isdisjoint(
             {data["entity_id"], data.get("old_entity_id")}
         ):
             self.async_start(self._rooms)

@@ -60,6 +60,8 @@ export interface DetailItemCallbacks {
   readonly onItemShape: (e: Event) => void;
   readonly onItemNumber: (e: Event) => void;
   readonly onRemoveItem: () => void;
+  /** Presses a button of Home Assistant. */
+  readonly onButton: (e: Event) => void;
 }
 
 export function openingIcon(kind: OpeningKind): string {

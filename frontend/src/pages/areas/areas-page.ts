@@ -44,6 +44,7 @@ import type {
   RoomSummary,
   ScheduleKind,
   ScheduleState,
+  Screen,
 } from "#shared/domain";
 import {
   addAreaGroup,
@@ -330,6 +331,7 @@ export class RoomPanelsAreas extends LitElement {
 
   /** What displays on the walls can show. */
   @state() private panels: readonly RoomSummary[] = [];
+  @state() private screens: readonly Screen[] = [];
 
   private source?: AreasHass;
   private store?: HouseStore;
@@ -450,7 +452,9 @@ export class RoomPanelsAreas extends LitElement {
 
   private async loadPanels(): Promise<void> {
     // Without them, everything else about the house still works.
-    this.panels = (await this.activeGateway?.panels?.().catch(() => undefined)) ?? this.panels;
+    const { activeGateway: gateway } = this;
+    this.panels = (await gateway?.panels?.().catch(() => undefined)) ?? this.panels;
+    this.screens = (await gateway?.screens?.().catch(() => undefined)) ?? this.screens;
   }
 
   private connectSchedules(): void {
@@ -808,6 +812,7 @@ export class RoomPanelsAreas extends LitElement {
           .areas=${areas}
           .floors=${floors}
           .panels=${this.panels}
+          .screens=${this.screens}
           .states=${this.relevantStates}
           .planId=${plan.id}
           .roofId=${this.roofId}
@@ -893,6 +898,8 @@ export class RoomPanelsAreas extends LitElement {
             this.selected
               ? html`
                   <rp-areas-detail
+                    .screens=${this.screens}
+                    @button-press=${this.onButtonPress}
                     .panels=${this.panels}
                     .house=${house}
                     .areas=${areas}
@@ -1478,6 +1485,10 @@ export class RoomPanelsAreas extends LitElement {
     void this.attempt(async () => {
       await this.store?.suggest(areaId);
     });
+  }
+
+  private onButtonPress({ detail }: CustomEvent<string>): void {
+    void this.attempt(() => this.activeGateway?.pressButton?.(detail));
   }
 
   private onCoverPosition({

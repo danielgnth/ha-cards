@@ -244,6 +244,21 @@ export interface RoomSummary {
   readonly name: string;
 }
 
+/** A display that Home Assistant can control. Only administrators get them. */
+export interface Screen {
+  /** Of its device. */
+  readonly id: string;
+  readonly name: string;
+  /** Where it is. Many people give all of them the same name. */
+  readonly area: string | null;
+  readonly turn_on: string;
+  readonly turn_off: string;
+  /** The room that it shows, as far as somebody has said so. */
+  readonly panel: string | null;
+  /** Whether that is said on a floor plan, and not for the room. */
+  readonly is_placed: boolean;
+}
+
 /** Something that needs attention. */
 export interface StatusItem {
   readonly entity: string;

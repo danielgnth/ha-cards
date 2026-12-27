@@ -502,6 +502,22 @@ function followLamp(before: House, after: House, planId: string, itemId: string)
   return from?.area ? dropLight(house, from.area, entity) : house;
 }
 
+/** Says which display this is, or that it is none that Home Assistant knows. */
+export const linkScreen = (
+  house: House,
+  planId: string,
+  itemId: string,
+  screen: string | undefined,
+): House =>
+  updatePlan(house, planId, (plan) => ({
+    ...plan,
+    items: plan.items.map((item) => {
+      if (item.id !== itemId) return item;
+      const { screen: _, ...rest } = item;
+      return screen ? { ...rest, screen } : rest;
+    }),
+  }));
+
 export function duplicatePlanItem(
   house: House,
   planId: string,
@@ -510,7 +526,7 @@ export function duplicatePlanItem(
   const plan = house.plans.find((p) => p.id === planId);
   const src = plan?.items.find((i) => i.id === itemId);
   if (!plan || !src) return null;
-  const { panel: _, ...rest } = src;
+  const { panel: _, screen: _screen, ...rest } = src;
   const copy: PlanItem = {
     ...rest,
     id: makeId("item"),
