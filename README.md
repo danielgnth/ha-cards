@@ -186,7 +186,8 @@ result and where it comes from.
   the presets are its own numbers. Change them on either side. An override can change them while it applies.
 - `room_panels.hold_heating` and `room_panels.resume_heating` do the same in automations.
 
-If you use [Chauffage](https://github.com/armellarcier/ha-chauffage), the page offers to take over its weeks.
+If you use [Chauffage](https://github.com/armellarcier/ha-chauffage), the page offers to take over its weeks. Thermostats go
+to the areas that they have in Home Assistant.
 Pause it for these thermostats before you save, or both will work against each other.
 
 ## Setting up a Shelly Wall Display
@@ -222,6 +223,13 @@ the display for that. Then, as you like it,
 At night, forgotten windows do not turn it on, but the doorbell and your automations do. While it
 is off, a touch turns it on as well. The display does not tell Home Assistant about that, so set in its own settings
 after how long it goes off again.
+
+## Looking for problems with an assistant
+
+With the [Model Context Protocol Server](https://www.home-assistant.io/integrations/mcp_server/) of Home Assistant, an
+assistant such as Claude can look at your setup: areas, floor plans, schedules, panels, and what the import from
+Chauffage would do. The tools of Room Panels only read, and only answer administrators. The server shares them if it is
+set to share everything, or once you choose **Room Panels** in its options. Voice assistants do not get them unless you choose that.
 
 ## Development
 

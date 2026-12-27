@@ -79,7 +79,7 @@ type = "layers"
 exhaustive = true
 containers = ["custom_components.room_panels"]
 layers = [
-    "binary_sensor | sensor | switch | config_flow | editor",
+    "binary_sensor | sensor | switch | config_flow | editor | assistant",
     "displays",
     "notifications",
     "screens",
@@ -124,6 +124,13 @@ type = "layers"
 exhaustive = true
 containers = ["custom_components.room_panels.screens"]
 layers = ["keeper", "devices | loudness"]
+
+[[tool.importlinter.contracts]]
+name = "Assistant: how it is offered on top of what it says"
+type = "layers"
+exhaustive = true
+containers = ["custom_components.room_panels.assistant"]
+layers = ["api", "reports"]
 
 [[tool.importlinter.contracts]]
 name = "Better Areas: its features only build on the house"

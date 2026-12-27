@@ -289,6 +289,7 @@ package. import-linter enforces that each one only uses those below it (`pyproje
 editor/          commands of the editor
 displays/        pages, dashboards, login and commands of displays
 notifications/   what displays tell, and what causes it
+assistant/       tools for language models, such as over MCP, that only read
 screens/         turns the screens of linked displays on and off, and sets their volume
 rooms/           how rooms are stored, what they show, what displays get of them
 areas/           Better Areas

@@ -14,6 +14,7 @@ from .areas.entity import setup_devices
 from .areas.manager import DATA_AREAS, AreaManager
 from .areas.websocket import async_register_areas
 from .assets import ASSET_DIRECTORY, Assets, AssetsMissingError
+from .assistant.api import async_register_assistant
 from .const import CONF_DEV_SERVER, DOMAIN, STATIC_URL
 from .displays.pairing import DATA_PAIRING, DisplayPairing
 from .displays.sidebar import DATA_SIDEBAR, Sidebar
@@ -59,6 +60,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.http.register_view(PairingClaimView())
     async_register_commands(hass)
     async_register_editor(hass)
+    async_register_assistant(hass)
     await async_register_services(hass)
     return True
 
