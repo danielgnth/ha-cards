@@ -672,5 +672,14 @@ describe("areas that nobody has filled in", () => {
     expect(filled.areas["bath"]?.heating?.climate).toBe("climate.bath");
     expect(filled.plans).toBe(empty.plans);
     expect(filled.openings).toHaveLength(empty.openings.length + 1);
+
+    // What somebody has moved to another area stays there.
+    const moved: House = {
+      ...empty,
+      areas: { attic: { lights: lamp.lights, heating: { climate: "climate.bath" } } },
+    };
+    const again = fillAreas(moved, drafted).areas;
+    expect(again["hall"]).toEqual({ heating: { climate: "climate.hall" } });
+    expect(again["bath"]).toBeUndefined();
   });
 });

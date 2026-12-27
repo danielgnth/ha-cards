@@ -441,3 +441,33 @@ test("a section says where its content comes from", () => {
   expect(isNewSection({ id: "x", kind: "lights", column: "left", areas: [] })).toBe(true);
   expect(isNewSection({ id: "x", kind: "lights", column: "left", name: "A" })).toBe(false);
 });
+
+test("areas without anything of a kind are offered as well, but say so", async () => {
+  const area = { icon: null, temperature: null, humidity: null };
+  const sources: Sources = {
+    areas: [
+      { ...area, id: "a", name: "Kitchen", items: { lights: [{ entity: "light.a" }] } },
+      { ...area, id: "b", name: "Bedroom", items: {} },
+    ],
+    plans: [],
+  };
+  const element = document.createElement("rp-editor-section") as LitElement;
+  const show = async (section: DraftSection) => {
+    Object.assign(element, { hass: { states: {} }, texts: textsFor("en"), sources, section });
+    await element.updateComplete;
+  };
+  document.body.append(element);
+  const names = () =>
+    [...(element.shadowRoot?.querySelectorAll("button[data-id]") ?? [])].map((button) =>
+      button.textContent?.trim(),
+    );
+  await show({ id: "x", kind: "lights", column: "left" });
+  expect(names()).toEqual(["Kitchen"]);
+  element.shadowRoot?.querySelector<HTMLButtonElement>("button.more")?.click();
+  await element.updateComplete;
+  expect(names()).toEqual(["Kitchen", "Bedroom"]);
+  expect(element.shadowRoot?.textContent).not.toContain("nothing like this");
+  await show({ id: "x", kind: "lights", column: "left", areas: ["b"] });
+  expect(element.shadowRoot?.textContent).toContain("Bedroom: nothing like this");
+  element.remove();
+});

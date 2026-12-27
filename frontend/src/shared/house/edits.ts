@@ -74,11 +74,25 @@ export const hasAreaSettings = ({ areas }: House): boolean =>
     (area) => area?.lights?.length || area?.heating?.climate || area?.presence?.sensors?.length,
   );
 
+/** Without what somebody has already put into another area, as that is meant to be there. */
+function notElsewhere({ areas }: House, area: string, found: AreaSettings): AreaSettings {
+  const others = Object.entries(areas).flatMap(([id, other]) => (id !== area && other) || []);
+  const lights = new Set(others.flatMap((other) => other.lights ?? []).map((l) => l.entity));
+  const { heating, ...rest } = found;
+  const isFree = !others.some((other) => other.heating?.climate === heating?.climate);
+  return {
+    ...rest,
+    ...(rest.lights && { lights: rest.lights.filter(({ entity }) => !lights.has(entity)) }),
+    ...(heating && isFree && { heating }),
+  };
+}
+
 /** Adds what Home Assistant knows is in the areas. The plans stay as they are drawn. */
 export const fillAreas = (house: House, drafted: House): House => ({
   ...house,
   areas: Object.entries(drafted.areas).reduce(
-    (filled, [area, found]) => (found ? mergeAreaSuggestion(filled, area, found) : filled),
+    (filled, [area, found]) =>
+      found ? mergeAreaSuggestion(filled, area, notElsewhere(filled, area, found)) : filled,
     house,
   ).areas,
   openings: mergeDraftOpenings(house.openings, drafted.openings),

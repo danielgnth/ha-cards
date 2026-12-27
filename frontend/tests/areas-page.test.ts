@@ -1135,7 +1135,13 @@ describe("room-panels-areas", () => {
     must(button()).click();
     await vi.waitFor(() => expect(button()).toBeNull());
     expect(overview.house.areas).toEqual(makeHouse().areas);
-    expect(must(page.shadowRoot).textContent).toContain("Unsaved changes");
+    expect(must(page.shadowRoot).textContent).toContain("Added what Home Assistant knows");
+    // It can be asked again at any time, such as after an import that only brought thermostats.
+    const again = [
+      ...must(overview.shadowRoot).querySelectorAll<HTMLButtonElement>("button.lnk"),
+    ].find(({ textContent }) => textContent.includes("Take over from Home Assistant"));
+    must(again).click();
+    await vi.waitFor(() => expect(must(page.shadowRoot).textContent).toContain("is here already"));
   });
 
   test("a single light state update does not rebuild floorplan geometry in Better Areas", async () => {

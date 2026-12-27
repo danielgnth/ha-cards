@@ -241,6 +241,9 @@ const en = {
   fill_text:
     "Better Areas does not know yet which lights, thermostats, windows and sensors belong to them. Home Assistant does.",
   fill_button: "Take over from Home Assistant",
+  fill_text_more: "Adds lights, thermostats, windows and sensors that are not known here yet.",
+  fill_done: "Added what Home Assistant knows. Look through it, then save.",
+  fill_nothing: "Everything from Home Assistant is here already.",
   group_empty_note: "Choose areas below to include in this group.",
   // --- Floor plan editor ---
   ed_done: "Done",
@@ -765,6 +768,9 @@ const de: AreasTexts = {
   fill_text:
     "Better Areas weiß noch nicht, welche Lichter, Thermostate, Fenster und Sensoren zu ihnen gehören. Home Assistant schon.",
   fill_button: "Aus Home Assistant übernehmen",
+  fill_text_more: "Fügt Lichter, Thermostate, Fenster und Sensoren hinzu, die hier noch fehlen.",
+  fill_done: "Hinzugefügt, was Home Assistant weiß. Sieh es durch und speichere dann.",
+  fill_nothing: "Alles aus Home Assistant ist schon hier.",
   group_empty_note: "Wähle unten Bereiche für diese Gruppe aus.",
   // --- Floor plan editor ---
   ed_done: "Fertig",

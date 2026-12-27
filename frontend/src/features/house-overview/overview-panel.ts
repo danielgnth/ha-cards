@@ -4,6 +4,7 @@ import {
   mdiDoorClosed,
   mdiGarage,
   mdiHome,
+  mdiHomeImportOutline,
   mdiLightSwitch,
   mdiMapMarkerPlusOutline,
   mdiPlus,
@@ -179,6 +180,13 @@ export class AreasOverviewPanel extends LitElement {
           `,
           )}
         </div>
+        ${
+          hasAreaSettings(this.house)
+            ? html`<button class="lnk" title=${texts.fill_text_more} @click=${this.fillAreas}>
+                <rp-icon .path=${mdiHomeImportOutline}></rp-icon>${texts.fill_button}
+              </button>`
+            : nothing
+        }
         <button class="lnk" @click=${this.combineAreas}>
           <rp-icon .path=${mdiPlus}></rp-icon>${texts.combine_areas}
         </button>

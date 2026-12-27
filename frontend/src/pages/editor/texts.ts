@@ -41,6 +41,10 @@ const en = {
   removed: "Removed",
   unchanged: "No changes to the list",
   areas: "Areas",
+  areas_more: "More areas",
+  areas_fewer: "Fewer areas",
+  areas_empty:
+    "nothing like this is known there yet. Take it over from Home Assistant or add it here:",
   own_choice: "Chosen one by one",
   outdoors: "Outdoors",
   floor: "Whole floor",
@@ -269,6 +273,10 @@ const de: EditorTexts = {
   removed: "Entfernt",
   unchanged: "Keine Änderungen an der Liste",
   areas: "Bereiche",
+  areas_more: "Weitere Bereiche",
+  areas_fewer: "Weniger Bereiche",
+  areas_empty:
+    "Dort ist so etwas noch nicht bekannt. Übernimm es aus Home Assistant oder füge es hier hinzu:",
   own_choice: "Einzeln ausgewählt",
   outdoors: "Draußen",
   floor: "Ganze Etage",

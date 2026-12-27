@@ -935,7 +935,7 @@ export class RoomPanelsAreas extends LitElement {
                     .texts=${texts}
                     .source=${this.source}
                     @select-item=${this.onSelectItem}
-                    @areas-fill=${this.fillAreas}
+                    @areas-fill=${this.onFillAreas}
                     @create-group=${this.onCreateGroup}
                     @entity-area-change=${this.onEntityAreaChange}
                     @place-area=${this.onEnterEditForRoom}
@@ -1019,7 +1019,7 @@ export class RoomPanelsAreas extends LitElement {
 
   private applyMap({ detail }: CustomEvent<MapResult>): void {
     this.store?.edit(detail.house, detail.surroundings);
-    this.fillAreas();
+    this.fillNewHouse();
     this.isMapOpen = false;
     this.roofId = undefined;
     this.selected = undefined;
@@ -1295,7 +1295,7 @@ export class RoomPanelsAreas extends LitElement {
     });
     this.notice = undefined;
     this.store?.edit(next);
-    this.fillAreas();
+    this.fillNewHouse();
     this.activePlanId = plan.id;
     this.roofId = undefined;
     this.initialEditorTool = "wall";
@@ -1305,11 +1305,27 @@ export class RoomPanelsAreas extends LitElement {
   }
 
   /** Whatever one starts with, Home Assistant already knows what is in the areas. */
-  private fillAreas(): void {
+  private fillNewHouse(): void {
     void this.attempt(async () => {
       const drafted = await this.activeGateway?.draft();
       const house = this.store?.house;
       if (drafted && house && !hasAreaSettings(house)) this.store?.edit(fillAreas(house, drafted));
+    });
+  }
+
+  /** Because somebody asked for it, also if some of it is there already. */
+  private onFillAreas(): void {
+    void this.attempt(async () => {
+      const drafted = await this.activeGateway?.draft();
+      const house = this.store?.house;
+      if (!drafted || !house) return;
+      const filled = fillAreas(house, drafted);
+      const isNew =
+        filled.openings.length > house.openings.length ||
+        JSON.stringify(filled.areas) !== JSON.stringify(house.areas);
+      if (isNew) this.store?.edit(filled);
+      const { fill_done, fill_nothing } = this.texts;
+      this.notice = { kind: "ok", text: isNew ? fill_done : fill_nothing };
     });
   }
 

@@ -1,5 +1,6 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import type { Section } from "#shared/domain";
 import { buttonReset } from "#shared/ui";
 import type { Slot } from "./arrangement";
 import { editItems, isNewSection, shown } from "./draft";
@@ -17,6 +18,12 @@ import { cardStyles } from "./styles";
 import type { EditorTexts } from "./texts";
 import "./items";
 import "./stepper";
+
+/** Actions are chosen one by one, and the status is about the whole house. */
+const isFromAreas = (kind: Section): boolean => !["actions", "status", "plan"].includes(kind);
+
+const hasContent = (area: SectionSource, kind: Section): boolean =>
+  Boolean(area.items[kind]?.length || (kind === "climate" && (area.temperature || area.humidity)));
 
 @customElement("rp-editor-section")
 export class EditorSection extends LitElement {
@@ -51,6 +58,10 @@ export class EditorSection extends LitElement {
         background: var(--primary-color);
         border-color: var(--primary-color);
         color: var(--text-primary-color, #fff);
+      }
+      .more {
+        border-style: dashed;
+        color: var(--secondary-text-color);
       }
       ha-icon {
         --mdc-icon-size: 18px;
@@ -88,6 +99,8 @@ export class EditorSection extends LitElement {
   @property({ attribute: false }) slotted: Slot = "left";
   @state() private proposal?: string | undefined;
   @state() private expanded = false;
+  /** Whether also those areas are offered that have nothing of this kind yet. */
+  @state() private isShowingAll = false;
   protected override willUpdate(): void {
     // There is nothing to look at yet, so it has to be chosen first.
     if (!this.hasUpdated && isNewSection(this.section)) this.expanded = true;
@@ -106,20 +119,42 @@ export class EditorSection extends LitElement {
     const { section: s } = this;
     const selected = s.areas ?? [];
     const areas = this.sources.areas.filter(
-      (a) =>
-        selected.includes(a.id) ||
-        a.items[s.kind]?.length ||
-        (s.kind === "climate" && (a.temperature || a.humidity)),
+      (a) => selected.includes(a.id) || hasContent(a, s.kind),
     );
-    const missing = selected.filter((id) => !areas.some((a) => a.id === id));
-    if (!areas.length && !missing.length) return nothing;
+    const missing = selected.filter((id) => !this.sources.areas.some((a) => a.id === id));
+    if (!isFromAreas(s.kind) && !missing.length) return nothing;
+    const { texts: t } = this;
+    const others = this.sources.areas.filter((a) => !areas.includes(a));
+    const empty = this.sources.areas.filter(
+      (a) => selected.includes(a.id) && !hasContent(a, s.kind),
+    );
     return html`
-      <h3>${this.texts.areas}</h3>
+      <h3>${t.areas}</h3>
       <div class="chips">
         ${areas.map((a) => this.chip(a.id, a.name, selected.includes(a.id), a.icon))}
         ${missing.map((id) => this.chip(id, id, true, null))}
+        ${this.isShowingAll ? others.map((a) => this.chip(a.id, a.name, false, a.icon)) : nothing}
+        ${
+          others.length > 0
+            ? html`<button class="more" @click=${this.toggleOthers}>
+                ${this.isShowingAll ? t.areas_fewer : `${t.areas_more} (${others.length})`}<rp-ripple></rp-ripple>
+              </button>`
+            : nothing
+        }
       </div>
+      ${
+        empty.length > 0
+          ? html`<p>
+              <strong>${empty.map(({ name }) => name).join(", ")}:</strong> ${t.areas_empty}
+              <a href="/better-areas">Better Areas</a>
+            </p>`
+          : nothing
+      }
     `;
+  }
+
+  private toggleOthers(): void {
+    this.isShowingAll = !this.isShowingAll;
   }
 
   private toggle(event: Event): void {
