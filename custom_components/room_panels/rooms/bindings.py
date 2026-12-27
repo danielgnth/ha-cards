@@ -325,6 +325,7 @@ def _openings(house: House, plans: list[Plan], *, is_whole: bool) -> list[Openin
         elif place["plan"] in silhouettes:
             outline = opening.copy()
             outline.pop("contact", None)
+            outline.pop("second_contact", None)
             outline.pop("shutter", None)
             outline.pop("is_alarmed", None)
             outline["area"] = None

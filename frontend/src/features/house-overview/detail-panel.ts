@@ -179,7 +179,7 @@ export class AreasDetailPanel extends LitElement {
       onOpeningNameBlur: (e) => this.onOpeningNameBlur(e),
       onOpeningKind: (e) => this.onOpeningKind(e),
       onOpeningEntity: (e) => this.onOpeningEntity(e),
-      onOpeningAlarmToggle: () => this.onOpeningAlarmToggle(),
+      onOpeningToggle: (event) => this.onOpeningToggle(event),
       onOpeningWidth: (e) => this.onOpeningWidth(e),
       onOpeningDouble: (e) => this.onOpeningDouble(e),
       onOpeningOutwards: (e) => this.onOpeningOutwards(e),
@@ -984,16 +984,20 @@ export class AreasDetailPanel extends LitElement {
     const opening = this.currentOpening();
     if (!opening) return;
     const select = event.currentTarget as HTMLSelectElement;
-    const field = select.dataset["field"] as "contact" | "shutter" | undefined;
+    const field = select.dataset["field"] as "contact" | "second_contact" | "shutter" | undefined;
     if (field) {
       this.emitHouse(updateOpening(this.house, opening.id, { [field]: select.value || undefined }));
     }
   }
 
-  private onOpeningAlarmToggle(): void {
+  private onOpeningToggle(event: Event): void {
+    const field =
+      (event.currentTarget as HTMLElement).dataset["toggle"] === "stays_shut"
+        ? "stays_shut"
+        : "is_alarmed";
     const opening = this.currentOpening();
     if (opening) {
-      this.emitHouse(updateOpening(this.house, opening.id, { is_alarmed: !opening.is_alarmed }));
+      this.emitHouse(updateOpening(this.house, opening.id, { [field]: !opening[field] }));
     }
   }
 

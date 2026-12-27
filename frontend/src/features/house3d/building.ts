@@ -47,6 +47,7 @@ export interface Parts {
 /** What moves. */
 export interface OpeningState {
   readonly isOpen: boolean;
+  readonly secondOpen: boolean;
   /** How far the shutter or the gate is down, from 0 to 1. */
   readonly closed: number;
 }
@@ -446,7 +447,7 @@ function buildOpening(
   { solid, clear }: Parts,
   shape: WallShape,
   hole: Hole,
-  { isOpen, closed }: OpeningState,
+  { isOpen, secondOpen, closed }: OpeningState,
 ): void {
   const { opening, from, to, sill, head } = hole;
   const { frame, thickness } = shape;
@@ -481,7 +482,7 @@ function buildOpening(
     buildLeaf({ solid, clear }, turned, towards * leafWidth, sill, head, isGlass);
   };
   leaf(isAtBegin, isOpen);
-  if (opening.is_double) leaf(!isAtBegin, false);
+  if (opening.is_double) leaf(!isAtBegin, secondOpen);
   clear.litFrom = null;
 
   if (opening.shutter) buildShutter(solid, shape, hole, outwards, closed);

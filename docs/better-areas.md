@@ -44,9 +44,11 @@ plugins. They become public once they have settled.
 A group is several areas that count as one, such as a guest room and its bathroom. It has the same kind
 of settings, device and schedule row as an area. Somebody in one of its areas is in all of it.
 
-Each area and each group gets a **device** with entities that sum it up. Which ones depends on the
-plugins: occupied, lights on, open windows, temperature and humidity. Areas without anything to
-sum up get none.
+Each managed area and group gets a **device**, even before it has entities. The plugins add
+occupancy, light and opening counts, and group temperatures and humidity. **Window open** lists
+open windows and doors and is unknown when all contacts are unavailable. Scheduled rooms also
+show what applies now and the next change within the runner’s forecast. The heating switch pauses
+the schedule independently of these sensors.
 
 ## The house
 
@@ -84,6 +86,18 @@ The symbols of openings are icons outside the wall:
 Their icon is green while they see somebody. Choosing the entity of a detector adds it to the sensors of its area. A radar that reports places
 shows them as dots. A **tracker** is a person, a watch or a phone whose sensor names an area, as Bermuda and
 ESPresense do. Somebody who is tracked in an area is in it.
+
+### Airing
+
+A double window or door can have two contacts. The first belongs to the sash with the selected
+hinge. Either contact opens the window on the plan and both together still count as one opening.
+
+**Open shutters with their window** is off by default and needs **Windows and shutters**.
+Choose **Leave the shutter alone** on any opening to exclude it. Otherwise, opening it raises
+its shutter fully, or once it has stopped if it is moving. Better Areas saves the previous position across restarts and restores it
+when all linked contacts are closed. A schedule change while airing replaces the return position.
+Moving the shutter yourself cancels the return, and schedules apply again at once. Shutters without position feedback can only
+open and close.
 
 ### Editing
 
@@ -244,7 +258,7 @@ add something there. If Home Assistant changes the dialog, our part stays away a
 
 ### What it never does to real devices
 
-- A shutter moves only when what applies changes. Saving, reloading or starting Home Assistant never moves
+- A scheduled shutter moves only when what applies changes. Saving, reloading or starting Home Assistant never moves
   one. After a restart, it only catches up on a change that is less than 10 minutes ago.
 - A shutter never closes while its door is open, because somebody may be outside. It waits for the door.
 - A sensor that drops out keeps the override it decides about as it was. The same goes for the contact of a
@@ -255,4 +269,4 @@ add something there. If Home Assistant changes the dialog, our part stays away a
   something else would have applied in between. A call that is on its way is neither stopped nor repeated.
 - Somebody who is known to be at home ends “nobody is at home” at once, whatever the others report.
 - Heating that was changed by hand is left alone until that ends.
-- One device that belongs to two areas gets no commands at all.
+- Schedules skip devices assigned to more than one area.

@@ -19,6 +19,8 @@ def renamed(house: House, old: str, new: str) -> House:
     for opening in updated["openings"]:
         if opening.get("contact") == old:
             opening["contact"] = new
+        if opening.get("second_contact") == old:
+            opening["second_contact"] = new
         if opening.get("shutter") == old:
             opening["shutter"] = new
     _rename_plans(updated, old, new)
@@ -131,9 +133,12 @@ class _Hints:
             if area not in self.known:
                 self.add("without_area", opening["id"], area)
             # Few people want to know whether a door inside the house is open.
-            if opening["kind"] in ("window", "garage") and not opening.get("contact"):
+            if opening["kind"] in ("window", "garage") and not (
+                opening.get("contact") or opening.get("second_contact")
+            ):
                 self.add("contact_missing", opening["id"], area)
             self.check(opening.get("contact"), area)
+            self.check(opening.get("second_contact"), area)
             self.check(opening.get("shutter"), area)
 
 

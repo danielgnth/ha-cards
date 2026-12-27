@@ -62,6 +62,7 @@ import {
 } from "./render-svg";
 import {
   isAlarmArmed,
+  isContactOpen,
   isItemActive,
   isOpeningOpen,
   roomLiveState,
@@ -662,9 +663,16 @@ export class FloorplanElement extends LitElement {
       <svg class="layer svg-layer" viewBox=${viewBox} aria-hidden="true">
         ${prepared.walls.map((wall) => renderWallSvg(wall, false))}
         ${prepared.openings.map((geom) => {
-          const open = isOpeningOpen(geom.opening, this.states);
+          const open = isContactOpen(geom.opening.contact, this.states);
           const isAlarmed = showOpenings && alarmEnabled && Boolean(geom.opening.is_alarmed);
-          return renderOpeningRotated(geom, open, showOpenings, isAlarmed, armed);
+          return renderOpeningRotated(
+            geom,
+            open,
+            showOpenings,
+            isAlarmed,
+            armed,
+            isContactOpen(geom.opening.second_contact, this.states),
+          );
         })}
         ${showPresence ? this.renderDetectorVisuals(prepared) : nothing}
       </svg>
@@ -872,7 +880,8 @@ export class FloorplanElement extends LitElement {
 
   private renderOpeningHit(geom: OpeningGeometry, bounds: Box): TemplateResult | typeof nothing {
     const { opening, center, isHorizontal, isInterior, width } = geom;
-    if (isInterior && !opening.contact && !opening.shutter) return nothing;
+    if (isInterior && !opening.contact && !opening.second_contact && !opening.shutter)
+      return nothing;
     const style = isHorizontal
       ? `left:${across(center[0], bounds)};top:${down(center[1], bounds)};width:${percent((width + 0.3) / bounds.width)};height:${percent(0.7 / bounds.height)}`
       : `left:${across(center[0], bounds)};top:${down(center[1], bounds)};width:${percent(0.7 / bounds.width)};height:${percent((width + 0.3) / bounds.height)}`;
@@ -901,7 +910,7 @@ export class FloorplanElement extends LitElement {
     const showAlarm = alarmEnabled && Boolean(opening.is_alarmed);
     const statusBadge = showAlarm
       ? this.renderAlarmBadge(armed, open)
-      : opening.contact
+      : opening.contact || opening.second_contact
         ? this.renderContactBadge(opening.kind, open)
         : nothing;
     return html`

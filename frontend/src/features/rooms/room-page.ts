@@ -326,7 +326,9 @@ export class AreasRoom extends LitElement {
   private renderOpenings(): TemplateResult | typeof nothing {
     const { house, area, texts } = this;
     const openings = house.plugins.includes("openings")
-      ? house.openings.filter((one) => one.area === area.id && (one.contact || one.shutter))
+      ? house.openings.filter(
+          (one) => one.area === area.id && (one.contact || one.second_contact || one.shutter),
+        )
       : [];
     if (openings.length === 0) return nothing;
     return html`
@@ -343,7 +345,9 @@ export class AreasRoom extends LitElement {
     const isOpen = isOpeningOpen(opening, states);
     const closed = shutterClosedPercent(opening, states);
     const parts = [
-      ...(opening.contact ? [isOpen ? texts.status_open : texts.status_closed] : []),
+      ...(opening.contact || opening.second_contact
+        ? [isOpen ? texts.status_open : texts.status_closed]
+        : []),
       ...(opening.shutter
         ? [
             closed === 100
@@ -360,7 +364,7 @@ export class AreasRoom extends LitElement {
         <rp-icon class="row-icon" .path=${mdiWindowClosedVariant}></rp-icon>
         <button
           class="thing"
-          data-entity=${opening.shutter ?? opening.contact ?? ""}
+          data-entity=${opening.shutter ?? opening.contact ?? opening.second_contact ?? ""}
           @click=${this.showMore}
         >
           <strong>${name}</strong><small>${parts.join(" · ")}</small>

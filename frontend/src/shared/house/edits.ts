@@ -21,6 +21,9 @@ export const makeId = (prefix: string): string =>
 export function togglePlugin(house: House, key: PluginKey): House {
   const has = house.plugins.includes(key);
   const plugins = has ? house.plugins.filter((item) => item !== key) : [...house.plugins, key];
+  if (key === "openings" && has)
+    return { ...house, plugins: plugins.filter((p) => p !== "airing") };
+  if (key === "airing" && !has && !plugins.includes("openings")) plugins.push("openings");
   return { ...house, plugins };
 }
 
@@ -46,12 +49,14 @@ function mergeDraftOpenings(
   drafted: readonly Opening[],
 ): readonly Opening[] {
   const knownIds = new Set(current.map((o) => o.id));
-  const knownContacts = new Set(current.map((o) => o.contact).filter(Boolean));
+  const knownContacts = new Set(
+    current.flatMap((o) => [o.contact, o.second_contact]).filter(Boolean),
+  );
   const knownShutters = new Set(current.map((o) => o.shutter).filter(Boolean));
   const added = drafted.filter(
     (c) =>
       !knownIds.has(c.id) &&
-      !(c.contact && knownContacts.has(c.contact)) &&
+      ![c.contact, c.second_contact].some((id) => id && knownContacts.has(id)) &&
       !(c.shutter && knownShutters.has(c.shutter)),
   );
   return [...current, ...added];
@@ -263,7 +268,7 @@ export function removePlacesOn(house: House, planId: string): House {
   const openings = house.openings.flatMap((opening) => {
     if (opening.place?.plan !== planId) return [opening];
     const { place: _removed, ...rest } = opening;
-    return rest.contact || rest.shutter || rest.name ? [rest] : [];
+    return rest.contact || rest.second_contact || rest.shutter || rest.name ? [rest] : [];
   });
   return { ...house, openings };
 }

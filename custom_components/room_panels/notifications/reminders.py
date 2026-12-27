@@ -6,6 +6,8 @@ from datetime import datetime, timedelta
 from functools import partial
 from typing import Final
 
+from custom_components.room_panels.areas.manager import DATA_AREAS
+from custom_components.room_panels.const import DOMAIN
 from custom_components.room_panels.rooms.drafts import OPENING_DOMAINS
 from custom_components.room_panels.rooms.entities import (
     async_area_of,
@@ -89,7 +91,11 @@ class Reminders:
         """Return if this is open, and somewhere else than in the room."""
         state = self._hass.states.get(entity_id)
         entry = er.async_get(self._hass).async_get(entity_id)
-        if state is None or not is_open(state) or (entry and entry.hidden):
+        if (
+            state is None
+            or not is_open(state)
+            or (entry and (entry.hidden or entry.platform == DOMAIN))
+        ):
             return False
         area = async_area_of(self._hass, entity_id)
         # Whoever is there sees it anyway.
@@ -126,6 +132,14 @@ class Reminders:
         elif was_open and not now_open:
             self._stop_waiting(entity_id)
             self._center.async_end(f"{_OPENING}{entity_id}")
+            if (other := self._paired(entity_id)) and is_open(other):
+                self._wait(other)
+
+    def _paired(self, entity: str) -> State | None:
+        manager = self._hass.data.get(DATA_AREAS)
+        if manager and (other := manager.paired.get(entity)):
+            return self._hass.states.get(other)
+        return None
 
     async def _ring(self, state: State) -> None:
         camera = async_camera_beside(self._hass, state.entity_id)
@@ -174,6 +188,14 @@ class Reminders:
         state = self._hass.states.get(entity_id)
         if state is None or not rooms:
             return
+        other = self._paired(entity_id)
+        if other and (other.last_changed, other.entity_id) < (
+            state.last_changed,
+            entity_id,
+        ):
+            rooms = [
+                room for room in rooms if not self._wants_to_know(room, other.entity_id)
+            ]
         area = async_area_of(self._hass, entity_id)
         since = dt_util.as_local(state.last_changed)
         minutes = round((now - state.last_changed).total_seconds() / 60)

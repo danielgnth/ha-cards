@@ -1254,7 +1254,7 @@ export class AreasEditorInspector extends LitElement {
   private onOpeningEntity(event: Event): void {
     if (this.selection?.kind !== "opening") return;
     const select = event.currentTarget as HTMLSelectElement;
-    const field = select.dataset["field"] as "contact" | "shutter" | undefined;
+    const field = select.dataset["field"] as "contact" | "second_contact" | "shutter" | undefined;
     if (field) {
       this.emitHouse(
         updateOpening(this.house, this.selection.id, { [field]: select.value || undefined }),
@@ -1274,8 +1274,8 @@ export class AreasEditorInspector extends LitElement {
       this.emitHouse(updateOpening(this.house, this.selection.id, { opens_outwards: val === "1" }));
     } else if (toggle === "hinge") {
       this.emitHouse(updateOpening(this.house, this.selection.id, { hinge: val as Hinge }));
-    } else if (toggle === "alarmed") {
-      this.emitHouse(updateOpening(this.house, this.selection.id, { is_alarmed: val === "1" }));
+    } else if (toggle === "is_alarmed" || toggle === "stays_shut") {
+      this.emitHouse(updateOpening(this.house, this.selection.id, { [toggle]: val === "1" }));
     }
   }
 

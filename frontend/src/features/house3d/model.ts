@@ -9,7 +9,7 @@ import {
   type Sphere,
   Vector3,
 } from "three";
-import { isOpeningOpen, lightLiveState, shutterClosedPercent } from "#features/floorplan";
+import { isContactOpen, lightLiveState, shutterClosedPercent } from "#features/floorplan";
 import type {
   EntityStates,
   House,
@@ -334,9 +334,12 @@ export class Model {
 }
 
 function stateOf(opening: Opening, states: EntityStates): OpeningState {
-  const isOpen = isOpeningOpen(opening, states);
-  if (opening.shutter) return { isOpen, closed: shutterClosedPercent(opening, states) / 100 };
-  return { isOpen, closed: isOpen ? 0 : 1 };
+  const isOpen = isContactOpen(opening.contact, states);
+  const secondOpen = isContactOpen(opening.second_contact, states);
+  const closed = opening.shutter
+    ? shutterClosedPercent(opening, states) / 100
+    : Number(!isOpen && !secondOpen);
+  return { isOpen, secondOpen, closed };
 }
 
 /** What is drawn on a plan, seen from above. */

@@ -325,6 +325,7 @@ export function updateOpening(house: House, openingId: string, patch: Partial<Op
     openings: house.openings.map((opening) => {
       if (opening.id !== openingId) return opening;
       const merged: Record<string, unknown> = { ...opening, ...patch };
+      if (!merged["is_double"] || merged["kind"] === "passage") delete merged["second_contact"];
       for (const [key, value] of Object.entries(merged)) {
         if (value === undefined) delete merged[key];
       }

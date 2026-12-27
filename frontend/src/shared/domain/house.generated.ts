@@ -1,6 +1,6 @@
 /** Generated from `custom_components/room_panels/areas/house/model.py`. Run `pnpm generate`. */
 
-export type PluginKey = "lights" | "heating" | "openings" | "presence" | "schedules" | "alarm";
+export type PluginKey = "lights" | "heating" | "openings" | "presence" | "schedules" | "alarm" | "airing";
 
 /** A passage is a gap in a wall. It has neither a contact nor a shutter. */
 export type OpeningKind = "window" | "door" | "garage" | "passage";
@@ -107,9 +107,13 @@ export interface Opening extends _Opening {
   readonly name?: string;
   /** Is on while it is open. */
   readonly contact?: string;
+  /** The sash opposite the selected hinge. */
+  readonly second_contact?: string;
+  /** Exclude this opening from airing. */
+  readonly stays_shut?: boolean;
   readonly shutter?: string;
   readonly place?: OpeningPlace;
-  /** Has two sashes. Only the one with the hinge is ever drawn open. */
+  /** Has two sashes. The first contact belongs to the selected hinge. */
   readonly is_double?: boolean;
   readonly opens_outwards?: boolean;
   readonly hinge?: Hinge;

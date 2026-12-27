@@ -57,6 +57,8 @@ async def house(hass, loaded):
             "kind": "window",
             "shutter": f"cover.{key}",
             "contact": f"binary_sensor.{key}",
+            "is_double": True,
+            "second_contact": f"binary_sensor.other_{key}",
             "place": {
                 "room": "study",
                 "side": "top",
@@ -335,6 +337,7 @@ async def test_area_items_and_permissions(hass, house):
         "light.extra",
         "cover.west",
         "binary_sensor.east",
+        "binary_sensor.other_east",
         "light.yard",
     ):
         assert forbidden not in json.dumps(sent)
@@ -574,6 +577,6 @@ async def test_nested_radar_and_tracker_permissions(hass, house):
     assert not silhouette["items"]
     assert len(outer.content["house"]["openings"]) == 2
     assert not any(
-        "contact" in opening or "shutter" in opening
+        "contact" in opening or "second_contact" in opening or "shutter" in opening
         for opening in outer.content["house"]["openings"]
     )

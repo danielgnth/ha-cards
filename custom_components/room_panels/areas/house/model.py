@@ -8,7 +8,7 @@ icon, floor, temperature, humidity) is never copied into the parts that are stor
 from typing import Literal, NotRequired, TypedDict
 
 type PluginKey = Literal[
-    "lights", "heating", "openings", "presence", "schedules", "alarm"
+    "lights", "heating", "openings", "presence", "schedules", "alarm", "airing"
 ]
 
 type OpeningKind = Literal["window", "door", "garage", "passage"]
@@ -197,10 +197,14 @@ class Opening(_Opening, total=False):
     name: str
     contact: str
     """Is on while it is open."""
+    second_contact: str
+    """The sash opposite the selected hinge."""
+    stays_shut: bool
+    """Exclude this opening from airing."""
     shutter: str
     place: OpeningPlace
     is_double: bool
-    """Has two sashes. Only the one with the hinge is ever drawn open."""
+    """Has two sashes. The first contact belongs to the selected hinge."""
     opens_outwards: bool
     hinge: Hinge
     is_alarmed: bool

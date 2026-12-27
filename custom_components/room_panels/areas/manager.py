@@ -18,6 +18,7 @@ from homeassistant.helpers import (
 )
 from homeassistant.util.hass_dict import HassKey
 
+from .airing.runner import Airing
 from .house.draft import async_draft_house
 from .house.model import AreaInfo, AreaSettings, House, HouseSnapshot
 from .house.references import hints, renamed
@@ -27,10 +28,10 @@ from .map_import.surroundings import SurroundingsStore, checked_surroundings
 from .plugins.base import Plugins, Summary, Target
 from .plugins.heating import HeatingSchedule
 from .plugins.lights import Lights
-from .plugins.openings import Openings
+from .plugins.openings import Openings, paired_contacts
 from .plugins.presence import Presence, with_trackers
 from .plugins.schedules import Schedules
-from .schedules.runner import Runner
+from .schedules.runner import Runner, scheduled
 
 UNCHANGED: Final = object()
 
@@ -65,6 +66,33 @@ def _means(target: Target, areas: dict[str, AreaInfo]) -> Iterable[Summary]:
         )
 
 
+def _managed_devices(
+    house: House, targets: list[Target]
+) -> dict[Target, list[Summary]]:
+    """Keep devices for configured rooms even without a live source."""
+    devices: dict[Target, list[Summary]] = {}
+    managed = set(house["areas"]) | {op["area"] for op in house["openings"]}
+    managed.update(
+        room["area"]
+        for plan in house["plans"]
+        for room in plan["rooms"]
+        if room.get("area")
+    )
+    plans = scheduled(house)
+    for target in targets:
+        if target.id in managed or target.members is not None:
+            devices[target] = []
+        if (target.id, "heating") in plans:
+            devices.setdefault(target, []).extend(
+                (Summary("heating_now", {}), Summary("heating_next", {}))
+            )
+        if (target.id, "shutters") in plans:
+            devices.setdefault(target, []).extend(
+                (Summary("shutters_now", {}), Summary("shutters_next", {}))
+            )
+    return devices
+
+
 class AreaManager:
     """One house for the lifetime of Home Assistant, across entry reloads."""
 
@@ -77,16 +105,19 @@ class AreaManager:
             HeatingSchedule(), Lights(), Openings(), Presence(), Schedules()
         )
         self.schedules = Runner(hass, self._plugins, self._refresh_soon)
+        self.airing = Airing(hass, self.schedules.commands)
         self._listeners: set[Callable[[], None]] = set()
         self._pending = False
         self._snapshot: HouseSnapshot | None = None
         self.devices: dict[Target, list[Summary]] = {}
+        self.paired: dict[str, str] = {}
 
     async def async_load(self) -> None:
         """Load the house and follow registry changes."""
         await self._store.async_load()
         await self.surroundings.async_load()
         await self.schedules.async_load()
+        await self.airing.async_load()
         self._plugins.observe(self._store.house)
         self._refresh()
         bus = self._hass.bus
@@ -204,9 +235,10 @@ class AreaManager:
         self.devices = devices
         self._snapshot = snapshot
         if changed:
-            self.schedules.configure(
-                snapshot["house"], [area["id"] for area in snapshot["areas"]]
-            )
+            house = snapshot["house"]
+            self.paired = paired_contacts(house)
+            self.airing.configure(house)
+            self.schedules.configure(house, [area["id"] for area in snapshot["areas"]])
         for listener in tuple(self._listeners):
             listener()
 
@@ -240,7 +272,7 @@ class AreaManager:
                 return entry.platform != DOMAIN
             return entity not in deleted
 
-        devices: dict[Target, list[Summary]] = {}
+        devices = _managed_devices(house, targets)
         for target in targets:
             for contribution in (
                 *self._plugins.contribute(target, settings),

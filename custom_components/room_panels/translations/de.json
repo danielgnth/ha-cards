@@ -121,11 +121,16 @@
       "heating_schedule": { "name": "Heizplan" }
     },
     "binary_sensor": {
+      "window_open": { "name": "Fenster offen" },
       "occupied": {
         "name": "Belegt"
       }
     },
     "sensor": {
+      "heating_now": { "name": "Heizplan" },
+      "heating_next": { "name": "Nächste Änderung" },
+      "shutters_now": { "name": "Rollladenplan" },
+      "shutters_next": { "name": "Nächste Rollladenänderung" },
       "lights_on": {
         "name": "Eingeschaltete Lichter"
       },

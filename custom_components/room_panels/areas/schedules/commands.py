@@ -2,11 +2,12 @@
 
 import asyncio
 from asyncio import sleep
-from collections.abc import Callable, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 import logging
-from typing import Any
+from typing import Any, Literal
 
 from custom_components.room_panels.areas.heating.state import Heating
 from custom_components.room_panels.areas.heating.thermostat import Action
@@ -21,7 +22,7 @@ from homeassistant.util import dt as dt_util
 
 _LOGGER = logging.getLogger(__name__)
 GRACE = timedelta(minutes=10)
-_OPEN = 100
+FULLY_OPEN = 100
 _TOLERANCE = 2
 _DOOR_WAIT = timedelta(days=1)
 _PAUSE = 0.3
@@ -54,6 +55,10 @@ def assigned(house: House) -> Iterator[tuple[str, str, ScheduleKind, str]]:
             if opening["area"] and entity.startswith("cover."):
                 door = opening.get("contact", "") if opening["kind"] == "door" else ""
                 yield entity, opening["area"], "shutters", door
+                if opening["kind"] == "door" and (
+                    other := opening.get("second_contact")
+                ):
+                    yield entity, opening["area"], "shutters", other
 
 
 def controlled(house: House) -> set[tuple[str, ScheduleKind]]:
@@ -89,7 +94,7 @@ def available(state: State | None) -> bool:
     )
 
 
-def _is_there(state: State, position: int) -> bool:
+def is_there(state: State, position: int) -> bool:
     """Spare a shutter a command that would not move it. Many stop a little off."""
     current = state.attributes.get("current_position")
     if isinstance(current, (int, float)):
@@ -97,19 +102,26 @@ def _is_there(state: State, position: int) -> bool:
     return state.state == "closed" and position == 0
 
 
-def _service(state: State, target: Target) -> tuple[str, dict[str, Any]] | None:
-    features = state.attributes.get("supported_features", 0)
-    value = target.value
-    if not value or not isinstance(features, int):
-        return None
-    if not value.isascii() or not value.isdecimal() or len(value) > len(str(_OPEN)):
+def _position(value: str | None) -> int | None:
+    if (
+        not value
+        or len(value) > len(str(FULLY_OPEN))
+        or not value.isascii()
+        or not value.isdecimal()
+    ):
         return None
     position = int(value)
-    if position > _OPEN or _is_there(state, position):
+    return position if position <= FULLY_OPEN else None
+
+
+def _service(state: State, target: Target) -> tuple[str, dict[str, Any]] | None:
+    features = state.attributes.get("supported_features", 0)
+    position = _position(target.value)
+    if not isinstance(features, int) or position is None or is_there(state, position):
         return None
     if features & CoverEntityFeature.SET_POSITION:
         return "set_cover_position", {"position": position}
-    if position == _OPEN:
+    if position == FULLY_OPEN:
         return "open_cover", {}
     if position == 0:
         return "close_cover", {}
@@ -138,6 +150,7 @@ class Commands:
         """Calls that are on their way. They are neither stopped nor repeated."""
         self.doors: dict[str, bool] = {}
         """Whether each door was open when its contact last knew."""
+        self.defer: Callable[[str, int], bool] | None = None
         self._bridge = asyncio.Lock()
         self._ready = 0.0
 
@@ -205,11 +218,10 @@ class Commands:
         ready = []
         for entity, until in self.pending.copy().items():
             target = desired[entity]
-            if target.value is None or (
-                target.kind == "heating" and target.area in self.heating.paused
-            ):
+            decision = self._decision(entity, target)
+            if decision == "done":
                 del self.pending[entity]
-            elif self._locks_out(entity, target):
+            elif decision == "wait":
                 if until <= now + GRACE.total_seconds():
                     self.pending[entity] = now + _DOOR_WAIT.total_seconds()
             elif (
@@ -233,18 +245,27 @@ class Commands:
                 if contact and contact.state in ("on", "off"):
                     self.doors[door] = contact.state == "on"
 
-    def _locks_out(self, entity: str, target: Target) -> bool:
+    def _decision(self, entity: str, target: Target) -> Literal["done", "wait", "send"]:
+        """Check both when queuing and when the bridge is ready."""
+        if target.value is None:
+            return "done"
+        if target.kind == "heating":
+            return "done" if target.area in self.heating.paused else "send"
+        position = _position(target.value)
+        if position is None or (self.defer and self.defer(entity, position)):
+            return "done"
+        return "wait" if self._locks_out(entity, target, position) else "send"
+
+    def _locks_out(self, entity: str, target: Target, position: int) -> bool:
         """Never lower a shutter while its door is open. Somebody may be outside."""
-        if not target.value or target.value == str(_OPEN):
+        if position == FULLY_OPEN:
             return False
         # A door that nobody has ever heard of may be open.
         if not any(self.doors.get(door, True) for door in target.doors):
             return False
         state = self.hass.states.get(entity)
         current = state.attributes.get("current_position") if state else None
-        return not isinstance(current, (int, float)) or not (
-            target.value.isdecimal() and int(target.value) >= current
-        )
+        return not isinstance(current, (int, float)) or position < current
 
     async def _send(self, entity: str, target: Target) -> None:
         """Keep a command pending until it is through, so that a reload repeats it."""
@@ -259,13 +280,28 @@ class Commands:
         if target.kind == "shutters":
             if self._writing:
                 await asyncio.shield(self._writing)
-            async with self._bridge:
-                if (delay := self._ready - self.hass.loop.time()) > 0:
-                    await sleep(delay)
-                is_done = await self._call(entity, target)
-                self._ready = self.hass.loop.time() + _PAUSE
-                return is_done
+            async with self.turn():
+                return await self._call(entity, target)
         return await self._call(entity, target)
+
+    @asynccontextmanager
+    async def turn(self) -> AsyncIterator[None]:
+        """Share one radio bridge between schedules and airing."""
+        async with self._bridge:
+            if (delay := self._ready - self.hass.loop.time()) > 0:
+                await sleep(delay)
+            try:
+                yield
+            finally:
+                self._ready = self.hass.loop.time() + _PAUSE
+
+    async def move(self, state: State, position: int) -> bool:
+        """Send an unscheduled move inside the caller's turn."""
+        target = Target("", "shutters", str(position))
+        if not self._accepts(state, target):
+            return False
+        action = _service(state, target)
+        return bool(action and await self._invoke(state, target, action))
 
     async def _call(self, entity: str, target: Target) -> bool:
         """Return whether nothing is left to do, also because it is too late."""
@@ -273,11 +309,13 @@ class Commands:
         if (
             now.timestamp() >= self.pending.get(entity, 0)
             or self.current.get(entity) is not target
-            or (target.kind == "heating" and target.area in self.heating.paused)
         ):
             return True
+        decision = self._decision(entity, target)
+        if decision == "done":
+            return True
         state = self.hass.states.get(entity)
-        if self._locks_out(entity, target):
+        if decision == "wait":
             self.pending[entity] = (now + _DOOR_WAIT).timestamp()
             return False
         if not state or not self._accepts(state, target):

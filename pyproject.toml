@@ -140,6 +140,7 @@ containers = ["custom_components.room_panels.areas"]
 layers = [
     "entity | websocket",
     "manager",
+    "airing",
     "schedules",
     "heating | plugins | map_import | drawing_import",
     "house",

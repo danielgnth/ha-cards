@@ -21,7 +21,7 @@ export {
   listDomainEntities,
   listPresenceEntities,
   type RawEntityState,
-  usedBy,
 } from "./hass";
+export { openingFields } from "./opening-fields";
 export { areasStyles } from "./styles";
 export { type AreasTexts, areasErrorText, formatText, openingDisplayName, textsFor } from "./texts";

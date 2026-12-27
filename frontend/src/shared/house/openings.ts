@@ -64,7 +64,7 @@ const ICON_MIN_GAP_PAIR = 1.35;
 /**
  * Computes sash hinge and swing arc from inside the room looking out along `outward`.
  * In screen coordinates (+x right, +y down), right is `(-oy, ox)` and left is `(oy, -ox)`.
- * For two sashes, only the one with the hinge is drawn open, at half the opening width.
+ * Each sash of a double window has half the opening width.
  */
 export function sashGeometry(
   opening: Opening,
@@ -171,7 +171,7 @@ export function openingIconCount(opening: Opening, options: PlanIconOptions): nu
   let count = 0;
   if (opening.shutter) count += 1;
   if (options.alarmEnabled && opening.is_alarmed) count += 1;
-  else if (opening.contact) count += 1;
+  else if (opening.contact || opening.second_contact) count += 1;
   return count;
 }
 

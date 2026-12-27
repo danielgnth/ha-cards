@@ -293,6 +293,7 @@ assistant/       tools for language models, such as over MCP, that only read
 screens/         turns the screens of linked displays on and off, and sets their volume
 rooms/           how rooms are stored, what they show, what displays get of them
 areas/           Better Areas
+  airing/          raise and restore shutters with their windows
   schedules/       what applies when, and carrying it out
   heating/         thermostats and their presets
   plugins/         what each plugin contributes

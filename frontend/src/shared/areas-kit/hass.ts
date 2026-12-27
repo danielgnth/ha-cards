@@ -61,7 +61,7 @@ export function haTemperatureUnit(source: AreasHass | undefined): string {
   return source?.config?.unit_system?.temperature || "°C";
 }
 
-export type DeviceMetric = "occupied" | "lights_on" | "openings_open" | "temperature" | "humidity";
+export type DeviceMetric = (typeof GROUP_METRICS)[number];
 
 export interface AreaDeviceEntity {
   readonly metric: DeviceMetric;
@@ -139,6 +139,7 @@ export function collectHouseEntityIds(
   }
   for (const opening of house.openings) {
     addIfPresent(ids, opening.contact);
+    addIfPresent(ids, opening.second_contact);
     addIfPresent(ids, opening.shutter);
   }
   addPlanItemIds(ids, house);
@@ -149,30 +150,21 @@ export function collectHouseEntityIds(
   return ids;
 }
 
-const AREA_METRICS: readonly DeviceMetric[] = ["occupied", "lights_on", "openings_open"];
-const GROUP_METRICS: readonly DeviceMetric[] = [
+const AREA_METRICS = [
   "occupied",
   "lights_on",
   "openings_open",
-  "temperature",
-  "humidity",
-];
+  "window_open",
+  "heating_now",
+  "shutters_now",
+] as const;
+const GROUP_METRICS = [...AREA_METRICS, "temperature", "humidity"] as const;
 
 function metricOfEntity(entry: HassEntityRegistryEntry): DeviceMetric | undefined {
-  const key = entry.translation_key;
-  if (
-    key === "occupied" ||
-    key === "lights_on" ||
-    key === "openings_open" ||
-    key === "temperature" ||
-    key === "humidity"
-  ) {
-    return key;
-  }
-  for (const metric of GROUP_METRICS) {
-    if (entry.entity_id.endsWith(`_${metric}`)) return metric;
-  }
-  return undefined;
+  return (
+    GROUP_METRICS.find((metric) => metric === entry.translation_key) ??
+    GROUP_METRICS.find((metric) => entry.entity_id.endsWith(`_${metric}`))
+  );
 }
 
 /** Finds the Room Panels summary device and its entities for an area or group. */
@@ -190,7 +182,7 @@ export function findAreaDevice(
   );
   if (!device) return undefined;
 
-  const allowed = isGroup ? GROUP_METRICS : AREA_METRICS;
+  const allowed: readonly DeviceMetric[] = isGroup ? GROUP_METRICS : AREA_METRICS;
   const byMetric = new Map<DeviceMetric, string>();
   for (const entry of Object.values(entities)) {
     if (!entry || entry.device_id !== device.id) continue;
@@ -371,9 +363,17 @@ export function listPresenceEntities(source: AreasHass | undefined): EntityOptio
 export const usedBy = (
   house: House,
   opening: Opening,
-  field: "contact" | "shutter",
+  field: "contact" | "second_contact" | "shutter",
 ): ReadonlySet<string> =>
-  new Set(house.openings.flatMap((other) => (other.id === opening.id ? [] : (other[field] ?? []))));
+  new Set(
+    house.openings.flatMap((other) => {
+      const fields =
+        field === "shutter" ? (["shutter"] as const) : (["contact", "second_contact"] as const);
+      return fields.flatMap((key) =>
+        other.id === opening.id && key === field ? [] : (other[key] ?? []),
+      );
+    }),
+  );
 
 export function entityFriendlyName(source: AreasHass | undefined, entityId: string): string {
   const friendly = source?.states[entityId]?.attributes["friendly_name"];

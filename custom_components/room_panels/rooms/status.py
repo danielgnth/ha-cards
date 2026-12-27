@@ -8,7 +8,8 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any, Final
 
-from custom_components.room_panels.const import SIGNAL_ROOMS_CHANGED
+from custom_components.room_panels.areas.manager import DATA_AREAS
+from custom_components.room_panels.const import DOMAIN, SIGNAL_ROOMS_CHANGED
 from homeassistant.components.lock import LockState
 from homeassistant.const import (
     ATTR_DEVICE_CLASS,
@@ -134,16 +135,30 @@ def async_house_status(
             entry = registry.async_get(state.entity_id)
             if (
                 state.entity_id in request["ignored"]
-                or (entry and entry.hidden)
+                or (
+                    entry
+                    and (
+                        entry.hidden
+                        or (check == "openings" and entry.platform == DOMAIN)
+                    )
+                )
                 or not can_read(state.entity_id)
             ):
                 continue
             item = _item(hass, state, entry, by_device=check == "batteries")
             # Many devices report their battery twice, as a level and as "low".
-            key = (entry and entry.device_id) if check == "batteries" else None
-            known = items.get(key or state.entity_id)
-            if known is None or known["value"] is None:
-                items[key or state.entity_id] = item
+            key = state.entity_id
+            if check == "batteries" and entry and entry.device_id:
+                key = entry.device_id
+            if check == "openings" and (manager := hass.data.get(DATA_AREAS)):
+                key = min(key, manager.paired.get(key, key))
+            known = items.get(key)
+            if (
+                known is None
+                or known["unclear"]
+                or (check == "batteries" and known["value"] is None)
+            ):
+                items[key] = item
         result[check] = sorted(items.values(), key=_order)
     return result
 

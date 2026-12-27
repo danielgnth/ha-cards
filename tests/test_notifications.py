@@ -22,6 +22,8 @@ from homeassistant.helpers import (
 from homeassistant.helpers.service import async_get_all_descriptions
 from homeassistant.util import dt as dt_util
 
+from .test_airing import LEFT, RIGHT, airing_house
+
 WINDOW = {"device_class": "window", "friendly_name": "Kitchen window"}
 
 
@@ -122,6 +124,16 @@ async def test_disappears_after_its_duration(
     assert len(await received(client)) == 1
     await wait(hass, freezer, seconds=31)
     assert await received(client) == []
+
+
+async def test_both_sashes_make_one_reminder(hass, manager, configure, freezer, client):
+    manager.save(airing_house(), manager.revision)
+    await configure(living_room={"openings_after": 10})
+    hass.states.async_set(LEFT, "on", WINDOW)
+    hass.states.async_set(RIGHT, "on", WINDOW)
+    await wait(hass, freezer, minutes=11)
+    [notice] = await subscribe(client)
+    assert notice["title"] == "Kitchen window"
 
 
 async def test_tells_about_windows_left_open_elsewhere(

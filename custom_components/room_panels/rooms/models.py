@@ -5,7 +5,7 @@ from dataclasses import dataclass, fields, replace
 from functools import cache
 from typing import Any, Self, get_args, get_type_hints
 
-from custom_components.room_panels.areas.house.model import Plan
+from custom_components.room_panels.areas.house.model import Opening, Plan
 
 from .drafts import Language, Visibility
 from .protocol import (
@@ -139,6 +139,17 @@ class SectionConfig(_Form):
         )
 
 
+def _visible_opening(opening: Opening, can_read: Callable[[str], bool]) -> Opening:
+    shown = opening.copy()
+    if "contact" in opening and not can_read(opening["contact"]):
+        shown.pop("contact")
+    if "second_contact" in opening and not can_read(opening["second_contact"]):
+        shown.pop("second_contact")
+    if "shutter" in opening and not can_read(opening["shutter"]):
+        shown.pop("shutter")
+    return shown
+
+
 def visible_plan(content: PlanContent, can_read: Callable[[str], bool]) -> PlanContent:
     """Filter nested references without changing the house shared by other viewers."""
     house = content["house"]
@@ -159,14 +170,7 @@ def visible_plan(content: PlanContent, can_read: Callable[[str], bool]) -> PlanC
         ):
             filtered.pop("heating", None)
         settings[key] = filtered
-    openings = []
-    for opening in house["openings"]:
-        shown = opening.copy()
-        if "contact" in opening and not can_read(opening["contact"]):
-            shown.pop("contact")
-        if "shutter" in opening and not can_read(opening["shutter"]):
-            shown.pop("shutter")
-        openings.append(shown)
+    openings = [_visible_opening(opening, can_read) for opening in house["openings"]]
     plans = _visible_plans(house["plans"], can_read)
     return {
         **content,

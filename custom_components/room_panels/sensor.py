@@ -2,6 +2,7 @@
 
 import math
 from statistics import fmean
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -16,7 +17,10 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .areas.entity import AreaEntity, setup_entities
+from .areas.house.model import ScheduleKind
+from .areas.manager import DATA_AREAS
 from .areas.plugins.base import Summary, Target
+from .areas.plugins.openings import open_names
 
 
 async def async_setup_entry(
@@ -25,7 +29,64 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Publish area and group sensors."""
-    setup_entities(hass, entry, async_add_entities, "sensor", AreaSensor)
+
+    def create(target: Target, summary: Summary) -> AreaEntity:
+        if summary.metric.endswith(("_now", "_next")):
+            return ScheduleSensor(target, summary)
+        return AreaSensor(target, summary)
+
+    setup_entities(hass, entry, async_add_entities, "sensor", create)
+
+
+class ScheduleSensor(AreaEntity, SensorEntity):
+    """Follow the runner even when only tomorrow's override changed."""
+
+    def __init__(self, target: Target, summary: Summary) -> None:
+        """Separate the next timestamp from the current text value."""
+        super().__init__(target, summary)
+        self._kind: ScheduleKind = (
+            "heating" if summary.metric.startswith("heating") else "shutters"
+        )
+        if summary.metric.endswith("_next"):
+            self._attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def _track(self) -> None:
+        self._runner = self.hass.data[DATA_AREAS].schedules
+        self.refresh()
+        self._unsubscribe = self._runner.observe(self._update)
+
+    def _update(self) -> None:
+        previous = self._attr_native_value, self._attr_extra_state_attributes
+        self.refresh()
+        if previous != (self._attr_native_value, self._attr_extra_state_attributes):
+            self.async_write_ha_state()
+
+    def refresh(self) -> None:
+        """Use exactly the effective value shown by Better Areas."""
+        runner = self._runner
+        if self.device_class == SensorDeviceClass.TIMESTAMP:
+            self._attr_native_value, value = runner.following(self.area_key, self._kind)
+            self._attr_extra_state_attributes = {"value": value}
+            return
+        now = next(
+            (
+                item
+                for item in runner.state["now"]
+                if item["area"] == self.area_key and item["kind"] == self._kind
+            ),
+            None,
+        )
+        self._attr_native_value = now["value"] if now else None
+        attributes: dict[str, Any] = {}
+        if now:
+            attributes = {
+                "schedule": runner.layer_name(now["layer"]),
+                "reason": now["reason"],
+                "until": now["until"],
+            }
+            if self._kind == "heating":
+                attributes["temperature"] = now["temperature"]
+        self._attr_extra_state_attributes = attributes
 
 
 class AreaSensor(AreaEntity, SensorEntity):
@@ -44,6 +105,9 @@ class AreaSensor(AreaEntity, SensorEntity):
 
     def refresh(self) -> None:
         """Count active contacts or lamps, or average valid measurements."""
+        if self.summary.metric == "openings_open":
+            self._attr_native_value = len(open_names(self.hass, self.summary) or [])
+            return
         states = [
             state
             for entity in self.summary.sources

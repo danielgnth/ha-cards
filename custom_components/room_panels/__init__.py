@@ -102,6 +102,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     setup_devices(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
+    airing = hass.data[DATA_AREAS].airing
+    entry.async_on_unload(async_at_started(hass, airing.start))
+    entry.async_on_unload(airing.stop)
     schedules = hass.data[DATA_AREAS].schedules
     entry.async_on_unload(async_at_started(hass, schedules.start))
     entry.async_on_unload(schedules.stop)
@@ -125,6 +128,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Withdraw area entities and the rooms of this entry."""
     # First, or the entities that go away would look like changes to it.
+    hass.data[DATA_AREAS].airing.stop()
     hass.data[DATA_AREAS].schedules.stop()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 

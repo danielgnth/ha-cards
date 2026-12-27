@@ -88,6 +88,8 @@ _OPENING = _fields(
     height=_SIZE,
     name=str,
     contact=_ENTITY,
+    second_contact=_ENTITY,
+    stays_shut=bool,
     shutter=_ENTITY,
     place=_PLACE,
     is_double=bool,
@@ -340,8 +342,10 @@ def checked_house(data: object) -> h.House:
         ) not in walls:
             msg = "Unknown wall"
             raise p.Invalid(msg)
+        if not opening.get("is_double"):
+            opening.pop("second_contact", None)
         if opening["kind"] == "passage" and (
-            "contact" in opening or "shutter" in opening
+            "contact" in opening or "second_contact" in opening or "shutter" in opening
         ):
             msg = "A passage cannot have a contact or shutter"
             raise p.Invalid(msg)

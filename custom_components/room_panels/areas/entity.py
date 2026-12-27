@@ -33,7 +33,9 @@ def domain_of(summary: Summary) -> str:
     """Return the platform of a summary."""
     if summary.metric == "heating_schedule":
         return "switch"
-    return "binary_sensor" if summary.metric == "occupied" else "sensor"
+    return (
+        "binary_sensor" if summary.metric in ("occupied", "window_open") else "sensor"
+    )
 
 
 def setup_devices(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -44,14 +46,23 @@ def setup_devices(hass: HomeAssistant, entry: ConfigEntry) -> None:
     @callback
     def sync() -> None:
         desired = {_identifier(target): target for target in manager.devices}
+        for identifier, target in desired.items():
+            if not registry.async_get_device_by_identifier(identifier, entry.entry_id):
+                registry.async_get_or_create(
+                    config_entry_id=entry.entry_id,
+                    identifiers={identifier},
+                    name=target.name,
+                    entry_type=dr.DeviceEntryType.SERVICE,
+                    suggested_area=target.name if target.members is None else None,
+                )
         for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
             for identifier in device.identifiers:
                 if identifier[0] != DOMAIN or not identifier[1].startswith("area_"):
                     continue
-                if (target := desired.get(identifier)) is None:
+                if (wanted := desired.get(identifier)) is None:
                     registry.async_remove_device(device.id)
-                elif device.name != target.name:
-                    registry.async_update_device(device.id, name=target.name)
+                elif device.name != wanted.name:
+                    registry.async_update_device(device.id, name=wanted.name)
                 break
 
     entry.async_on_unload(manager.listen(sync))
@@ -154,8 +165,10 @@ class AreaEntity(Entity):
 
     @callback
     def _changed(self, _event: Event[EventStateChangedData]) -> None:
+        previous = self.state, self.extra_state_attributes
         self.refresh()
-        self.async_write_ha_state()
+        if previous != (self.state, self.extra_state_attributes):
+            self.async_write_ha_state()
 
     def refresh(self) -> None:
         """Compute the new value."""

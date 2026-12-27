@@ -21,6 +21,11 @@ _LOGGER = logging.getLogger(__name__)
 type Metric = Literal[
     "lights_on",
     "openings_open",
+    "window_open",
+    "heating_now",
+    "heating_next",
+    "shutters_now",
+    "shutters_next",
     "occupied",
     "heating_schedule",
     "temperature",
@@ -36,6 +41,7 @@ class Summary:
     sources: Mapping[str, int]
     trackers: frozenset[str] = frozenset()
     locations: tuple[tuple[str, frozenset[str], int], ...] = ()
+    openings: tuple[tuple[str, tuple[str, ...]], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,8 +111,8 @@ class Plugin:
 
     def contribute(
         self, _target: Target, _settings: Mapping[str, AreaSettings]
-    ) -> Summary | None:
-        """Describe an entity for the device."""
+    ) -> Summary | tuple[Summary, ...] | None:
+        """Describe entities for the device."""
         return None
 
 
@@ -166,5 +172,7 @@ class Plugins:
             summary = None
             with self._guard(plugin):
                 summary = plugin.contribute(target, settings)
-            if summary is not None:
+            if isinstance(summary, tuple):
+                yield from summary
+            elif summary is not None:
                 yield summary

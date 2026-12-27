@@ -15,6 +15,7 @@ from homeassistant.util import dt as dt_util
 
 from .areas.entity import AreaEntity, setup_entities
 from .areas.manager import DATA_AREAS
+from .areas.plugins.openings import open_names
 from .areas.plugins.presence import Activity, activity_sources
 
 
@@ -29,8 +30,22 @@ async def async_setup_entry(
         entry,
         async_add_entities,
         "binary_sensor",
-        Occupied,
+        lambda target, summary: (
+            WindowOpen if summary.metric == "window_open" else Occupied
+        )(target, summary),
     )
+
+
+class WindowOpen(AreaEntity, BinarySensorEntity):
+    """Report each open window or door once."""
+
+    _attr_device_class = BinarySensorDeviceClass.WINDOW
+
+    def refresh(self) -> None:
+        """Leave the state unknown without any working contacts."""
+        names = open_names(self.hass, self.summary)
+        self._attr_is_on = None if names is None else bool(names)
+        self._attr_extra_state_attributes = {"openings": names or []}
 
 
 class Occupied(AreaEntity, BinarySensorEntity, RestoreEntity):

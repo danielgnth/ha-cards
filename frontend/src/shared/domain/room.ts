@@ -51,7 +51,7 @@ export function planEntityIds({ content: { areas, house }, lights, covers }: Pla
         ...(isIndoor ? (house.areas[area.id]?.presence?.sensors ?? []) : []),
       ];
     }),
-    ...house.openings.map((o) => o.contact),
+    ...house.openings.flatMap((o) => [o.contact, o.second_contact]),
   ];
   return ids.filter((entity): entity is string => Boolean(entity));
 }

@@ -14,9 +14,8 @@ import {
   type AreasTexts,
   entityFriendlyName,
   formatText,
-  listDomainEntities,
   openingDisplayName,
-  usedBy,
+  openingFields,
 } from "#shared/areas-kit";
 import type {
   AreaInfo,
@@ -46,7 +45,7 @@ export interface DetailItemCallbacks {
   readonly onOpeningNameBlur: (e: Event) => void;
   readonly onOpeningKind: (e: Event) => void;
   readonly onOpeningEntity: (e: Event) => void;
-  readonly onOpeningAlarmToggle: () => void;
+  readonly onOpeningToggle: (event: Event) => void;
   readonly onOpeningWidth: (e: Event) => void;
   readonly onOpeningDouble: (e: Event) => void;
   readonly onOpeningOutwards: (e: Event) => void;
@@ -92,7 +91,8 @@ export function formatOpeningSummary(
   texts: AreasTexts,
 ): string {
   const parts: string[] = [];
-  if (opening.contact) parts.push(open ? texts.status_open : texts.status_closed);
+  if (opening.contact || opening.second_contact)
+    parts.push(open ? texts.status_open : texts.status_closed);
   if (opening.shutter) {
     parts.push(
       closedPct === 100
@@ -116,9 +116,7 @@ export function renderOpeningDetail(
   cb: DetailItemCallbacks,
 ): TemplateResult {
   const area = areas.find((a) => a.id === opening.area);
-  const alarmOn = house.plugins.includes("alarm");
-  const contacts = listDomainEntities(source, ["binary_sensor"]);
-  const shutters = listDomainEntities(source, ["cover"]);
+
   const kinds: readonly OpeningKind[] = ["window", "door", "garage", "passage"];
 
   return html`
@@ -162,16 +160,14 @@ export function renderOpeningDetail(
           </div>
           ${
             opening.kind !== "passage"
-              ? renderOpeningBindings(
+              ? openingFields(
                   house,
-                  areas,
                   opening,
-                  contacts,
-                  shutters,
-                  alarmOn,
+                  areas,
                   source,
                   texts,
-                  cb,
+                  cb.onOpeningEntity,
+                  cb.onOpeningToggle,
                 )
               : nothing
           }
@@ -183,67 +179,6 @@ export function renderOpeningDetail(
     <div class="col">
       ${renderOpeningNowCard(house, areas, states, opening, confirmDelete, texts, cb)}
     </div>
-  `;
-}
-
-function renderOpeningBindings(
-  house: House,
-  areas: readonly AreaInfo[],
-  opening: Opening,
-  contacts: readonly { readonly id: string; readonly name: string }[],
-  shutters: readonly { readonly id: string; readonly name: string }[],
-  alarmOn: boolean,
-  source: AreasHass | undefined,
-  texts: AreasTexts,
-  cb: DetailItemCallbacks,
-): TemplateResult {
-  return html`
-    <div class="row">
-      <div class="grow">${texts.contact}</div>
-      <rp-entity-select
-          .label=${texts.contact}
-          data-field="contact"
-          .value=${opening.contact ?? ""}
-          .options=${contacts}
-          .used=${usedBy(house, opening, "contact")}
-          .areas=${areas}
-          .areaId=${opening.area}
-          .source=${source}
-          .texts=${texts}
-          @change=${cb.onOpeningEntity}
-        ></rp-entity-select>
-    </div>
-    <div class="row">
-      <div class="grow">${texts.shutter}</div>
-      <rp-entity-select
-          .label=${texts.shutter}
-          data-field="shutter"
-          .value=${opening.shutter ?? ""}
-          .options=${shutters}
-          .used=${usedBy(house, opening, "shutter")}
-          .areas=${areas}
-          .areaId=${opening.area}
-          .source=${source}
-          .texts=${texts}
-          @change=${cb.onOpeningEntity}
-        ></rp-entity-select>
-    </div>
-    ${
-      alarmOn
-        ? html`
-            <div class="row">
-              <div class="grow">${texts.secured_by_alarm}</div>
-              <button
-                class="sw"
-                role="switch"
-                aria-label=${texts.secured_by_alarm}
-                aria-checked=${Boolean(opening.is_alarmed)}
-                @click=${cb.onOpeningAlarmToggle}
-              ></button>
-            </div>
-          `
-        : nothing
-    }
   `;
 }
 
@@ -370,7 +305,7 @@ function renderOpeningNowCard(
     <div class="card">
       <h3><rp-icon .path=${mdiWindowShutter}></rp-icon>${texts.now}</h3>
       ${
-        opening.contact
+        opening.contact || opening.second_contact
           ? html`
               <div class="row" style=${open ? "--row-color:var(--ba-warn)" : ""}>
                 <rp-icon class="row-icon" .path=${openingIcon(opening.kind)}></rp-icon>

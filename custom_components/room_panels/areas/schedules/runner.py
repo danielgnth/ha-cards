@@ -46,8 +46,8 @@ from .commands import (
     controlled,
     targets,
 )
-from .forecast import Forecast, effective
-from .schedule import Segment, value_at
+from .forecast import Forecast, effective, upcoming
+from .schedule import Segment, Subject, row_for, value_at
 from .timetable import Day, boundaries, minute, next_change, projected, resolve
 
 _COMMANDED: Final = (
@@ -92,6 +92,23 @@ def _entities(house: House) -> frozenset[str]:
     return frozenset(entity for entity, *_ in assigned(house))
 
 
+def scheduled(house: House) -> set[tuple[str, ScheduleKind]]:
+    """Include inactive overrides but omit areas with no applicable row."""
+    result: set[tuple[str, ScheduleKind]] = set()
+    if "schedules" not in house["plugins"]:
+        return result
+    for area, kind in controlled(house):
+        subject = Subject(
+            area, [group["id"] for group in house["groups"] if area in group["areas"]]
+        )
+        for layer in house["schedules"]:
+            row = row_for(layer["rows"].get(kind, []), subject)
+            if row and any(day["parts"] for day in row["week"]):
+                result.add((area, kind))
+                break
+    return result
+
+
 class Runner:
     """One clock and one set of subscriptions for the house."""
 
@@ -104,8 +121,8 @@ class Runner:
         self._hints_changed = hints_changed
         self._store = Store[Journal](hass, 1, "room_panels.schedules")
         self._journal: Journal | None = None
-        self._commands = Commands(hass, self._remember, self._run)
-        self.heating = self._commands.heating
+        self.commands = Commands(hass, self._remember, self._run)
+        self.heating = self.commands.heating
         self._planned: dict[str, Target] = {}
         self._observers: set[CALLBACK_TYPE] = set()
         self._days: dict[date, Day] = {}
@@ -144,7 +161,7 @@ class Runner:
                         "until": until.isoformat(),
                         "since": (until - timedelta(hours=2)).isoformat(),
                     }
-            self._commands.doors.update(self._journal.get("doors", {}))
+            self.commands.doors.update(self._journal.get("doors", {}))
 
     @callback
     def start(self, hass: HomeAssistant) -> None:
@@ -155,7 +172,7 @@ class Runner:
         # The journal decides what is still worth doing.
         if self._journal:
             self.heating.reapply.update(self._journal["pending"])
-        self._commands.pending.clear()
+        self.commands.pending.clear()
         self._run("start", correct=True)
 
     def stop(self) -> None:
@@ -164,7 +181,7 @@ class Runner:
         if self._stop_config:
             self._stop_config()
             self._stop_config = None
-        self._commands.stop()
+        self.commands.stop()
         self._occupied.clear()
 
     def _clear(self) -> None:
@@ -265,7 +282,7 @@ class Runner:
     def _changed(self, event: Event[EventStateChangedData]) -> None:
         old, new = event.data["old_state"], event.data["new_state"]
         if old and new:
-            is_commanded = new.entity_id in self._commands.current
+            is_commanded = new.entity_id in self.commands.current
             relevant = _COMMANDED if is_commanded else ("message",)
             is_same = (
                 available(new) == available(old)
@@ -280,7 +297,7 @@ class Runner:
                 target := self._planned.get(new.entity_id)
             ) and target.kind == "heating":
                 self._manual(target, old, new)
-        self._commands.note_doors()
+        self.commands.note_doors()
         self._run()
 
     def _run(self, mode: Mode = "live", *, correct: bool = False) -> None:
@@ -328,7 +345,7 @@ class Runner:
         self._apply_holds(desired, now)
         edges = self._edges(desired, facts, mode=mode, correct=correct)
         self.heating.reapply.clear()
-        self._commands.update(desired, edges)
+        self.commands.update(desired, edges)
         self._publish(day, facts)
         for observer in tuple(self._observers):
             observer()
@@ -345,11 +362,11 @@ class Runner:
             "heating": self.heating.snapshot(),
             "shutters": {
                 entity: target.value
-                for entity, target in self._commands.current.items()
+                for entity, target in self.commands.current.items()
                 if target.kind == "shutters"
             },
-            "pending": self._commands.pending.copy(),
-            "doors": self._commands.doors.copy(),
+            "pending": self.commands.pending.copy(),
+            "doors": self.commands.doors.copy(),
         }
         if not self._journal or record != {
             **self._journal,
@@ -372,7 +389,7 @@ class Runner:
             self._catch_up(desired, now, facts.boundaries) if mode == "start" else {}
         )
         for entity, target in desired.items():
-            previous = self._commands.current.get(entity)
+            previous = self.commands.current.get(entity)
             if target.value is None:
                 continue
             if (
@@ -513,7 +530,7 @@ class Runner:
             self.state = state
             for listener in tuple(self._listeners):
                 listener()
-        hints = self._commands.hints()
+        hints = self.commands.hints()
         if hints != self.hints:
             self.hints = hints
             self._hints_changed()
@@ -565,10 +582,8 @@ class Runner:
                 desired[entity] = replace(target, value=hold["value"] or None)
             self.heating.observe(entity, area, desired[entity].value)
 
-    def _forecast(self, area: str) -> Forecast:
-        def bars(day: date) -> list[Segment]:
-            if day in self._days:
-                return self._days[day].bars.get((area, "heating"), [])
+    def _parts(self, day: date, area: str, kind: ScheduleKind) -> list[Segment]:
+        if day not in self._days:
             local = datetime.combine(day, time(), dt_util.get_default_time_zone())
             facts = Conditions(
                 self._hass, local, self.manual, self._occupied, _entities(self._house)
@@ -577,9 +592,47 @@ class Runner:
             self._days[day] = projected(
                 self._house, self._areas, self._plugins, facts, resolved
             )
-            return self._days[day].bars.get((area, "heating"), [])
+        return self._days[day].bars.get((area, kind), [])
 
-        return Forecast(area, self.heating, bars)
+    def _forecast(self, area: str) -> Forecast:
+        return Forecast(
+            area, self.heating, lambda day: self._parts(day, area, "heating")
+        )
+
+    def layer_name(self, key: str | None) -> str | None:
+        """Resolve the current name even when only a layer was renamed."""
+        return next(
+            (layer["name"] for layer in self._house["schedules"] if layer["id"] == key),
+            None,
+        )
+
+    def following(
+        self, area: str, kind: ScheduleKind
+    ) -> tuple[datetime | None, str | None]:
+        """Look past midnight and any part covered by a manual hold."""
+        if (
+            not self._stop_config
+            or not self.enabled
+            or (kind == "heating" and area in self.heating.paused)
+        ):
+            return None, None
+        now = dt_util.now()
+        today = now.date()
+        days = [self._parts(today + timedelta(days=i), area, kind) for i in range(8)]
+        if kind == "heating" and (hold := self.heating.holds.get(area)):
+            now = dt_util.as_local(datetime.fromisoformat(hold["until"]))
+            days = days[(now.date() - today).days :]
+            if not days:
+                return None, None
+            part = value_at(days[0], minute(now))
+            value = part.value if part else None
+            if value != hold["value"]:
+                return now, value
+        change = upcoming(now, days)
+        if not change:
+            return None, None
+        when, part = change
+        return when, part.value if part else None
 
     def area_for(self, entity: str) -> str:
         """Reject ambiguous and unscheduled thermostat targets."""
@@ -662,7 +715,7 @@ class Runner:
             self.heating.release(target.area)
         else:
             self._begin(target, value, {})
-            self._commands.pending.pop(new.entity_id, None)
+            self.commands.pending.pop(new.entity_id, None)
         self._hass.bus.async_fire(
             "room_panels_heating_by_hand",
             {

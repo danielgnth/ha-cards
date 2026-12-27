@@ -91,7 +91,8 @@ describe("the house", () => {
   it("lowers a shutter as far as it is closed", () => {
     const only = sampleHouse.openings.filter(({ id }) => id === "kitchen_window");
     const vertices = (closed: number): number =>
-      buildOpenings(plan("ground"), only, [], () => ({ isOpen: false, closed })).solid.count;
+      buildOpenings(plan("ground"), only, [], () => ({ isOpen: false, secondOpen: false, closed }))
+        .solid.count;
     expect(vertices(1)).toBeGreaterThan(vertices(0.5));
     expect(vertices(0.5)).toBeGreaterThan(vertices(0));
   });

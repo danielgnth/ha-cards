@@ -7,6 +7,7 @@ import {
   mdiShieldOutline,
   mdiTrashCanOutline,
   mdiWindowClosedVariant,
+  mdiWindowShutterOpen,
 } from "@mdi/js";
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
@@ -27,6 +28,7 @@ const PLUGIN_ORDER: readonly (readonly [PluginKey, string])[] = [
   ["lights", mdiLightbulbOutline],
   ["heating", mdiRadiator],
   ["openings", mdiWindowClosedVariant],
+  ["airing", mdiWindowShutterOpen],
   ["presence", mdiMotionSensor],
   ["schedules", mdiClockOutline],
   ["alarm", mdiShieldOutline],

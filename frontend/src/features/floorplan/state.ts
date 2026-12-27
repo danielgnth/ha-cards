@@ -30,8 +30,11 @@ export function isAlarmArmed(house: PlanHouse, states: EntityStates): boolean {
 }
 
 export function isOpeningOpen(opening: Opening, states: EntityStates): boolean {
-  if (!opening.contact) return false;
-  const state = states.get(opening.contact)?.state;
+  return isContactOpen(opening.contact, states) || isContactOpen(opening.second_contact, states);
+}
+
+export function isContactOpen(contact: string | undefined, states: EntityStates): boolean {
+  const state = contact && states.get(contact)?.state;
   return state === "on" || state === "open";
 }
 

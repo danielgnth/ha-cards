@@ -7,7 +7,7 @@ import {
   formatText,
   listDomainEntities,
   openingDisplayName,
-  usedBy,
+  openingFields,
 } from "#shared/areas-kit";
 import type {
   AreaInfo,
@@ -78,7 +78,7 @@ function renderUnplacedOpeningPicker(
               @click=${cb.onOpeningPickExisting}
             >
               <strong>${openingDisplayName(cand, areas, texts)}</strong>
-              <small>${[cand.contact, cand.shutter].filter(Boolean).join(" · ")}</small>
+              <small>${[cand.contact, cand.second_contact, cand.shutter].filter(Boolean).join(" · ")}</small>
             </button>
           `,
         )}
@@ -142,61 +142,7 @@ function renderOpeningSensorsBlock(
   cb: InspectorCallbacks,
 ): TemplateResult | typeof nothing {
   if (opening.kind === "passage") return nothing;
-  const contacts = listDomainEntities(source, ["binary_sensor"]);
-  const shutters = listDomainEntities(source, ["cover"]);
-  const alarmOn = house.plugins.includes("alarm");
-  return html`
-    <div class="block">
-      <div class="row">
-        <div class="grow">${texts.contact}</div>
-        <rp-entity-select
-          .label=${texts.contact}
-          data-field="contact"
-          .value=${opening.contact ?? ""}
-          .options=${contacts}
-          .used=${usedBy(house, opening, "contact")}
-          .areas=${areas}
-          .areaId=${opening.area}
-          .source=${source}
-          .texts=${texts}
-          @change=${cb.onOpeningEntity}
-        ></rp-entity-select>
-      </div>
-      <div class="row">
-        <div class="grow">${texts.shutter}</div>
-        <rp-entity-select
-          .label=${texts.shutter}
-          data-field="shutter"
-          .value=${opening.shutter ?? ""}
-          .options=${shutters}
-          .used=${usedBy(house, opening, "shutter")}
-          .areas=${areas}
-          .areaId=${opening.area}
-          .source=${source}
-          .texts=${texts}
-          @change=${cb.onOpeningEntity}
-        ></rp-entity-select>
-      </div>
-      ${
-        alarmOn
-          ? html`
-              <div class="row">
-                <div class="grow">${texts.secured_by_alarm}</div>
-                <button
-                  class="sw"
-                  role="switch"
-                  aria-label=${texts.secured_by_alarm}
-                  aria-checked=${Boolean(opening.is_alarmed)}
-                  data-toggle="alarmed"
-                  data-val=${opening.is_alarmed ? "0" : "1"}
-                  @click=${cb.onOpeningToggle}
-                ></button>
-              </div>
-            `
-          : nothing
-      }
-    </div>
-  `;
+  return html`<div class="block">${openingFields(house, opening, areas, source, texts, cb.onOpeningEntity, cb.onOpeningToggle)}</div>`;
 }
 
 export function renderOpeningInspector(

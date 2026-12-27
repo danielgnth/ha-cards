@@ -21,6 +21,7 @@ export {
   renderWallSvg,
 } from "./render-svg";
 export {
+  isContactOpen,
   isOpeningOpen,
   lightLiveState,
   roomLiveState,

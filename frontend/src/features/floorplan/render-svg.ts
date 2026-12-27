@@ -8,6 +8,7 @@ import {
   outlinePointsAttr,
   railingOf,
   railingsOf,
+  sashGeometry,
   WALL_SIZES,
 } from "#shared/house";
 import { symbolOf } from "./object-symbols";
@@ -193,7 +194,7 @@ function openingSashColor(
   isInterior: boolean,
   isArmedAlert: boolean,
 ): string {
-  if (isInterior && !opening.contact) return "#6b6b6b";
+  if (isInterior && !opening.contact && !opening.second_contact) return "#6b6b6b";
   return isArmedAlert ? "#e0564a" : "#e69a2e";
 }
 
@@ -225,28 +226,50 @@ function renderOpeningSash(
 function shouldShowSash(geom: OpeningGeometry, open: boolean, showOpenings: boolean): boolean {
   if (!geom.sash) return false;
   if (open && showOpenings) return true;
-  return geom.isInterior && !geom.opening.contact && geom.opening.kind === "door";
+  return (
+    geom.isInterior &&
+    !geom.opening.contact &&
+    !geom.opening.second_contact &&
+    geom.opening.kind === "door"
+  );
+}
+
+function secondSash({ opening, center, outward, width }: OpeningGeometry) {
+  return (
+    opening.second_contact &&
+    sashGeometry(
+      { ...opening, hinge: opening.hinge === "right" ? "left" : "right" },
+      center,
+      outward,
+      width,
+    )
+  );
 }
 
 /** Renders an opening (gap, frame, mullion, sash & arc) at any wall angle. */
 export function renderOpeningRotated(
   geom: OpeningGeometry,
-  open: boolean,
+  firstOpen: boolean,
   showOpenings: boolean,
   isAlarmed: boolean,
   armed: boolean,
+  secondOpen = false,
 ): SVGTemplateResult {
+  const open = firstOpen || secondOpen;
   const { opening, center, angleDeg, wallThickness, isInterior, sash, width } = geom;
   const lineColor = openingLineColor(opening, open, showOpenings, isAlarmed, armed, isInterior);
   const sashColor = openingSashColor(opening, isInterior, isAlarmed && armed && open);
-  const showSash = shouldShowSash(geom, open, showOpenings);
+  const showSash = shouldShowSash(geom, firstOpen, showOpenings);
+  const other = secondSash(geom);
   const half = width / 2;
   const gapH = wallThickness + 0.04;
   const bodyH = openingBodyHeight(opening);
   const isGarageOpen = opening.kind === "garage" && open && showOpenings;
   const showBody =
     opening.kind !== "passage" &&
-    (opening.kind !== "door" || Boolean(opening.shutter) || !showSash);
+    (opening.kind !== "door" ||
+      Boolean(opening.shutter) ||
+      !shouldShowSash(geom, open, showOpenings));
   const showMullion =
     Boolean(opening.is_double) && opening.kind !== "garage" && opening.kind !== "passage";
 
@@ -274,6 +297,7 @@ export function renderOpeningRotated(
         }
       </g>
       ${sash ? renderOpeningSash(sash, sashColor, showSash) : nothing}
+      ${other ? renderOpeningSash(other, sashColor, secondOpen && showOpenings) : nothing}
     </g>
   `;
 }

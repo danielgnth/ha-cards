@@ -72,6 +72,30 @@ test.afterEach(async ({ page }) => {
   });
 });
 
+test("airing restores the shutter when the kitchen window closes", async ({ page }) => {
+  const contact = { entity_id: "input_boolean.kitchen_window" };
+  const position = async () => Number((await stateOf(page, "input_number.window_position")).state);
+  const original = await position();
+  const move = (value: number) =>
+    act(page, "cover.set_cover_position", { entity_id: "cover.window", position: value });
+  await act(page, "input_boolean.turn_off", contact);
+  await store(page, {
+    plugins: [...(before["plugins"] as string[]), "airing"],
+    schedules: EMPTY_SCHEDULE,
+  });
+  try {
+    await move(37);
+    await expect.poll(position).toBe(37);
+    await act(page, "input_boolean.turn_on", contact);
+    await expect.poll(position).toBe(100);
+    await act(page, "input_boolean.turn_off", contact);
+    await expect.poll(position).toBe(37);
+  } finally {
+    await act(page, "input_boolean.turn_off", contact);
+    await move(original);
+  }
+});
+
 test("draws walls, divides them into rooms and places a device before choosing it", async ({
   page,
 }, testInfo) => {

@@ -16,6 +16,10 @@ such as the Shelly Wall Display: light scenes, lights, shutters and heating.
 - **Floor plans.** Show a floor, one area, the outdoors or one building outdoors from a plan in Better Areas.
 - **Schedules** for heating and shutters, by time and sun, with overrides for winter, guests or holidays
   that combine.
+- **Airing.** Turn on **Open shutters with their window** in Better Areas → Plugins to raise a
+  shutter when you open a window or door. It returns to its previous position when the last sash
+  closes. A double window can have two contacts and still counts as one.
+- **Room devices** in Home Assistant show open windows and the current and next schedule values.
 - **Notifications.** A window left open in another room, the doorbell with its camera, or whatever an
   automation wants to say, on top of the page and spoken if you like.
 - **Pages for the whole house.** Switch a guest mode, run scripts, turn off all lights, see low

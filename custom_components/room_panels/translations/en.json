@@ -121,11 +121,16 @@
       "heating_schedule": { "name": "Heating schedule" }
     },
     "binary_sensor": {
+      "window_open": { "name": "Window open" },
       "occupied": {
         "name": "Occupied"
       }
     },
     "sensor": {
+      "heating_now": { "name": "Heating schedule" },
+      "heating_next": { "name": "Next change" },
+      "shutters_now": { "name": "Shutter schedule" },
+      "shutters_next": { "name": "Next shutter change" },
       "lights_on": {
         "name": "Lights on"
       },
