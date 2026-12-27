@@ -872,14 +872,12 @@ export function paintBelowLayers(
   const index = schedules.findIndex((l) => l.id === layerId);
   if (index < 0 || index === schedules.length - 1) return [];
   const below = schedules.slice(index + 1).filter((l) => l.is_enabled);
-  const targetGroups =
-    target === null ? [] : groups.filter((g) => g.areas.includes(target)).map((g) => g.id);
 
   let segments: GhostSegment[] = [];
   for (let i = below.length - 1; i >= 0; i--) {
     const layer = below[i];
     if (!layer) continue;
-    const row = selectRowForBackdrop(layer.rows[kind] ?? [], target, targetGroups);
+    const row = rowFor(layer.rows[kind] ?? [], target, groups);
     if (!row) continue;
     for (const part of partsForDay(row, dayOfWeek)) {
       const begin = resolveMomentMinute(part.begin);
@@ -892,11 +890,14 @@ export function paintBelowLayers(
   return mergeGhostSegments(segments);
 }
 
-function selectRowForBackdrop(
+/** The row of a schedule that counts for an area: its own, that of a group, or that of all. */
+export function rowFor(
   rows: readonly ScheduleRow[],
   target: string | null,
-  targetGroups: readonly string[],
+  groups: readonly AreaGroup[],
 ): ScheduleRow | undefined {
+  const targetGroups =
+    target === null ? [] : groups.filter((g) => g.areas.includes(target)).map((g) => g.id);
   if (target !== null) {
     const own = rows.find((r) => r.target === target);
     if (own) return own;
@@ -1073,6 +1074,29 @@ export function addScheduleRow(
   return updateScheduleLayer(base, layerId, {
     rows: { ...layer.rows, [kind]: nextRows },
   });
+}
+
+/**
+ * Gives an area times of its own in a schedule. They begin as what counts for it so far, so that
+ * nothing changes yet.
+ */
+export function withOwnRow(
+  house: House,
+  layerId: string,
+  kind: ScheduleKind,
+  area: string,
+  availablePresets: readonly string[],
+): House {
+  const base = ensureNormalLayer(house);
+  const layer = base.schedules.find(({ id }) => id === layerId);
+  const current = rowFor(layer?.rows[kind] ?? [], area, base.groups);
+  if (!layer || current?.target === area) return base;
+  if (current) return copyScheduleRow(base, layerId, kind, current.target, [area]);
+  if (layer.condition !== null)
+    return addScheduleRow(base, layerId, kind, area, availablePresets[0] ?? "0");
+  const row: ScheduleRow = { ...starterNormalRow(kind, availablePresets), target: area };
+  const rows = { ...layer.rows, [kind]: [...(layer.rows[kind] ?? []), row] };
+  return updateScheduleLayer(base, layerId, { rows });
 }
 
 export function setNormalStarter(

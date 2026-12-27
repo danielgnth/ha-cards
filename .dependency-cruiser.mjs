@@ -46,6 +46,7 @@ const ALLOWED = {
   "features/drawing-import": AREAS,
   "features/schedules": [...AREAS, "features/floorplan", "features/thermostat"],
   "features/plugins": AREAS,
+  "features/rooms": [...AREAS, "features/floorplan", "features/schedules"],
 
   "pages/room": ["shared/", "features/"],
   "pages/areas": ["shared/", "features/"],

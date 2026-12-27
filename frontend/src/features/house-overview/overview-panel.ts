@@ -30,7 +30,7 @@ import {
   openingDisplayName,
 } from "#shared/areas-kit";
 import type { AreaGroup, AreaInfo, EntityStates, House, HouseHint, Opening } from "#shared/domain";
-import { hasAreaSettings, isIndoorRoom, type PlanViewTarget, roomAt } from "#shared/house";
+import { hasAreaSettings, isIndoorRoom, lightsIn, type PlanViewTarget } from "#shared/house";
 import { buttonReset } from "#shared/ui";
 
 /**
@@ -279,8 +279,8 @@ export class AreasOverviewPanel extends LitElement {
     const { house, states, texts } = this;
     const parts: string[] = [];
     if (house.plugins.includes("lights")) {
-      const lightsOn = this.areaLightIds(areaId).filter(
-        (entity) => lightLiveState(entity, states).isOn,
+      const lightsOn = lightsIn(house, areaId).filter(
+        ({ entity }) => lightLiveState(entity, states).isOn,
       ).length;
       if (lightsOn === 1) parts.push(texts.light_count_one);
       else if (lightsOn > 1) parts.push(formatText(texts.light_count_many, { n: lightsOn }));
@@ -324,19 +324,6 @@ export class AreasOverviewPanel extends LitElement {
       parts.push(`${avg.toFixed(1)} ${unit}`);
     }
     return parts.join(" · ");
-  }
-
-  private areaLightIds(areaId: string): string[] {
-    const ids = new Set((this.house.areas[areaId]?.lights ?? []).map((l) => l.entity));
-    for (const plan of this.house.plans) {
-      for (const item of plan.items) {
-        if (item.kind !== "light" || !item.entity) continue;
-        if (roomAt(plan, [item.x, item.y])?.area === areaId) {
-          ids.add(item.entity);
-        }
-      }
-    }
-    return [...ids];
   }
 
   private renderHintsCard(): TemplateResult {

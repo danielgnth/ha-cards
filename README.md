@@ -146,6 +146,8 @@ outdoors is a plan of its own around all of them.
 - **Furniture, trees, balconies and carports**, and the small roof above the entrance.
 - **Stairs** in five shapes, straight, with a turn, curved or spiral, and openings in the floor above them. **Chimneys** go
   through all floors and out of the roof.
+- **Rooms** lists all of them by floor, with their temperature, lights and open windows. Each has a page with its schedules,
+  its presets and everything in it, next to where it is, in 2D and 3D.
 - **Every building has a roof**, which follows its walls. Choose its shape, color, pitch and overhang, and place solar
   panels, chimneys and roof windows on it. Turn whole buildings on the plot.
 - **Set where north is**, and the sun shines through your windows as it does right now.

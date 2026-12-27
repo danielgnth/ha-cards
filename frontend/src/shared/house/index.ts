@@ -36,6 +36,7 @@ export {
   floorBeside,
   hasAreaSettings,
   lampsOf,
+  lightsIn,
   makeId,
   mergeAreaSuggestion,
   moveLightArea,

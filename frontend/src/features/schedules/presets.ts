@@ -11,7 +11,13 @@ import {
   setAreaPresetTemperature,
   setHousePresetTemperature,
 } from "./heating";
-import { usualTemperatures, withPresetChange } from "./pricing";
+import {
+  heldPreset,
+  presetSourceOf,
+  usualPreset,
+  usualTemperatures,
+  withPresetChange,
+} from "./pricing";
 import { formatScheduleText, type ScheduleTexts } from "./texts";
 
 export interface PresetSet {
@@ -154,13 +160,9 @@ export class SchedulePresets extends LitElement {
     `;
   }
 
-  private sourceOf(area: string | null): PresetTemperatures["source"] {
-    return this.known.find((row) => row.area === area)?.source ?? "house";
-  }
-
   private renderRow(area: string | null, name: string, presets: readonly string[]): TemplateResult {
     const { texts } = this;
-    const source = this.sourceOf(area);
+    const source = presetSourceOf(this.known, area);
     const hint =
       source === "versatile"
         ? "Versatile Thermostat"
@@ -180,7 +182,7 @@ export class SchedulePresets extends LitElement {
   private renderCell(area: string | null, name: string, preset: string): TemplateResult {
     const { own, inherited } = this.valuesOf(area, preset);
     // A thermostat with the central numbers has none of its own to change.
-    const isFixed = area !== null && this.sourceOf(area) === "central";
+    const isFixed = area !== null && presetSourceOf(this.known, area) === "central";
     return html`
       <input
         class="field"
@@ -206,19 +208,12 @@ export class SchedulePresets extends LitElement {
     preset: string,
   ): { readonly own: number | undefined; readonly inherited: number | undefined } {
     const { house, known, layer } = this;
+    if (!layer) return usualPreset(house, known, area, preset);
+    const rows = layer.presets ?? [];
+    const everywhere = rows.find((row) => row.target === null)?.temperatures[preset];
+    const own = rows.find((row) => row.target === area)?.temperatures[preset];
     const usual = usualTemperatures(house, known, area)[preset];
-    if (layer) {
-      const rows = layer.presets ?? [];
-      const everywhere = rows.find((row) => row.target === null)?.temperatures[preset];
-      const own = rows.find((row) => row.target === area)?.temperatures[preset];
-      return { own, inherited: (area === null ? undefined : everywhere) ?? usual };
-    }
-    if (area === null) return { own: usual, inherited: undefined };
-    if (this.sourceOf(area) === "versatile") return { own: usual, inherited: undefined };
-    return {
-      own: house.areas[area]?.heating?.presets?.[preset],
-      inherited: usualTemperatures(house, known, null)[preset],
-    };
+    return { own, inherited: (area === null ? undefined : everywhere) ?? usual };
   }
 
   private change(event: Event): void {
@@ -232,9 +227,7 @@ export class SchedulePresets extends LitElement {
       this.announce("override-presets", withPresetChange(layer, area, preset, value));
       return;
     }
-    const isHeldThere = this.known.find(
-      (row) => row.area === area && ["versatile", "central"].includes(row.source),
-    )?.usual[preset];
+    const isHeldThere = heldPreset(this.known, area, preset);
     if (isHeldThere !== undefined) {
       if (value === undefined) input.value = String(isHeldThere);
       else this.announce("preset-set", { area, preset, temperature: value } satisfies PresetSet);

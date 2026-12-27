@@ -15,6 +15,7 @@ import { customElement, property, state } from "lit/decorators.js";
 import { ALL_LAYERS, type FloorplanLayers, type FloorplanSelection } from "#features/floorplan";
 import type { MapResult } from "#features/map-import";
 import { type EditorTool, type PlotTurn, roofBuilding, roofPlanId } from "#features/plan-editor";
+import type { RoomPlanDetail } from "#features/rooms";
 import {
   type AreaRegistryUpdate,
   type AreasHass,
@@ -37,6 +38,7 @@ import type {
   FloorInfo,
   House,
   HouseHint,
+  HouseSnapshot,
   Plan,
   PluginKey,
   RoomSummary,
@@ -66,12 +68,13 @@ import "#features/map-import";
 import "#features/house-overview";
 import "#features/plan-editor";
 import "#features/plugins";
+import "#features/rooms";
 import "#features/schedules";
 
 /** How long it says that everything is saved. */
 const SAVED_TIME = 4000;
 
-type SectionTab = "plan" | "schedules" | "plugins";
+type SectionTab = "plan" | "rooms" | "schedules" | "plugins";
 type ViewDimension = "2d" | "3d";
 
 interface Notice {
@@ -289,6 +292,9 @@ export class RoomPanelsAreas extends LitElement {
           padding: 0;
         }
       }
+      .room-map {
+        --rp-3d-height: 260px;
+      }
       .loading {
         padding: 40px 16px;
         color: var(--ba-sub);
@@ -302,6 +308,8 @@ export class RoomPanelsAreas extends LitElement {
   @property({ attribute: false }) gateway?: HouseGateway;
 
   @state() private tab: SectionTab = "plan";
+  /** The area that is open under rooms. */
+  @state() private roomId?: string | undefined;
   @state() private mode: "live" | "edit" = "live";
   @state() private dimension: ViewDimension = loadViewDimension();
   @state() private house3dLoaded = false;
@@ -347,6 +355,7 @@ export class RoomPanelsAreas extends LitElement {
     super.connectedCallback();
     window.addEventListener("keydown", this);
     if (location.hash === "#schedules") this.tab = "schedules";
+    if (location.hash === "#rooms") this.tab = "rooms";
     if (this.dimension === "3d") this.ensureHouse3dLoaded();
     if (this.gateway && this.activeGateway !== this.gateway) {
       this.connectGateway(this.gateway, this.gateway);
@@ -504,51 +513,63 @@ export class RoomPanelsAreas extends LitElement {
   }
 
   protected override render(): TemplateResult {
-    const { texts, store } = this;
+    const { store } = this;
     const snapshot = store?.currentSnapshot;
     const house = store?.house;
     const isEditing = this.tab === "plan" && this.mode === "edit" && (house?.plans.length ?? 0) > 0;
-
     return html`
       <div class="shell ${isEditing ? "editing" : ""}">
         ${this.renderHeader()}
         ${store?.hasConflict ? this.renderConflictBanner() : nothing}
         ${this.notice?.kind === "err" ? html`<div class="banner err-box" role="alert">${this.notice.text}</div>` : nothing}
-        ${
-          !snapshot || !house
-            ? html`<div class="loading">…</div>`
-            : this.tab === "plan"
-              ? this.renderPlanTab(house, snapshot.areas, snapshot.floors, snapshot.hints)
-              : this.tab === "plugins"
-                ? html`
-                    <rp-areas-plugins
-                      .house=${house}
-                      .texts=${texts}
-                      .source=${this.source}
-                      @plugin-toggle=${this.onPluginToggle}
-                      @alarm-change=${this.onAlarmChange}
-                      @house-edit=${this.onDetailHouseEdit}
-                    ></rp-areas-plugins>
-                  `
-                : html`
-                    <rp-areas-schedules
-                      .house=${house}
-                      .areas=${snapshot.areas}
-                      .texts=${texts}
-                      .source=${this.source}
-                      .gateway=${this.activeGateway}
-                      .scheduleState=${this.scheduleState}
-                      .hasUnsavedChanges=${Boolean(store?.hasChanges)}
-                      .initialKind=${this.scheduleInitialKind}
-                      @house-edit=${this.onDetailHouseEdit}
-                      @schedule-drag-begin=${this.onEditBegin}
-                      @schedule-drag-update=${this.onHouseUpdate}
-                      @schedule-drag-end=${this.onEditEnd}
-                      @schedule-resume=${this.onScheduleResume}
-                    ></rp-areas-schedules>
-                  `
-        }
+        ${snapshot && house ? this.renderTab(house, snapshot) : html`<div class="loading">…</div>`}
       </div>
+    `;
+  }
+
+  private renderTab(house: House, { areas, floors, hints }: HouseSnapshot): TemplateResult {
+    switch (this.tab) {
+      case "plan":
+        return this.renderPlanTab(house, areas, floors, hints);
+      case "rooms":
+        return this.renderRooms(house, areas, floors);
+      case "schedules":
+        return this.renderSchedules(house, areas);
+      case "plugins":
+        return this.renderPlugins(house);
+    }
+  }
+
+  private renderPlugins(house: House): TemplateResult {
+    return html`
+      <rp-areas-plugins
+        .house=${house}
+        .texts=${this.texts}
+        .source=${this.source}
+        @plugin-toggle=${this.onPluginToggle}
+        @alarm-change=${this.onAlarmChange}
+        @house-edit=${this.onDetailHouseEdit}
+      ></rp-areas-plugins>
+    `;
+  }
+
+  private renderSchedules(house: House, areas: readonly AreaInfo[]): TemplateResult {
+    return html`
+      <rp-areas-schedules
+        .house=${house}
+        .areas=${areas}
+        .texts=${this.texts}
+        .source=${this.source}
+        .gateway=${this.activeGateway}
+        .scheduleState=${this.scheduleState}
+        .hasUnsavedChanges=${Boolean(this.store?.hasChanges)}
+        .initialKind=${this.scheduleInitialKind}
+        @house-edit=${this.onDetailHouseEdit}
+        @schedule-drag-begin=${this.onEditBegin}
+        @schedule-drag-update=${this.onHouseUpdate}
+        @schedule-drag-end=${this.onEditEnd}
+        @schedule-resume=${this.onScheduleResume}
+      ></rp-areas-schedules>
     `;
   }
 
@@ -564,6 +585,9 @@ export class RoomPanelsAreas extends LitElement {
         <nav class="tabs" aria-label=${texts.title}>
           <button class="tab" aria-pressed=${this.tab === "plan"} data-tab="plan" @click=${this.selectTab}>
             ${texts.tab_plan}
+          </button>
+          <button class="tab" aria-pressed=${this.tab === "rooms"} data-tab="rooms" @click=${this.selectTab}>
+            ${texts.tab_rooms}
           </button>
           ${
             showSchedules
@@ -647,6 +671,104 @@ export class RoomPanelsAreas extends LitElement {
         </div>
       </div>
     `;
+  }
+
+  private renderRooms(
+    house: House,
+    areas: readonly AreaInfo[],
+    floors: readonly FloorInfo[],
+  ): TemplateResult {
+    const { roomId, dimension } = this;
+    const plan = house.plans.find(({ rooms }) => rooms.some(({ area }) => area === roomId));
+    return html`
+      <rp-areas-rooms
+        .house=${house}
+        .areas=${areas}
+        .floors=${floors}
+        .states=${this.relevantStates}
+        .panels=${this.panels}
+        .scheduleState=${this.scheduleState}
+        .source=${this.source}
+        .gateway=${this.activeGateway}
+        .roomId=${roomId}
+        .dimension=${dimension}
+        @room-open=${this.onRoomOpen}
+        @room-dimension=${this.onRoomDimension}
+        @room-plan=${this.onRoomPlan}
+        @room-setup=${this.onRoomSetup}
+        @place-area=${this.onPlaceRoom}
+        @light-toggle=${this.onLightToggle}
+        @cover-position=${this.onCoverPosition}
+        @house-edit=${this.onDetailHouseEdit}
+        @schedule-drag-begin=${this.onEditBegin}
+        @schedule-drag-update=${this.onHouseUpdate}
+        @schedule-drag-end=${this.onEditEnd}
+        @schedule-resume=${this.onScheduleResume}
+      >
+        ${plan && roomId ? this.renderRoomMap(house, areas, plan, roomId) : nothing}
+      </rp-areas-rooms>
+    `;
+  }
+
+  private renderRoomMap(
+    house: House,
+    areas: readonly AreaInfo[],
+    plan: Plan,
+    areaId: string,
+  ): TemplateResult {
+    return html`
+      <div class="room-map" slot="map">
+        ${
+          this.dimension === "3d"
+            ? this.render3d(house, areas, isOutdoorsPlan(plan) ? null : plan.id, {
+                areaId,
+                isPlain: true,
+              })
+            : html`
+                <rp-floorplan
+                  .panels=${this.panels}
+                  .house=${house}
+                  .areas=${areas}
+                  .states=${this.relevantStates}
+                  .view=${{ kind: "area", planId: plan.id, areaId } satisfies PlanViewTarget}
+                  .layers=${ALL_LAYERS}
+                  .temperatureUnit=${haTemperatureUnit(this.source)}
+                ></rp-floorplan>
+              `
+        }
+      </div>
+    `;
+  }
+
+  private onRoomOpen({ detail }: CustomEvent<string | null>): void {
+    this.roomId = detail ?? undefined;
+    this.tab = "rooms";
+    window.scrollTo({ top: 0 });
+  }
+
+  private onRoomDimension({ detail }: CustomEvent<ViewDimension>): void {
+    this.setDimension(detail);
+  }
+
+  private onRoomPlan({ detail }: CustomEvent<RoomPlanDetail>): void {
+    this.setDimension(detail.dimension);
+    this.showOnPlan(detail.area);
+  }
+
+  private onRoomSetup({ detail }: CustomEvent<string>): void {
+    this.showOnPlan(detail);
+  }
+
+  private showOnPlan(area: string): void {
+    this.selected = { kind: "area", id: area };
+    this.switchPlanForSelection(this.selected);
+    this.mode = "live";
+    this.tab = "plan";
+  }
+
+  private onPlaceRoom(): void {
+    this.tab = "plan";
+    this.onEnterEditForRoom();
   }
 
   private renderPlanTab(
@@ -739,7 +861,9 @@ export class RoomPanelsAreas extends LitElement {
         <div class="plan-left">
           ${
             is3d
-              ? this.render3d(house, areas, outdoors || this.roofId ? null : plan.id)
+              ? this.render3d(house, areas, outdoors || this.roofId ? null : plan.id, {
+                  ...(this.selected?.kind === "area" && { areaId: this.selected.id }),
+                })
               : html`
                   <rp-floorplan
                     .panels=${this.panels}
@@ -782,6 +906,7 @@ export class RoomPanelsAreas extends LitElement {
                     @edit-end=${this.onEditEnd}
                     @area-registry-update=${this.onAreaRegistryUpdate}
                     @entity-area-change=${this.onEntityAreaChange}
+                    @room-open=${this.onRoomOpen}
                     @suggest-area=${this.onSuggestArea}
                     @place-light=${this.onEnterEditForPlacement}
                     @place-opening=${this.onEnterEditForOpening}
@@ -904,7 +1029,12 @@ export class RoomPanelsAreas extends LitElement {
   }
 
   /** One floor, or everything from outside. */
-  private render3d(house: House, areas: readonly AreaInfo[], planId: string | null) {
+  private render3d(
+    house: House,
+    areas: readonly AreaInfo[],
+    planId: string | null,
+    { areaId, isPlain = false }: { readonly areaId?: string; readonly isPlain?: boolean } = {},
+  ) {
     if (!this.house3dLoaded) return html`<div class="loading">…</div>`;
     return html`
       <rp-areas-3d
@@ -913,6 +1043,8 @@ export class RoomPanelsAreas extends LitElement {
         .areas=${areas}
         .states=${this.relevantStates}
         .planId=${planId}
+        .areaId=${areaId}
+        .isPlain=${isPlain}
         .surroundings=${this.store?.surroundings}
         .texts=${this.texts}
         .source=${this.source}
@@ -1060,6 +1192,8 @@ export class RoomPanelsAreas extends LitElement {
   private selectTab(event: Event): void {
     const tab = (event.currentTarget as HTMLElement).dataset["tab"] as SectionTab | undefined;
     if (!tab) return;
+    // Once more goes back to all of them.
+    if (tab === "rooms" && this.tab === "rooms") this.roomId = undefined;
     this.tab = tab;
     this.notice = undefined;
   }
@@ -1079,7 +1213,10 @@ export class RoomPanelsAreas extends LitElement {
 
   private selectDimension(event: Event): void {
     const dim = (event.currentTarget as HTMLElement).dataset["dim"] as ViewDimension | undefined;
-    if (!dim) return;
+    if (dim) this.setDimension(dim);
+  }
+
+  private setDimension(dim: ViewDimension): void {
     this.dimension = dim;
     // A roof can only be seen from outside.
     if (dim === "2d") this.roofId = undefined;

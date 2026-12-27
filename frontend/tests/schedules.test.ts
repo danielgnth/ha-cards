@@ -55,6 +55,7 @@ import {
   partsToSpans,
   removeScheduleLayer,
   resolveMomentMinute,
+  rowFor,
   setRangeValue,
   splitDayFromGroup,
   splitDaysOff,
@@ -65,6 +66,7 @@ import {
   unassignedDays,
   updateGroupParts,
   updatePartMoment,
+  withOwnRow,
 } from "../src/features/schedules/logic";
 import type { AreasSchedulesView } from "../src/features/schedules/schedules-view";
 import { scheduleTextsFor } from "../src/features/schedules/texts";
@@ -919,5 +921,99 @@ describe("<rp-areas-schedules> component", () => {
     const bar = must(root.querySelector("rp-schedule-bar"));
     await bar.updateComplete;
     expect(must(bar.shadowRoot).querySelector(".hist-svg")).not.toBeNull();
+  });
+});
+
+describe("the schedules of one room", () => {
+  const layerRow = (house: House, layer: string, area: string) =>
+    house.schedules.find(({ id }) => id === layer)?.rows.heating?.find((r) => r.target === area);
+
+  test("its own times begin as what counts for it so far", () => {
+    const house = makeScheduleHouse();
+    const rows = must(house.schedules[2]?.rows.heating);
+    expect(rowFor(rows, "living", house.groups)?.target).toBeNull();
+    const own = withOwnRow(house, "normal", "heating", "living", ["comfort"]);
+    expect(layerRow(own, "normal", "living")?.week).toEqual(rows[0]?.week);
+    // Twice changes nothing.
+    expect(withOwnRow(own, "normal", "heating", "living", ["comfort"])).toEqual(own);
+    // Winter leaves the office out, so it starts with something small.
+    const winter = withOwnRow(house, "winter", "heating", "office", ["comfort"]);
+    expect(layerRow(winter, "winter", "office")?.week[0]?.parts).toHaveLength(1);
+    const empty = { ...house, schedules: [{ ...must(house.schedules[2]), rows: {} }] };
+    const first = withOwnRow(empty, "normal", "heating", "guest", ["eco", "comfort"]);
+    expect(layerRow(first, "normal", "guest")?.week.length).toBeGreaterThan(0);
+  });
+
+  async function open(areaId: string, state?: Partial<ScheduleState>) {
+    const el = document.createElement("rp-room-schedule");
+    const gateway = {
+      pauseThermostat: vi.fn(async () => undefined),
+      setPresetTemperature: vi.fn(async () => undefined),
+    } as unknown as HouseGateway;
+    Object.assign(el, {
+      ...{ house: makeScheduleHouse(), areas: AREAS, areaId, source: makeHass(), gateway },
+      scheduleState: {
+        ...{ day: "2026-12-25", layers: ["normal"], today: [], presets: [] },
+        now: [
+          {
+            ...{ kind: "heating", area: areaId, value: "eco", reason: "schedule" },
+            ...{ layer: "normal", until: null, temperature: 17 },
+          },
+        ],
+        ...state,
+      },
+    });
+    const edits: House[] = [];
+    el.addEventListener("house-edit", (event) => edits.push((event as CustomEvent<House>).detail));
+    document.body.append(el);
+    await el.updateComplete;
+    return { el, root: must(el.shadowRoot), edits, gateway };
+  }
+
+  test("shows what it shares, and lets it have its own", async () => {
+    const { el, root, edits, gateway } = await open("living");
+    const sections = [...root.querySelectorAll<HTMLElement>("section")];
+    // The usual week comes first.
+    expect(sections.map(({ dataset }) => dataset["layer"])).toEqual(["normal", "winter", "guests"]);
+    expect(sections[0]?.textContent).toContain("As in all rooms");
+    expect(sections[0]?.querySelectorAll("rp-schedule-bar")).toHaveLength(2);
+    expect(sections[2]?.textContent).toContain("Changes nothing");
+    expect(root.querySelector("rp-schedule-row-group")).toBeNull();
+
+    must(sections[0]?.querySelector<HTMLElement>("button.lnk")).click();
+    el.house = must(edits[0]);
+    await el.updateComplete;
+    expect(root.querySelectorAll("rp-schedule-row-group")).toHaveLength(1);
+
+    const card = must(root.querySelector("rp-schedule-now-card"));
+    await card.updateComplete;
+    must(card.shadowRoot?.querySelector<HTMLElement>("[data-pause]")).click();
+    expect(gateway.pauseThermostat).toHaveBeenCalledWith("climate.living", true);
+  });
+
+  test("presets change where they are kept", async () => {
+    const change = async (state: Partial<ScheduleState>) => {
+      const opened = await open("office", state);
+      const tiles = must(opened.root.querySelector("rp-room-presets"));
+      await tiles.updateComplete;
+      const input = must(
+        tiles.shadowRoot?.querySelector<HTMLInputElement>('[data-preset="comfort"]'),
+      );
+      const before = input.value;
+      input.value = "22.5";
+      input.dispatchEvent(new Event("change"));
+      return { ...opened, before };
+    };
+    const here = await change({});
+    expect(here.before).toBe("21");
+    expect(here.edits[0]?.areas["office"]?.heating?.presets?.["comfort"]).toBe(22.5);
+
+    const usual = { comfort: 20.5 };
+    const there = await change({
+      presets: [{ area: "office", source: "versatile", usual, now: usual }],
+    });
+    expect(there.before).toBe("20.5");
+    expect(there.edits).toEqual([]);
+    expect(there.gateway.setPresetTemperature).toHaveBeenCalledWith("office", "comfort", 22.5);
   });
 });

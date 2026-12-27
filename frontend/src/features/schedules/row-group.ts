@@ -196,6 +196,8 @@ export class ScheduleRowGroup extends LitElement {
   @property({ type: Boolean }) allowCopyToAll = false;
   @property({ attribute: false }) historyByWeekday?: readonly (DayTemperatureTrace | null)[];
   @property({ type: Number }) todayWeekday = 0;
+  /** Shows the time right now in the days of today. */
+  @property({ attribute: false }) nowMinute?: number | undefined;
   @property({ attribute: false }) texts!: ScheduleTexts;
   @property({ attribute: false }) source?: AreasHass;
   @property({ type: String }) language = "en";
@@ -221,7 +223,7 @@ export class ScheduleRowGroup extends LitElement {
     return html`
       <div class="row-block">
         <div class="row-head">
-          <span class="row-title">${title}</span>
+          <slot name="title"><span class="row-title">${title}</span></slot>
           <div class="row-tools">
             <button
               class="tool-lnk"
@@ -251,6 +253,7 @@ export class ScheduleRowGroup extends LitElement {
         ${this.splitMode ? this.renderSplitPanel() : nothing}
         ${this.copyRowOpen ? this.renderCopyRowPanel() : nothing}
 
+        <slot name="axis"></slot>
         <div class="bars">
           ${row.week.map((group, idx) => this.renderDayGroup(group, idx))}
           ${
@@ -312,6 +315,7 @@ export class ScheduleRowGroup extends LitElement {
         .colorForValue=${colorForValue}
         .historyTrace=${trace}
         .selectedBegin=${selectedBegin}
+        .nowMinute=${group.days.includes(this.todayWeekday) ? this.nowMinute : undefined}
         .texts=${texts}
         .language=${this.language}
         @bar-label-click=${this.onToggleDayPopover}

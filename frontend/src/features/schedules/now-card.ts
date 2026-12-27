@@ -8,13 +8,7 @@ import {
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { resolveIcon } from "#features/floorplan";
-import {
-  formatHeatingValue,
-  formatProblemText,
-  heatingValueColor,
-  thermostatTextsFor,
-} from "#features/thermostat";
-import { type AreasHass, areasStyles, haTemperatureUnit } from "#shared/areas-kit";
+import { type AreasHass, areasStyles } from "#shared/areas-kit";
 import type {
   AreaGroup,
   AreaInfo,
@@ -26,8 +20,9 @@ import type {
   ThermostatHoldDetail,
 } from "#shared/domain";
 import { buttonReset } from "#shared/ui";
-import { detectClimateProblem, findNextChangeTime, resolveAreaPresetTemperature } from "./heating";
-import { formatShortDateTime, targetDisplayName, valueColor, valueLabel } from "./logic";
+import { findNextChangeTime } from "./heating";
+import { targetDisplayName } from "./logic";
+import { formatUntil, summarizeNow } from "./now";
 import { formatScheduleText, type ScheduleTexts } from "./texts";
 
 export interface ScheduleNowHoldDetail {
@@ -161,6 +156,8 @@ export class ScheduleNowCard extends LitElement {
   @property({ attribute: false }) texts!: ScheduleTexts;
   @property({ type: String }) language = "en";
   @property({ type: Boolean }) isTrial = false;
+  /** Whether this is about a single room. It needs no name then, and there is space to pause. */
+  @property({ type: Boolean }) isRoom = false;
   @property({ attribute: false }) now?: Date;
 
   protected override render(): TemplateResult {
@@ -180,32 +177,23 @@ export class ScheduleNowCard extends LitElement {
 
   private renderItem(item: ScheduleNow): TemplateResult {
     const now = this.now ?? new Date();
-    const { texts, language } = this;
-    const name = targetDisplayName(item.area, this.areas, this.groups, texts);
-    const icon = this.itemIcon(item);
+    const { texts } = this;
     const climateId = this.climateForArea(item.area);
-    const tTexts = thermostatTextsFor(language);
-    const { formattedVal, color } = this.itemAppearance(item, tTexts);
-    const reasonText = this.formatReason(item, now);
-    const detected =
-      item.kind === "heating" && climateId
-        ? detectClimateProblem(this.source?.states[climateId])
-        : null;
-    const problemText = detected
-      ? formatProblemText(detected.problem, detected.until, tTexts, now)
-      : null;
-
+    const { value, color, reason, problem } = summarizeNow(item, this, now);
+    const name = this.isRoom
+      ? nothing
+      : `${targetDisplayName(item.area, this.areas, this.groups, texts)}: `;
     return html`
       <div class="item">
         <div class="item-head" style=${color ? `--row-color:${color}` : ""}>
-          <rp-icon class="row-icon" .path=${icon}></rp-icon>
+          <rp-icon class="row-icon" .path=${this.itemIcon(item)}></rp-icon>
           <div class="grow">
-            <strong>${name}: ${formattedVal}</strong>
-            <small>${reasonText}</small>
+            <strong>${name}${value}</strong>
+            <small>${reason}</small>
           </div>
           ${this.renderPauseResume(item, climateId)}
         </div>
-        ${problemText && detected ? this.renderProblem(detected.problem, problemText) : nothing}
+        ${problem ? this.renderProblem(problem.kind, problem.text) : nothing}
         ${item.reason === "by_hand" && !this.isTrial ? this.renderHoldActions(item, climateId, now) : nothing}
       </div>
     `;
@@ -218,46 +206,22 @@ export class ScheduleNowCard extends LitElement {
     return resolveIcon(area?.icon ?? group?.icon, mdiHome);
   }
 
-  private itemAppearance(
-    item: ScheduleNow,
-    tTexts: ReturnType<typeof thermostatTextsFor>,
-  ): { readonly formattedVal: string; readonly color: string } {
-    const { texts, language } = this;
-    const unit = haTemperatureUnit(this.source);
-    const temp =
-      item.temperature ??
-      (item.kind === "heating" && item.value && this.house
-        ? resolveAreaPresetTemperature(this.house, item.area, item.value, this.source)
-        : null);
-    const formattedVal =
-      item.value === null
-        ? "—"
-        : item.kind === "heating"
-          ? formatHeatingValue(item.value, temp, tTexts, language)
-          : valueLabel(item.kind, item.value, texts, language);
-    if (item.reason === "paused") return { formattedVal, color: "var(--ba-sub)" };
-    if (item.reason === "by_hand") return { formattedVal, color: "var(--ba-pri)" };
-    if (item.value === null) return { formattedVal, color: "" };
-    const color =
-      item.kind === "heating"
-        ? heatingValueColor(item.value, temp, unit)
-        : valueColor(item.kind, item.value);
-    return { formattedVal, color };
-  }
-
   private renderPauseResume(
     item: ScheduleNow,
     climateId: string | undefined,
   ): TemplateResult | typeof nothing {
-    if (item.reason !== "paused" || !climateId || this.isTrial) return nothing;
+    const isPaused = item.reason === "paused";
+    if (!(isPaused || (this.isRoom && item.kind === "heating")) || !climateId || this.isTrial)
+      return nothing;
     return html`
       <button
         class="lnk"
         data-entity=${climateId}
         data-area=${item.area}
-        @click=${this.onResumePause}
+        data-pause=${String(!isPaused)}
+        @click=${this.onPause}
       >
-        ${this.texts.sched_now_resume_pause}
+        ${isPaused ? this.texts.sched_now_resume_pause : this.texts.sched_now_pause}
       </button>
     `;
   }
@@ -333,24 +297,6 @@ export class ScheduleNowCard extends LitElement {
     return this.house?.areas[areaId]?.heating?.climate;
   }
 
-  private formatReason(item: ScheduleNow, now: Date): string {
-    const { texts } = this;
-    const until = item.until ? formatUntil(item.until, this.language, now) : "";
-    if (item.reason === "paused") {
-      return texts.sched_now_paused;
-    }
-    if (item.reason === "by_hand") {
-      return until
-        ? formatScheduleText(texts.sched_now_by_hand_until, { time: until })
-        : texts.sched_now_by_hand;
-    }
-    const layer = this.layers.find((l) => l.id === item.layer);
-    const layerName = layer ? layer.name : texts.sched_normal;
-    return until
-      ? `${layerName}, ${formatScheduleText(texts.sched_now_until, { time: until })}`
-      : layerName;
-  }
-
   private onExtendHold(event: Event): void {
     const el = event.currentTarget as HTMLElement;
     const entityId = el.dataset["entity"];
@@ -390,31 +336,16 @@ export class ScheduleNowCard extends LitElement {
     );
   }
 
-  private onResumePause(event: Event): void {
+  private onPause(event: Event): void {
     if (this.isTrial) return;
-    const el = event.currentTarget as HTMLElement;
-    const entityId = el.dataset["entity"];
-    const area = el.dataset["area"];
+    const { entity: entityId, area, pause } = (event.currentTarget as HTMLElement).dataset;
     if (!entityId || !area) return;
     this.dispatchEvent(
       new CustomEvent<ScheduleNowPauseDetail>("schedule-pause", {
-        detail: { entityId, area, is_paused: false },
+        detail: { entityId, area, is_paused: pause === "true" },
       }),
     );
   }
-}
-
-function formatUntil(iso: string, language: string, now: Date): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return iso;
-  const sameDay =
-    parsed.getFullYear() === now.getFullYear() &&
-    parsed.getMonth() === now.getMonth() &&
-    parsed.getDate() === now.getDate();
-  if (sameDay) {
-    return `${String(parsed.getHours()).padStart(2, "0")}:${String(parsed.getMinutes()).padStart(2, "0")}`;
-  }
-  return formatShortDateTime(iso, language);
 }
 
 declare global {

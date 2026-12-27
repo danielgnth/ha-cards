@@ -54,6 +54,37 @@ export function pricedHouse(
   return { ...house, presets, areas: Object.fromEntries(areas) };
 }
 
+export const presetSourceOf = (
+  known: readonly PresetTemperatures[],
+  area: string | null,
+): PresetTemperatures["source"] => known.find((row) => row.area === area)?.source ?? "house";
+
+/** What is set for this area itself, and what applies as long as nothing is. */
+export function usualPreset(
+  house: House,
+  known: readonly PresetTemperatures[],
+  area: string | null,
+  preset: string,
+): { readonly own: number | undefined; readonly inherited: number | undefined } {
+  const usual = usualTemperatures(house, known, area)[preset];
+  if (area === null || presetSourceOf(known, area) === "versatile")
+    return { own: usual, inherited: undefined };
+  return {
+    own: house.areas[area]?.heating?.presets?.[preset],
+    inherited: usualTemperatures(house, known, null)[preset],
+  };
+}
+
+/** The number that Versatile Thermostat holds, which is only ever changed there. */
+export const heldPreset = (
+  known: readonly PresetTemperatures[],
+  area: string | null,
+  preset: string,
+): number | undefined =>
+  known.find((row) => row.area === area && ["versatile", "central"].includes(row.source))?.usual[
+    preset
+  ];
+
 /** Changes a temperature of an override, or takes it back. */
 export function withPresetChange(
   layer: ScheduleLayer,

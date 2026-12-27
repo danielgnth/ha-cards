@@ -104,6 +104,15 @@ their steps (`shared/house/stairs.ts`) are the same on the plan and in 3D. A **c
 (`RoofPart`), so there is just one, which all floors show. Chimneys that used to be on a single floor are converted when a
 house is loaded (`raise_chimneys()`).
 
+### Rooms
+
+`#features/rooms` lists the areas by floor (`roomsByFloor()`), each with what `roomStatus()` says. A room that is open shows
+`rp-room-schedule` of `#features/schedules`, once for heating and once for shutters. It has all schedules below each other, and
+for each of them the row that counts for this area (`rowFor()`): its own, that of a group, or that of all. The last two are
+only shown. `withOwnRow()` gives the room a copy, so nothing changes until somebody moves a time.
+
+The page puts the map into the slot `map`, so rooms do not depend on `#features/house3d`, which is loaded later.
+
 ### In three dimensions
 
 `#features/house3d` draws the same house with [three.js](https://threejs.org). Only the Better Areas page loads it, and

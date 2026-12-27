@@ -1,7 +1,7 @@
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";
-import { Raycaster, Vector2, Vector3 } from "three";
+import { Box3, Raycaster, Vector2, Vector3 } from "three";
 import type {
   AreaInfo,
   EntityStates,
@@ -14,7 +14,7 @@ import { type Ground, groundOf, LEVEL } from "#shared/house";
 import { buttonReset, tokens } from "#shared/ui";
 import { type Badge, badgesOf } from "./badges";
 import { isOutdoors } from "./building";
-import { poseOf, Viewpoint } from "./camera";
+import { poseOf, subjectOf, Viewpoint } from "./camera";
 import { Model, shownHouse } from "./model";
 import { type RoofTouch, touchRoof } from "./roof-touch";
 import { type SunPlace, sunNow, sunOf } from "./sun";
@@ -30,6 +30,9 @@ const SHADOWS = { studio: 1.1, landscape: 2 } as const;
 
 /** What needs everything to be built again. */
 const BUILT = ["house", "planId", "chosenPart", "backdrop", "surroundings"] as const;
+
+/** What one has to go somewhere else for. */
+const ELSEWHERE = ["planId", "areaId"] as const;
 
 /** What the marks on top depend on, apart from the house. */
 const MARKED = ["states", "planId", "areas", "roofId", "temperatureUnit", "panels"] as const;
@@ -148,6 +151,8 @@ export class House3d extends LitElement {
   @property({ attribute: false }) panels: readonly RoomSummary[] = [];
   /** The floor one looks into. Nothing, or the plan of outdoors, for everything with its roofs. */
   @property({ attribute: false }) planId: string | null = null;
+  /** The area to look at closely, on the floor that is open. */
+  @property({ attribute: false }) areaId?: string | undefined;
   /** Whether inner walls keep their height while one looks into a floor. */
   @property({ attribute: false }) hasHighWalls = false;
   /** The building whose roof reacts to touches, with `roof-press`, `roof-drag` and `roof-drop`. */
@@ -255,6 +260,7 @@ export class House3d extends LitElement {
     }
     if (isNew || BUILT.some((name) => changed.has(name))) this.build(this.picture, changed);
     else if (changed.has("sunDay")) this.drawSunDay(this.picture);
+    else if (changed.has("areaId")) this.lookAt(this.picture, false);
     const { model, world } = this.picture;
     if (model?.follow(this.states)) world.castShadows();
     if (model) this.light(world, model);
@@ -283,10 +289,19 @@ export class House3d extends LitElement {
     // With a sky, one looks up to the sun, and otherwise down at the house.
     const isOther =
       changed.has("backdrop") && (backdrop === "sky") !== (changed.get("backdrop") === "sky");
-    if (!isFirst && !changed.has("planId") && !isOther) return;
+    if (!isFirst && !ELSEWHERE.some((name) => changed.has(name)) && !isOther) return;
+    this.lookAt(picture, isFirst, way);
+  }
+
+  /** Goes to where everything that matters is in the picture. */
+  private lookAt({ viewpoint, model }: Picture, isAtOnce: boolean, way: Vector3[] = []): void {
+    if (!model) return;
+    const { opened, areaId, ratio } = this;
+    const room = opened && areaId ? roomBox(opened, areaId) : undefined;
     const isCalm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const pitch = opened ? PITCH.floor : way.length > 0 ? PITCH.sky : PITCH.house;
-    viewpoint.flyTo(poseOf(model.subject, pitch, ratio, way), isFirst || isCalm);
+    const subject = room ? subjectOf(room) : model.subject;
+    viewpoint.flyTo(poseOf(subject, pitch, ratio, way), isAtOnce || isCalm);
   }
 
   /** Returns what of it has to be in the picture. */
@@ -417,6 +432,16 @@ export class House3d extends LitElement {
   private prevent(event: Event): void {
     event.preventDefault();
   }
+}
+
+/** The space that the rooms of an area take up. */
+function roomBox(plan: Plan, areaId: string): Box3 | undefined {
+  const corners = plan.rooms.flatMap(({ area, outline }) => (area === areaId ? outline : []));
+  if (corners.length === 0) return undefined;
+  const box = new Box3();
+  for (const { x, y } of corners) box.expandByPoint(new Vector3(x, 0, y));
+  box.max.y = INNER_WALLS;
+  return box;
 }
 
 function renderBadge(badge: Badge): TemplateResult {

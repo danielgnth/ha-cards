@@ -5,6 +5,8 @@ type Needed = `plugin_${PluginKey}` | `plugin_${PluginKey}_desc` | `kind_${Openi
 const en = {
   title: "Better Areas",
   tab_plan: "Plan",
+  tab_rooms: "Rooms",
+  open_room: "Room and schedules",
   tab_schedules: "Schedules",
   tab_plugins: "Plugins",
   view_outdoors: "Outdoors",
@@ -516,6 +518,8 @@ export type AreasTexts = Record<keyof typeof en, string>;
 const de: AreasTexts = {
   title: "Better Areas",
   tab_plan: "Grundriss",
+  tab_rooms: "Räume",
+  open_room: "Raum und Zeitpläne",
   tab_schedules: "Zeitpläne",
   tab_plugins: "Plugins",
   view_outdoors: "Außenbereich",

@@ -96,7 +96,7 @@ export class AreasHouseView extends LitElement {
       }
       rp-house-3d {
         width: 100%;
-        height: 540px;
+        height: var(--rp-3d-height, 540px);
       }
       .tools {
         display: flex;
@@ -144,7 +144,7 @@ export class AreasHouseView extends LitElement {
       }
       @media (max-width: 700px) {
         rp-house-3d {
-          height: 360px;
+          height: var(--rp-3d-height, 360px);
         }
       }
     `,
@@ -159,6 +159,10 @@ export class AreasHouseView extends LitElement {
   @property({ attribute: false }) surroundings?: Surroundings | null | undefined;
   @property({ attribute: false }) texts!: AreasTexts;
   @property({ attribute: false }) source?: AreasHass | undefined;
+  /** The area to look at closely, on the floor that is open. */
+  @property({ attribute: false }) areaId?: string | undefined;
+  /** Without anything to set, as a small picture next to something else. */
+  @property({ type: Boolean }) isPlain = false;
   @state() private hasHighWalls = false;
   @state() private backdrop = loadBackdrop();
   @state() private hasSunPath = recall(SUN_PATH_KEY) !== "false";
@@ -238,6 +242,7 @@ export class AreasHouseView extends LitElement {
         .states=${this.states}
         .panels=${this.panels}
         .planId=${this.planId}
+        .areaId=${this.areaId}
         .hasHighWalls=${this.hasHighWalls}
         .backdrop=${this.backdrop}
         .surroundings=${this.surroundings}
@@ -247,10 +252,14 @@ export class AreasHouseView extends LitElement {
         .temperatureUnit=${haTemperatureUnit(this.source)}
         .unavailableText=${texts.ed_3d_unavailable}
       ></rp-house-3d>
-      <div class="tools">
-        ${isFloor ? this.renderWalls() : this.renderBackdrops()}
-        ${this.place ? this.renderTime() : nothing}
-      </div>
+      ${
+        this.isPlain
+          ? nothing
+          : html`<div class="tools">
+              ${isFloor ? this.renderWalls() : this.renderBackdrops()}
+              ${this.place ? this.renderTime() : nothing}
+            </div>`
+      }
     `;
   }
 

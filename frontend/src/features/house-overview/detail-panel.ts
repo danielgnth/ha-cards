@@ -48,6 +48,7 @@ import type {
 } from "#shared/domain";
 import {
   isOutdoorsPlan,
+  lightsIn,
   moveLightArea,
   removeAreaGroup,
   removeItemFromPlan,
@@ -378,6 +379,9 @@ export class AreasDetailPanel extends LitElement {
               `
             : nothing
         }
+        <button class="lnk" data-area=${areaId} @click=${this.openRoom}>
+          <rp-icon .path=${mdiHome}></rp-icon>${texts.open_room}
+        </button>
         <button class="lnk" data-area=${areaId} @click=${this.suggestArea}>
           <rp-icon .path=${mdiPlus}></rp-icon>${texts.fill_from_area}
         </button>
@@ -413,7 +417,7 @@ export class AreasDetailPanel extends LitElement {
 
   private renderAreaLightsCard(areaId: string): TemplateResult {
     const { house, texts, states, source } = this;
-    const areaLights = this.lightsOfArea(areaId);
+    const areaLights = lightsIn(house, areaId);
     const placedEntities = new Set(
       house.plans.flatMap((p) =>
         p.items.map((i) => i.entity).filter((e): e is string => Boolean(e)),
@@ -686,27 +690,6 @@ export class AreasDetailPanel extends LitElement {
     `;
   }
 
-  private lightsOfArea(
-    areaId: string,
-  ): readonly { readonly entity: string; readonly name?: string; readonly icon?: string }[] {
-    const known = new Map<
-      string,
-      { readonly entity: string; readonly name?: string; readonly icon?: string }
-    >();
-    for (const light of this.house.areas[areaId]?.lights ?? []) {
-      known.set(light.entity, light);
-    }
-    for (const plan of this.house.plans) {
-      for (const item of plan.items) {
-        if (item.kind !== "light" || !item.entity) continue;
-        if (!known.has(item.entity) && roomAt(plan, [item.x, item.y])?.area === areaId) {
-          known.set(item.entity, { entity: item.entity });
-        }
-      }
-    }
-    return [...known.values()];
-  }
-
   private emitHouse(house: House): void {
     this.dispatchEvent(new CustomEvent<House>("house-edit", { detail: house }));
   }
@@ -784,6 +767,11 @@ export class AreasDetailPanel extends LitElement {
     if (entity && areaId) {
       this.dispatchEvent(new CustomEvent("place-light", { detail: { entity, areaId } }));
     }
+  }
+
+  private openRoom(event: Event): void {
+    const detail = (event.currentTarget as HTMLElement).dataset["area"];
+    this.dispatchEvent(new CustomEvent("room-open", { detail }));
   }
 
   private suggestArea(event: Event): void {

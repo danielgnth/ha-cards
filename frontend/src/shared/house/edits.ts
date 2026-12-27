@@ -315,6 +315,18 @@ export const lampsOf = (house: House, entity: string): PlanItem[] =>
     items.filter((item) => item.kind === "light" && item.entity === entity),
   );
 
+/** The lights of an area, and those whose lamps hang there on a plan. */
+export function lightsIn(house: House, areaId: string): readonly AreaLight[] {
+  const known = new Map((house.areas[areaId]?.lights ?? []).map((light) => [light.entity, light]));
+  for (const plan of house.plans) {
+    for (const { kind, entity, x, y } of plan.items) {
+      if (kind === "light" && entity && !known.has(entity) && roomAt(plan, [x, y])?.area === areaId)
+        known.set(entity, { entity });
+    }
+  }
+  return [...known.values()];
+}
+
 /** Takes a light out of an area, unless one of its lamps still hangs there. */
 export function dropLight(house: House, areaId: string, entity: string): House {
   const isThere = house.plans.some((plan) =>

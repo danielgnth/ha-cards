@@ -655,6 +655,54 @@ test("places stairs freely, cuts an opening above them, and a chimney goes throu
   await expect(areas(page).locator("rp-house-3d canvas")).toBeVisible();
 });
 
+test("shows each room with its status, its schedules and where it is", async ({
+  page,
+}, testInfo) => {
+  await open(page);
+  await button(page, "Rooms").click();
+  const rooms = areas(page).locator("rp-areas-rooms");
+  await expect(rooms.locator("h2")).toContainText(["Ground floor", "Upstairs"]);
+  const card = rooms.locator('[data-area="living_room"]');
+  await expect(card).toContainText("20.3 °C");
+  await expect(card).toContainText("on");
+  await page.screenshot({ path: testInfo.outputPath("rooms.png"), fullPage: true });
+
+  await card.click();
+  const heating = rooms.locator('rp-room-schedule[data-kind="heating"]');
+  await expect(heating).toContainText("Presets");
+  await expect(rooms.locator("rp-floorplan")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("room.png"), fullPage: true });
+
+  // Its own week can be changed right here.
+  const normal = heating.locator('section[data-layer="normal"]');
+  await normal.locator("rp-schedule-bar button.st").nth(1).click();
+  await expect(heating.locator("rp-schedule-part-card")).toBeVisible();
+  await rooms.locator('[data-dimension="3d"]').first().click();
+  await expect(rooms.locator("rp-house-3d canvas")).toBeVisible();
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: testInfo.outputPath("room-3d.png"), fullPage: true });
+
+  // Times that a room shares are only shown until it gets its own.
+  const shutters = rooms.locator('rp-room-schedule[data-kind="shutters"]');
+  await expect(shutters).toContainText("As in “Living and dining”");
+  await shutters.getByRole("button", { name: "Set own times" }).first().click();
+  await expect(areas(page).getByText("Unsaved changes")).toBeVisible();
+  await expect(
+    shutters.locator('section[data-layer="normal"] rp-schedule-row-group'),
+  ).toBeVisible();
+  await button(page, "Discard").click();
+
+  await rooms.getByRole("button", { name: "Show in 3D" }).click();
+  await expect(areas(page).locator("rp-areas-detail")).toContainText("Living Room");
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: testInfo.outputPath("plan-3d.png") });
+  await button(page, "2D").first().click();
+  await areas(page).getByRole("button", { name: "Room and schedules" }).click();
+  await expect(heating).toBeVisible();
+  await rooms.getByRole("button", { name: "All rooms" }).click();
+  await expect(card).toBeVisible();
+});
+
 test("places a display on the wall, and opens what it shows", async ({ page }, testInfo) => {
   await open(page);
   await button(page, "Edit").click();

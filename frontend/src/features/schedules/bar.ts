@@ -122,6 +122,17 @@ export class ScheduleBar extends LitElement {
       .track-wrap {
         position: relative;
       }
+      .now {
+        position: absolute;
+        top: -3px;
+        bottom: -3px;
+        width: 2px;
+        margin-left: -1px;
+        border-radius: 1px;
+        background: var(--ba-fg);
+        pointer-events: none;
+        z-index: 4;
+      }
       .tr {
         position: relative;
         height: 30px;
@@ -279,6 +290,8 @@ export class ScheduleBar extends LitElement {
   @property({ attribute: false }) colorForValue?: (value: string) => string;
   @property({ attribute: false }) historyTrace?: DayTemperatureTrace | null;
   @property({ attribute: false }) selectedBegin?: number;
+  /** Where the day is right now, if this is about today. */
+  @property({ attribute: false }) nowMinute?: number | undefined;
   @property({ attribute: false }) texts!: ScheduleTexts;
   @property({ type: String }) language = "en";
 
@@ -341,6 +354,11 @@ export class ScheduleBar extends LitElement {
             <div class="tr">
               ${this.editable ? this.renderEditableTrack() : this.renderResolvedTrack()}
             </div>
+            ${
+              this.nowMinute === undefined
+                ? nothing
+                : html`<i class="now" style="left:${pct(this.nowMinute)}"></i>`
+            }
             ${
               this.dragMinute !== undefined
                 ? html`
