@@ -22,9 +22,15 @@ async function drag(page: Page, source: Locator, target: Locator): Promise<void>
   await page.mouse.up();
 }
 
-/** A button in the heading of a section of the lights or the heating. */
-const sectionTool = (sections: Locator, index: number, name: string): Locator =>
-  sections.locator(`li[data-key="${index}"] > .row`).getByRole("button", { name });
+const section = (page: Page, kind: string) =>
+  editor(page).locator(`rp-editor-section[data-kind="${kind}"]`);
+const customize = (page: Page, kind: string, index = 0) =>
+  section(page, kind).nth(index).locator("summary").click();
+const panel = (page: Page) => editor(page).locator(".panel-options > summary").click();
+const add = (page: Page, kind: string) =>
+  editor(page).locator(`.add button[data-kind="${kind}"]`).click();
+const sectionTool = (sections: Locator, id: string, name: string) =>
+  sections.locator(`li[data-key="${id}"] > .row`).getByRole("button", { name });
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 1100 });
@@ -42,6 +48,7 @@ test("previews changes at once and saves them", async ({ page, context }, testIn
   const lightNames = display.locator("rp-light-tile .name");
   await expect(lightNames).toHaveText(["Ceiling", "Desk lamp", "LED strip"]);
 
+  await customize(page, "lights");
   const lights = editor(page).locator('rp-editor-items[data-list="lights"]');
   await lights.locator('li[data-key="light.desk"]').getByRole("button", { name: "Remove" }).click();
   await lights
@@ -67,6 +74,7 @@ test("previews changes at once and saves them", async ({ page, context }, testIn
 });
 
 test("renames an entity while typing", async ({ page }) => {
+  await customize(page, "scenes");
   const scenes = editor(page).locator('rp-editor-items[data-list="scenes"]');
   await scenes.locator('li[data-key="scene.relaxing"] .main').click();
   await scenes.getByRole("textbox", { name: "Name" }).fill("Cozy");
@@ -76,6 +84,7 @@ test("renames an entity while typing", async ({ page }) => {
 });
 
 test("colors a scene", async ({ page }, testInfo) => {
+  await customize(page, "scenes");
   const scenes = editor(page).locator('rp-editor-items[data-list="scenes"]');
   await scenes.locator('li[data-key="scene.relaxing"] .main').click();
   const colors = scenes.getByRole("radiogroup", { name: "Color" });
@@ -95,7 +104,8 @@ test("colors a scene", async ({ page }, testInfo) => {
 
 test("changes the language and hides the shutters", async ({ page }, testInfo) => {
   await expect(preview(page).locator("rp-cover-tile")).toHaveCount(2);
-  const lights = editor(page).locator("rp-editor-lighting ha-switch");
+  await customize(page, "lights");
+  const lights = section(page, "lights").locator("ha-switch");
   await lights.nth(0).click();
   await expect(preview(page).getByRole("button", { name: "All off" })).toHaveCount(0);
   await lights.nth(1).click();
@@ -105,13 +115,16 @@ test("changes the language and hides the shutters", async ({ page }, testInfo) =
   await page.waitForTimeout(400);
   await page.screenshot({ path: testInfo.outputPath("editor-lights.png") });
   await preview(page).getByRole("button", { name: "Close", exact: true }).first().click();
-  await editor(page).locator("ha-card", { hasText: "Add shutter" }).locator("ha-switch").click();
+  await customize(page, "covers");
+  await section(page, "covers").locator("ha-switch").nth(1).click();
   await expect(preview(page).locator("rp-cover-tile")).toHaveCount(0);
   const target = preview(page).locator('[data-reading="target"]');
   await expect(target).toHaveCount(1);
-  await editor(page).locator("rp-editor-heating ha-switch").click();
+  await customize(page, "climate");
+  await section(page, "climate").locator("ha-switch").first().click();
   await expect(target).toHaveCount(0);
 
+  await panel(page);
   await group(page, "language").getByRole("radio", { name: "This room" }).click();
   await group(page, "language").locator("ha-form").click();
   await page.getByText("Deutsch", { exact: true }).last().click();
@@ -123,12 +136,14 @@ test("changes the language and hides the shutters", async ({ page }, testInfo) =
 });
 
 test("splits the lights into two sections", async ({ page }, testInfo) => {
-  const lighting = editor(page).locator("rp-editor-lighting");
+  const lighting = editor(page).locator("rp-editor-sections");
   const sections = preview(page).locator("rp-lights");
   await expect(sections).toHaveCount(1);
   const tiles = await sections.locator("rp-light-tile").count();
-  await lighting.getByRole("button", { name: "Add light section" }).click();
-  const second = lighting.locator(".content").nth(1);
+  await customize(page, "lights");
+  await add(page, "lights");
+  await customize(page, "lights", 1);
+  const second = section(page, "lights").nth(1);
   await second.getByRole("textbox", { name: /^Heading/ }).fill("Corner");
   await second.getByText("Select an entity").click();
   await page
@@ -157,22 +172,24 @@ test("splits the lights into two sections", async ({ page }, testInfo) => {
   ]);
   await expect(sections.nth(0).locator("rp-light-tile")).toHaveCount(tiles - 1);
 
-  await sectionTool(lighting, 1, "Move up").click();
+  await sectionTool(lighting, "lights-1", "Move up").click();
   await expect(sections.locator("rp-section h2")).toHaveText(["Corner", "Lights"]);
   await editor(page).locator(".discard").click();
   await expect(sections).toHaveCount(1);
 });
 
 test("adds a heating section and names both", async ({ page }, testInfo) => {
-  const heating = editor(page).locator("rp-editor-heating");
+  const heating = editor(page).locator("rp-editor-sections");
   const headings = preview(page).locator("rp-climate rp-section header button[aria-haspopup]");
   await expect(headings).toHaveText(["Heating"]);
+  await customize(page, "climate");
   await heating.getByRole("textbox", { name: /^Heading/ }).fill("Radiator");
   await expect(headings).toHaveText(["Radiator"]);
 
-  await heating.getByRole("button", { name: "Add heating section" }).click();
-  await expect(heating.locator(".content")).toHaveCount(2);
-  const second = heating.locator(".content").nth(1);
+  await add(page, "climate");
+  await customize(page, "climate", 1);
+  await expect(section(page, "climate")).toHaveCount(2);
+  const second = section(page, "climate").nth(1);
   await second.getByRole("textbox", { name: /^Heading/ }).fill("Floor");
   // Nothing to show yet.
   await expect(headings).toHaveText(["Radiator"]);
@@ -187,9 +204,9 @@ test("adds a heating section and names both", async ({ page }, testInfo) => {
   await page.waitForTimeout(400);
   await page.screenshot({ path: testInfo.outputPath("editor-heating.png"), fullPage: true });
 
-  await sectionTool(heating, 1, "Move up").click();
+  await sectionTool(heating, "climate-1", "Move up").click();
   await expect(headings).toHaveText(["Floor", "Radiator"]);
-  await sectionTool(heating, 0, "Remove").click();
+  await sectionTool(heating, "climate-1", "Remove").click();
   await expect(headings).toHaveText(["Radiator"]);
   await editor(page).locator(".discard").click();
   await expect(headings).toHaveText(["Heating"]);
@@ -197,6 +214,8 @@ test("adds a heating section and names both", async ({ page }, testInfo) => {
 
 test("adds an entity with Home Assistant's picker", async ({ page }) => {
   await roomCard(page, "Garden").click();
+  await add(page, "lights");
+  await customize(page, "lights");
   const lights = editor(page).locator('rp-editor-items[data-list="lights"]');
   await lights.getByText("Select an entity").click();
   await page
@@ -224,6 +243,7 @@ test("changes the size of the buttons and tabs", async ({ page }, testInfo) => {
   const button = preview(page).locator("rp-button-bar button").first();
   const tab = preview(page).locator("rp-tabs button").first();
   expect([await height(button), await height(tab)]).toEqual([32, 36]);
+  await panel(page);
   await group(page, "sizes").getByRole("radio", { name: "This room" }).click();
   for (const slider of await group(page, "sizes").getByRole("slider").all()) {
     await slider.focus();
@@ -244,6 +264,7 @@ test("sets up notifications and shows a test", async ({ page, context }, testInf
   const display = await context.newPage();
   await display.goto("/wall/living_room");
   await expect(display.locator("rp-scenes")).toBeVisible();
+  await panel(page);
   const card = editor(page).locator('ha-card[data-card="notifications"]');
   await card.scrollIntoViewIfNeeded();
   await page.waitForTimeout(400);
@@ -296,6 +317,7 @@ test("creates and deletes a page for the house", async ({ page }, testInfo) => {
   // Something is there from the beginning.
   await expect(preview(page).getByText("All lights off")).toBeVisible();
   await form.getByRole("textbox", { name: /^Name/ }).fill("Overview");
+  await customize(page, "status");
   await form.getByText("Lights that are on").click();
   await expect(preview(page).locator('[data-check="lights"]')).toBeVisible();
   await page.waitForTimeout(400);
@@ -322,7 +344,7 @@ test("shows the size of the chosen display", async ({ page }, testInfo) => {
 });
 
 test("arranges the sections by dragging and with buttons", async ({ page }) => {
-  const layout = editor(page).locator("rp-editor-layout");
+  const layout = editor(page).locator("rp-editor-sections");
   const sections = (side: string): Locator =>
     layout.locator(`rp-editor-list[data-side="${side}"] li`);
   const names = (side: string): Promise<(string | null)[]> =>
@@ -334,10 +356,6 @@ test("arranges the sections by dragging and with buttons", async ({ page }) => {
   await expect(columns).toHaveCount(2);
   await expect(columns.nth(0).locator("rp-climate")).toHaveCount(0);
 
-  await editor(page)
-    .locator('rp-editor-shared[data-group="layout"]')
-    .getByRole("radio", { name: "This room" })
-    .click();
   await layout.scrollIntoViewIfNeeded();
 
   // Drag the heating to the top of the left column.
@@ -346,10 +364,8 @@ test("arranges the sections by dragging and with buttons", async ({ page }) => {
     layout.locator('li[data-key="climate"] .handle'),
     layout.locator('li[data-key="scenes"] .handle'),
   );
-  await expect
-    .poll(() => names("left"))
-    .toEqual(["climate", "scenes", "plan", "lights", "actions"]);
-  await expect.poll(() => names("right")).toEqual(["covers", "status", "cameras"]);
+  await expect.poll(() => names("left")).toEqual(["climate", "scenes", "lights"]);
+  await expect.poll(() => names("right")).toEqual(["covers"]);
   await expect(columns.nth(0).locator("rp-climate")).toHaveCount(1);
 
   // And back with the button.
@@ -357,10 +373,10 @@ test("arranges the sections by dragging and with buttons", async ({ page }) => {
     .locator('li[data-key="climate"]')
     .getByRole("button", { name: "Move to the other column" })
     .click();
-  await expect.poll(() => names("right")).toEqual(["climate", "covers", "status", "cameras"]);
+  await expect.poll(() => names("right")).toEqual(["climate", "covers"]);
   await expect(columns.nth(1).locator("rp-climate")).toHaveCount(1);
   await editor(page).locator(".discard").click();
-  await expect(layout).toHaveCount(0);
+  await expect.poll(() => names("right")).toEqual(["covers", "climate"]);
   await expect(columns.nth(0).locator("rp-climate")).toHaveCount(0);
 });
 
@@ -371,6 +387,7 @@ test("rooms follow the global settings or have their own", async ({ page }, test
   const clock = preview(page).locator("rp-clock");
   // This room has its own setting, the clock is on.
   await expect(clock).toBeVisible();
+  await panel(page);
   await group(page, "clock").getByRole("radio", { name: "Global" }).click();
   await expect(clock).toHaveCount(0);
 
@@ -395,6 +412,7 @@ test("rooms follow the global settings or have their own", async ({ page }, test
   await roomCard(page, "Living room").click();
   await expect(clock).toBeVisible();
   expect(await space()).toBe("0px");
+  await panel(page);
   await group(page, "spacing").getByRole("radio", { name: "This room" }).click();
   expect(await space()).toBe("0px");
   await group(page, "spacing").getByRole("slider").nth(1).focus();
@@ -415,6 +433,7 @@ test("rooms follow the global settings or have their own", async ({ page }, test
 });
 
 test("tabs and presets are lists like all others", async ({ page }) => {
+  await panel(page);
   const tabs = group(page, "tabs");
   const list = tabs.locator("li");
   await expect(list).toHaveCount(1);
@@ -443,6 +462,7 @@ test("the preview starts over with another room", async ({ page }) => {
   // While the same room is edited, it does.
   await preview(page).getByRole("button", { name: "Garden" }).click();
   await expect(preview(page).locator("rp-cover-tile .name").first()).toHaveText("Awning");
+  await panel(page);
   await editor(page)
     .locator("rp-editor-form")
     .getByRole("textbox", { name: /^Name/ })
@@ -528,4 +548,29 @@ test("the preview ends its subscriptions when the editor is left", async ({ page
   await page.getByRole("link", { name: "To-do lists" }).click();
   // Nothing adds up.
   await expect.poll(() => open.size).toBe(left);
+});
+
+test("chooses several areas and follows a section after previewing the difference", async ({
+  page,
+}, testInfo) => {
+  const lights = section(page, "lights");
+  await lights.getByRole("button", { name: "Kitchen", exact: true }).click();
+  await expect(lights.locator(".proposal")).toContainText("Wall lamp");
+  await expect(lights.locator(".proposal")).toContainText("Ceiling");
+  await lights.getByRole("button", { name: "Follow area" }).click();
+  await expect(preview(page).locator("rp-light-tile .name")).toHaveText(["Wall lamp"]);
+  await lights.getByRole("button", { name: "Living Room", exact: true }).click();
+  await expect(preview(page).locator("rp-light-tile .name")).toHaveText([
+    "Wall lamp",
+    "Ceiling",
+    "LED strip",
+  ]);
+  await roomCard(page, "Hallway").click();
+  await expect(preview(page).locator("rp-climate")).toHaveCount(2);
+  for (const width of [1400, 728]) {
+    await page.setViewportSize({ width, height: width === 728 ? 1670 : 1100 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: testInfo.outputPath(`sections-${width}.png`), fullPage: true });
+  }
 });

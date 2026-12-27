@@ -259,7 +259,7 @@ export class RoomPanelsEditor extends LitElement {
         .defaults=${defaults}
         .others=${saved.filter((room) => room.slug !== draft.slug)}
         @draft-changed=${this.change}
-        @fill-from-area=${this.fillFromArea}
+        .sources=${this.workspace.sources}
         @notification-test=${this.testNotification}
       ></rp-editor-form>`,
     )}`;
@@ -357,10 +357,6 @@ export class RoomPanelsEditor extends LitElement {
   private change({ detail }: CustomEvent<RoomDraft>): void {
     this.settle();
     void this.attempt(() => this.workspace.change(detail));
-  }
-
-  private fillFromArea(): void {
-    void this.attempt(() => this.workspace.fill());
   }
 
   private discard(): void {

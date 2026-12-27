@@ -1,12 +1,14 @@
 import { mdiLamps, mdiPalette } from "@mdi/js";
 import { css, html, type TemplateResult } from "lit";
-import { customElement } from "lit/decorators.js";
+import { customElement, property } from "lit/decorators.js";
+import type { RoomSection } from "#domain";
 import { activeSceneId, displayName, type RoomScene } from "#domain";
 import { OptimisticValue, RoomElement } from "#session";
 import { bigButton, buttonReset, cardSurface, evenRows } from "#ui";
 
 @customElement("rp-scenes")
 export class Scenes extends RoomElement {
+  @property({ attribute: false }) section!: Extract<RoomSection, { kind: "scenes" }>;
   static override styles = [
     buttonReset,
     cardSurface,
@@ -33,17 +35,17 @@ export class Scenes extends RoomElement {
   private readonly active = new OptimisticValue<string | undefined>(this);
 
   protected override entityIds(): readonly string[] {
-    return this.session.room.scenes.map((scene) => scene.entity);
+    return this.section.scenes.map((scene) => scene.entity);
   }
 
   protected override render(): TemplateResult {
-    const { room, localize } = this.session;
-    const reported = activeSceneId(room.scenes, (id) => this.entity(id));
-    const active = this.active.resolve(reported, room.slug);
+    const { localize } = this.session;
+    const reported = activeSceneId(this.section.scenes, (id) => this.entity(id));
+    const active = this.active.resolve(reported, this.session.room.slug);
     return html`
-      <rp-section .icon=${mdiLamps} .heading=${localize.text("scene.title")}>
-        <div class="scenes" style=${evenRows(room.scenes.length)}>
-          ${room.scenes.map((scene) => this.renderScene(scene, scene.entity === active))}
+      <rp-section .icon=${mdiLamps} .heading=${this.section.name ?? localize.text("scene.title")}>
+        <div class="scenes" style=${evenRows(this.section.scenes.length)}>
+          ${this.section.scenes.map((scene) => this.renderScene(scene, scene.entity === active))}
         </div>
       </rp-section>
     `;

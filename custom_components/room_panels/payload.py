@@ -1,6 +1,6 @@
 """Builds the room as panels receive it."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 from homeassistant.const import ATTR_ICON
@@ -8,8 +8,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 
 from .icons import IconLibrary
-from .models import RoomConfig, RoomItem, RoomPlan, css_color, language_or
-from .protocol import HouseActionKey, Room, RoomEntity, RoomPlan as SentPlan
+from .models import RoomConfig, RoomItem, SectionConfig, css_color, language_or
+from .protocol import (
+    HouseActionKey,
+    Room,
+    RoomClimate,
+    RoomCover,
+    RoomEntity,
+    RoomScene,
+    RoomSection,
+    _Block,
+)
 
 
 def _icon_name(hass: HomeAssistant, item: RoomItem) -> str | None:
@@ -58,46 +67,24 @@ async def async_room_payload(
         [
             *names.values(),
             *(link.icon for link in house.links),
-            *(shape.icon for shape in (room.plan.shapes if room.plan else ())),
         ]
     )
 
     def item_payload(item: RoomItem) -> RoomEntity:
-        return {
+        entity: RoomEntity = {
             "entity": item.entity,
             "name": item.name,
             "icon": paths.get(names.get(item) or ""),
         }
 
-    def plan_payload(plan: RoomPlan) -> SentPlan:
+        if accent := css_color(item.accent):
+            entity["accent"] = accent
+        return entity
+
+    def cover_payload(item: RoomItem) -> RoomCover:
         return {
-            "name": plan.name,
-            "tap": plan.tap,
-            "shapes": [
-                {
-                    "kind": shape.kind,
-                    "name": shape.name,
-                    "icon": paths.get(shape.icon or ""),
-                    "action": shape.action,
-                    "x": shape.x,
-                    "y": shape.y,
-                    "width": shape.width,
-                    "height": shape.height,
-                }
-                for shape in plan.shapes
-            ],
-            "lights": [
-                {
-                    **item_payload(light),
-                    "x": light.x,
-                    "y": light.y,
-                    "shape": light.shape,
-                    "reach": light.reach,
-                    "angle": light.angle,
-                    "direction": light.direction,
-                }
-                for light in plan.lights
-            ],
+            **item_payload(item),
+            "positions": _favorite_positions(hass, item.entity),
         }
 
     return {
@@ -108,66 +95,16 @@ async def async_room_payload(
         "time_zone": hass.config.time_zone,
         "build": build,
         "clock": room.clock,
-        "layout": room.layout,
         "section_spacing": room.section_spacing,
         "top_spacing": room.top_spacing,
         "popup_spacing": room.popup_spacing,
         "button_size": room.button_size,
         "tab_size": room.tab_size,
-        "scenes": [
-            {**item_payload(scene), "color": css_color(scene.color)}
-            for scene in room.scenes
+        "sections": [
+            sent
+            for section in room.sections
+            if (sent := _block(section, room, house, item_payload, cover_payload))
         ],
-        "plan": plan_payload(room.plan) if room.plan else None,
-        "lighting": [
-            {
-                "name": section.name,
-                "lights": [item_payload(light) for light in section.lights],
-                "lights_buttons": section.lights_buttons,
-                "lights_collapsed": section.lights_collapsed,
-            }
-            for section in room.lighting
-            if section.lights
-        ],
-        "covers": [
-            {
-                **item_payload(cover),
-                "positions": _favorite_positions(hass, cover.entity),
-            }
-            for cover in room.covers
-        ],
-        "cover_targets": list(room.cover_targets),
-        "cover_actions": [item_payload(action) for action in room.cover_actions],
-        "covers_collapsed": room.covers_collapsed,
-        "heating": [
-            {
-                "name": section.name,
-                "climate": (
-                    {"entity": section.climate, "presets": list(room.climate_presets)}
-                    if section.climate
-                    else None
-                ),
-                "climate_target": section.climate_target,
-                "temperature": section.temperature,
-                "humidity": section.humidity,
-            }
-            for section in room.heating
-            if not section.is_empty
-        ],
-        "actions": [
-            {**item_payload(action), "color": css_color(action.color)}
-            for action in room.actions
-        ],
-        "house_actions": [
-            {"key": key, "targets": list(targets)}
-            for key, targets in house.actions.items()
-        ],
-        "status": {
-            "checks": list(room.status),
-            "battery_below": room.battery_below,
-            "ignored": list(room.status_ignored),
-        },
-        "cameras": [item_payload(camera) for camera in room.cameras],
         "links": [
             {
                 "slug": link.slug,
@@ -178,3 +115,113 @@ async def async_room_payload(
         ],
         "tab_names": room.tab_names,
     }
+
+
+def _block(
+    s: SectionConfig,
+    room: RoomConfig,
+    house: House,
+    item_payload: Callable[[RoomItem], RoomEntity],
+    cover_payload: Callable[[RoomItem], RoomCover],
+) -> RoomSection | None:
+    def button(item: RoomItem) -> RoomScene:
+        return {**item_payload(item), "color": css_color(item.color)}
+
+    base: _Block = {"id": s.id, "column": s.column}
+    if s.kind == "lights" and s.items:
+        return {
+            **base,
+            "kind": "lights",
+            "name": s.name,
+            "lights": [item_payload(i) for i in s.items],
+            "lights_buttons": s.lights_buttons,
+            "lights_collapsed": s.lights_collapsed,
+        }
+    if s.kind == "covers" and (
+        s.items or s.cover_actions or (s.cover_targets and s.covers_buttons)
+    ):
+        return {
+            **base,
+            "kind": "covers",
+            "name": s.name,
+            "covers": [cover_payload(i) for i in s.items],
+            "cover_actions": [item_payload(i) for i in s.cover_actions],
+            "cover_targets": list(s.cover_targets) if s.covers_buttons else [],
+            "covers_collapsed": s.covers_collapsed,
+        }
+    if s.kind == "climate" and (s.items or s.temperature or s.humidity):
+        return {
+            **base,
+            "kind": "climate",
+            "name": s.name,
+            "climate": _thermostat(s, room, item_payload),
+            "temperature": s.temperature,
+            "humidity": s.humidity,
+            "climate_target": s.climate_target,
+        }
+    if s.kind == "scenes" and s.items:
+        return {
+            **base,
+            "kind": "scenes",
+            "name": s.name,
+            "scenes": [button(i) for i in s.items],
+        }
+    if s.kind == "cameras" and s.items:
+        return {
+            **base,
+            "kind": "cameras",
+            "name": s.name,
+            "cameras": [item_payload(i) for i in s.items],
+        }
+    if s.kind == "actions" and (s.items or s.house_actions):
+        return {
+            **base,
+            "kind": "actions",
+            "name": s.name,
+            "actions": [button(i) for i in s.items],
+            "house_actions": [
+                {"key": key, "targets": list(house.actions[key])}
+                for key in s.house_actions
+            ],
+        }
+    if s.kind == "status" and s.status:
+        return {
+            **base,
+            "kind": "status",
+            "name": s.name,
+            "status": {
+                "checks": list(s.status),
+                "battery_below": s.battery_below,
+                "ignored": list(s.status_ignored),
+            },
+        }
+    if s.kind == "plan" and s.content:
+        return {
+            **base,
+            "kind": "plan",
+            "name": s.name,
+            "content": s.content,
+            "tap": s.tap,
+            "lights": [item_payload(i) for i in s.items],
+            "covers": [cover_payload(RoomItem(i)) for i in s.cover_targets],
+        }
+    return None
+
+
+def _thermostat(
+    section: SectionConfig,
+    room: RoomConfig,
+    item_payload: Callable[[RoomItem], RoomEntity],
+) -> RoomClimate | None:
+    if not section.items:
+        return None
+    item = item_payload(section.items[0])
+    climate: RoomClimate = {
+        "entity": item["entity"],
+        "presets": list(room.climate_presets),
+    }
+    if icon := item["icon"]:
+        climate["icon"] = icon
+    if accent := item.get("accent"):
+        climate["accent"] = accent
+    return climate

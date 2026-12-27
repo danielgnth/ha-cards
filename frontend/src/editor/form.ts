@@ -1,26 +1,14 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import { HOUSE_ACTIONS, STATUS_CHECKS } from "#domain";
-import { isAreaList, withHeating, withItems, withLighting } from "./draft";
-import {
-  entitiesField,
-  entityField,
-  type Field,
-  field,
-  sliderField,
-  switchField,
-  textField,
-} from "./fields";
+import { entityField, type Field, field, switchField, textField } from "./fields";
+import "./sections";
 import type { Hass } from "./hass";
-import type { ItemListKey } from "./items";
 import type {
-  DraftHeating,
-  DraftItem,
-  DraftLighting,
-  DraftPlan,
+  DraftSection,
   RoomConfig,
   RoomDraft,
   SharedConfig,
+  Sources,
 } from "./protocol.generated";
 import { DEFAULTS } from "./protocol.generated";
 import { type Defaults, detach, effective, follow, type Group, isFollowing } from "./shared-config";
@@ -28,13 +16,8 @@ import type { EditorShared } from "./shared-fields";
 import { cardStyles } from "./styles";
 import type { EditorTexts } from "./texts";
 import "./fields";
-import "./heating";
-import "./items";
-import "./lighting";
-import "./plan";
 import "./shared-fields";
 
-type ItemList = Exclude<ItemListKey, "lights" | "doorbells">;
 type FieldName = keyof RoomConfig | "name";
 
 /** Everything that can be set for a room. Fires `draft-changed` with the new draft. */
@@ -64,6 +47,7 @@ export class EditorForm extends LitElement {
     `,
   ];
 
+  @property({ attribute: false }) sources!: Sources;
   @property({ attribute: false }) hass!: Hass;
   @property({ attribute: false }) texts!: EditorTexts;
   @property({ attribute: false }) draft!: RoomDraft;
@@ -74,121 +58,46 @@ export class EditorForm extends LitElement {
 
   protected override render(): TemplateResult {
     const { texts } = this;
-    const isPage = this.draft.config.is_page === true;
+    const { config, slug, name } = this.draft;
+    const isPage = !!config.is_page;
     return html`
-      ${this.renderGeneral(isPage)} ${isPage ? this.renderHouse() : nothing}
-      <ha-card>
-        <h2>${texts.layout}</h2>
-        ${this.renderShared("layout")} ${this.renderShared("spacing")}
-        ${this.renderShared("sizes")} ${this.renderShared("clock")}
-      </ha-card>
-      <ha-card data-card="plan">
-        <h2>${texts.plan}</h2>
-        <rp-editor-plan
-          .hass=${this.hass}
-          .texts=${texts}
-          .config=${this.draft.config}
-          @plan-changed=${this.changePlan}
-        ></rp-editor-plan>
-      </ha-card>
-      ${isPage ? nothing : this.renderRoom()}
-      <ha-card>${this.renderShared("tabs", true)}</ha-card>
-      ${this.renderNotifications()}
-      <details>
-        <summary>${isPage ? texts.more_page : texts.more_room}</summary>
-        ${isPage ? this.renderRoom() : this.renderHouse()}
-      </details>
-    `;
+      ${
+        slug
+          ? html`<h2>${name}</h2>`
+          : html`<ha-card>
+        ${this.renderFields([...(isPage ? [] : [field("area", { area: {} })]), { ...textField("name"), required: true }])}
+        <p>${isPage ? texts.page_help : texts.area_help}</p>
+      </ha-card>`
+      }
+      <rp-editor-sections .texts=${texts} .hass=${this.hass} .sources=${this.sources}
+        .sections=${config.sections ?? []} .ignored=${config.ignored ?? []} @sections-changed=${this.changeSections}></rp-editor-sections>
+      <details class="panel-options">
+        <summary>${texts.panel_options}</summary>
+        <ha-card><h2>${texts.general}</h2>
+          ${this.renderFields([
+            ...(slug
+              ? [
+                  { ...textField("name"), required: true },
+                  ...(isPage ? [] : [field("area", { area: {} })]),
+                ]
+              : []),
+            textField("tab_name"),
+            field("icon", { icon: {} }),
+            switchField("show_in_sidebar"),
+          ])}
+          ${this.renderShared("language")}
+        </ha-card>
+        <ha-card><h2>${texts.layout}</h2>
+          ${this.renderShared("spacing")}${this.renderShared("sizes")}${this.renderShared("clock")}
+        </ha-card>
+        <ha-card>${this.renderShared("climate_presets", true)}</ha-card>
+        <ha-card>${this.renderShared("tabs", true)}</ha-card>
+        ${this.renderNotifications()}
+      </details>`;
   }
 
-  private renderGeneral(isPage: boolean): TemplateResult {
-    const { texts, draft } = this;
-    const hasArea = Boolean(draft.config.area);
-    return html`
-      <ha-card>
-        <h2>${texts.general}</h2>
-        ${this.renderFields([
-          { ...textField("name"), required: true },
-          ...(isPage ? [] : [field("area", { area: {} })]),
-          textField("tab_name"),
-          field("icon", { icon: {} }),
-          switchField("show_in_sidebar"),
-        ])}
-        ${
-          hasArea && !isPage
-            ? html`<ha-button appearance="plain" @click=${this.fill}>${texts.area_fill}</ha-button>`
-            : nothing
-        }
-        <p>${isPage ? texts.page_help : hasArea ? texts.area_removed : texts.area_help}</p>
-        ${this.renderShared("language")}
-      </ha-card>
-    `;
-  }
-
-  /** What concerns the whole house. */
-  private renderHouse(): TemplateResult {
-    const { texts } = this;
-    const hasBatteries = this.draft.config.status?.includes("batteries");
-    return html`
-      <ha-card>
-        <h2>${texts.actions}</h2>
-        <p>${texts.actions_help}</p>
-        ${this.renderList("actions")}
-        ${this.renderFields([this.choiceField("house_actions", HOUSE_ACTIONS)])}
-      </ha-card>
-      <ha-card>
-        <h2>${texts.status}</h2>
-        ${this.renderFields([
-          { ...this.choiceField("status", STATUS_CHECKS), label: "status_checks" },
-          ...(hasBatteries ? [sliderField("battery_below", "%", [5, 50, 5])] : []),
-          entitiesField("status_ignored"),
-        ])}
-      </ha-card>
-      <ha-card>
-        <h2>${texts.cameras}</h2>
-        ${this.renderList("cameras")}
-      </ha-card>
-    `;
-  }
-
-  /** What concerns a single room. */
-  private renderRoom(): TemplateResult {
-    const { texts, hass } = this;
-    const { config } = this.draft;
-    return html`
-      <ha-card>
-        <h2>${texts.scenes}</h2>
-        ${this.renderList("scenes")}
-      </ha-card>
-      <ha-card>
-        <h2>${texts.lights}</h2>
-        <rp-editor-lighting
-          .hass=${hass}
-          .texts=${texts}
-          .sections=${config.lighting ?? []}
-          @sections-changed=${this.changeLighting}
-        ></rp-editor-lighting>
-      </ha-card>
-      <ha-card>
-        <h2>${texts.covers}</h2>
-        ${this.renderList("covers")} ${this.renderFields([switchField("covers_collapsed")])}
-        <h3>${texts.cover_actions}</h3>
-        <p>${texts.cover_actions_help}</p>
-        ${this.renderList("cover_actions")}
-        ${this.renderFields([entitiesField("cover_targets", "cover")])}
-      </ha-card>
-      <ha-card>
-        <h2>${texts.heating}</h2>
-        <rp-editor-heating
-          .hass=${hass}
-          .texts=${texts}
-          .sections=${config.heating ?? []}
-          .hasArea=${config.is_page !== true}
-          @sections-changed=${this.changeHeating}
-        ></rp-editor-heating>
-        ${this.renderShared("climate_presets")}
-      </ha-card>
-    `;
+  private changeSections({ detail }: CustomEvent<readonly DraftSection[]>): void {
+    this.configure({ ...this.draft.config, sections: detail });
   }
 
   private renderNotifications(): TemplateResult {
@@ -239,55 +148,9 @@ export class EditorForm extends LitElement {
     `;
   }
 
-  private renderList(key: ItemList): TemplateResult {
-    return html`
-      <rp-editor-items
-        data-list=${key}
-        .hass=${this.hass}
-        .texts=${this.texts}
-        .kind=${key}
-        .items=${this.draft.config[key] ?? []}
-        @items-changed=${this.changeList}
-      ></rp-editor-items>
-    `;
-  }
-
-  /** Several of a few things. Their texts begin with the name of the field. */
-  private choiceField<Name extends "house_actions" | "status">(
-    name: Name,
-    values: readonly string[],
-  ): Field<Name> {
-    const options = values.map((value) => ({
-      value,
-      label: this.texts[`${name}_${value}` as keyof EditorTexts],
-    }));
-    return field(name, { select: { multiple: true, mode: "list", options } });
-  }
-
   private changeFields({ detail }: CustomEvent<RoomConfig & { name?: string }>): void {
     const { name = "name" in detail ? "" : this.draft.name, ...changes } = detail;
     this.announce({ ...this.draft, name, config: { ...this.draft.config, ...changes } });
-  }
-
-  private changeList(event: CustomEvent<readonly DraftItem[]>): void {
-    const key = (event.currentTarget as HTMLElement).dataset["list"] as ItemList;
-    const { config } = this.draft;
-    this.configure(
-      isAreaList(key) ? withItems(config, key, event.detail) : { ...config, [key]: event.detail },
-    );
-  }
-
-  private changePlan({ detail }: CustomEvent<DraftPlan | undefined>): void {
-    const { plan: _, ...config } = this.draft.config;
-    this.configure(detail ? { ...config, plan: detail } : config);
-  }
-
-  private changeLighting({ detail }: CustomEvent<readonly DraftLighting[]>): void {
-    this.configure(withLighting(this.draft.config, detail));
-  }
-
-  private changeHeating({ detail }: CustomEvent<readonly DraftHeating[]>): void {
-    this.configure(withHeating(this.draft.config, detail));
   }
 
   private changeShared({ detail }: CustomEvent<SharedConfig>): void {
@@ -310,10 +173,6 @@ export class EditorForm extends LitElement {
 
   private test(): void {
     this.dispatchEvent(new CustomEvent("notification-test"));
-  }
-
-  private fill(): void {
-    this.dispatchEvent(new CustomEvent("fill-from-area"));
   }
 }
 

@@ -6,6 +6,7 @@ import { buttonReset } from "./tokens";
 
 export interface BarButton {
   readonly key: string;
+  readonly accent?: string | undefined;
   readonly label: string;
   /** Used when space is tight. */
   readonly short?: string;
@@ -117,12 +118,13 @@ export class ButtonBar extends LitElement {
     return html`${this.buttons.map((button) => this.renderButton(button))}`;
   }
 
-  private renderButton({ key, label, short, icon, sign }: BarButton): TemplateResult {
+  private renderButton({ key, label, short, icon, sign, accent }: BarButton): TemplateResult {
     const { fit } = this;
     const hasText = !icon || fit < (short ? Fit.signs : Fit.icons);
     return html`
       <button
         class=${icon && fit === Fit.icons ? "tight" : ""}
+        style=${accent ? `color:${accent}` : nothing}
         aria-label=${label}
         data-key=${key}
         @click=${this.press}

@@ -1,13 +1,13 @@
 import type { LitElement } from "lit";
 import { afterEach, describe, expect, test } from "vitest";
-import type { RoomLayout } from "#domain";
 import type { Hass } from "../src/editor/hass";
+import type { DraftSection } from "../src/editor/protocol.generated";
 import { SHARED_GROUPS } from "../src/editor/protocol.generated";
 import type { Defaults } from "../src/editor/shared-config";
 import { textsFor } from "../src/editor/texts";
 import "../src/editor/fields";
 import "../src/editor/global-form";
-import "../src/editor/layout";
+import "../src/editor/sections";
 import "../src/editor/list";
 
 const texts = textsFor("en");
@@ -86,15 +86,25 @@ describe("list", () => {
 });
 
 test("a section of the layout is only in one column", async () => {
-  const layout = { left: ["scenes", "lights"], right: ["covers", "climate"] } as const;
-  const element = await mount("rp-editor-layout", { layout });
-  const layouts = record<RoomLayout>(element, "layout-changed");
+  const sections: DraftSection[] = (["scenes", "lights", "covers", "climate"] as const).map(
+    (kind, i) => ({ id: kind, kind, column: i < 2 ? "left" : "right" }),
+  );
+  const element = await mount("rp-editor-sections", {
+    sections,
+    sources: { areas: [], plans: [] },
+  });
+  const layouts = record<DraftSection[]>(element, "sections-changed");
   const side = (name: string) => inside(element, `[data-side="${name}"]`);
   side("left").dispatchEvent(
     new CustomEvent("keys-changed", { detail: ["climate", "scenes", "lights"] }),
   );
   side("left").dispatchEvent(new CustomEvent("row-sent", { detail: "lights" }));
-  expect(layouts).toEqual([
+  expect(
+    layouts.map((rows) => ({
+      left: rows.filter((s) => s.column === "left").map((s) => s.id),
+      right: rows.filter((s) => s.column === "right").map((s) => s.id),
+    })),
+  ).toEqual([
     { left: ["climate", "scenes", "lights"], right: ["covers"] },
     { left: ["scenes"], right: ["lights", "covers", "climate"] },
   ]);

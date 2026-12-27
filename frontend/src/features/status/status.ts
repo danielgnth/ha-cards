@@ -8,8 +8,8 @@ import {
   mdiWindowOpenVariant,
 } from "@mdi/js";
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
-import { customElement, state } from "lit/decorators.js";
-import type { HouseStatus, StatusCheck, StatusItem } from "#domain";
+import { customElement, property, state } from "lit/decorators.js";
+import type { HouseStatus, RoomSection, StatusCheck, StatusItem } from "#domain";
 import { compactPopup, type House, LazyPopup, RoomElement } from "#session";
 import { bigButton, buttonReset, cardSurface, evenRows } from "#ui";
 
@@ -34,6 +34,7 @@ const COLORS: Readonly<Record<StatusCheck, string>> = {
 /** What needs attention in the whole house. A tap on a card lists it in a popup. */
 @customElement("rp-status")
 export class Status extends RoomElement {
+  @property({ attribute: false }) section!: Extract<RoomSection, { kind: "status" }>;
   static override styles = [
     buttonReset,
     cardSurface,
@@ -101,7 +102,7 @@ export class Status extends RoomElement {
   private readonly popup = new LazyPopup<StatusCheck>(
     this,
     () => import("#popup"),
-    (check) => this.session.room.status.checks.includes(check),
+    (check) => this.section.status.checks.includes(check),
   );
   private subscription?: {
     readonly house: House;
@@ -122,26 +123,26 @@ export class Status extends RoomElement {
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
-    const { house, room } = this.session;
-    const key = JSON.stringify(room.status);
+    const { house } = this.session;
+    const key = JSON.stringify(this.section.status);
     if (this.subscription?.key === key && this.subscription.house === house) return;
     this.subscription?.stop();
     this.status = undefined;
     this.subscription = {
       house,
       key,
-      stop: house.watchStatus(room.status, (status) => {
+      stop: house.watchStatus(this.section.status, (status) => {
         this.status = status;
       }),
     };
   }
 
   protected override render(): TemplateResult {
-    const { room, localize } = this.session;
+    const { localize } = this.session;
     const selected = this.popup.subject;
     return html`
-      <rp-section .icon=${mdiHomeSearchOutline} .heading=${localize.text("status.title")}>
-        <div class="checks" style=${evenRows(room.status.checks.length, 3)}>${room.status.checks.map((check) => this.renderCheck(check))}</div>
+      <rp-section .icon=${mdiHomeSearchOutline} .heading=${this.section.name ?? localize.text("status.title")}>
+        <div class="checks" style=${evenRows(this.section.status.checks.length, 3)}>${this.section.status.checks.map((check) => this.renderCheck(check))}</div>
       </rp-section>
       ${
         selected

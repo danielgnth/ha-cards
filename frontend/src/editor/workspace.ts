@@ -1,6 +1,6 @@
-import { lightsOf, NEW_PAGE, withSuggestion } from "./draft";
+import { NEW_PAGE, withSuggestion } from "./draft";
 import type { EditorGateway } from "./editor-gateway";
-import type { EditorSnapshot, RoomDraft } from "./protocol.generated";
+import type { EditorSnapshot, RoomDraft, RoomSuggestion } from "./protocol.generated";
 import type { Defaults } from "./shared-config";
 
 /** Keys of what has no slug. Slugs cannot contain a space. */
@@ -19,6 +19,7 @@ const EMPTY: RoomDraft = { slug: null, name: "", config: {} };
  * have gone on typing, or opened another room.
  */
 export class Workspace {
+  sources: EditorSnapshot["sources"] = { areas: [], plans: [] };
   saved: readonly RoomDraft[] = [];
   isLoaded = false;
 
@@ -27,6 +28,7 @@ export class Workspace {
   readonly #drafts = new Map<string, RoomDraft>();
   /** What is being saved or deleted right now. */
   readonly #busy = new Set<string>();
+  #suggestion: RoomSuggestion | undefined;
   #selected = NEW_ROOM_KEY;
   #savedDefaults: Defaults | undefined;
   #changedDefaults: Defaults | undefined;
@@ -90,7 +92,6 @@ export class Workspace {
   async change(draft: RoomDraft): Promise<void> {
     const { area } = this.draft.config;
     this.#keep(this.#selected, draft);
-    // For a new room, the area is all it takes. Others are only filled on request.
     if (draft.slug === null && draft.config.area && draft.config.area !== area) await this.fill();
   }
 
@@ -106,12 +107,15 @@ export class Workspace {
     if (!area) return;
     const suggestion = await this.#gateway.suggest(area);
     const draft = this.draftOf(key);
-    if (draft.config.area === area) this.#keep(key, withSuggestion(draft, suggestion));
+    if (draft.config.area !== area) return;
+    this.#keep(key, withSuggestion(draft, suggestion, this.#suggestion));
+    this.#suggestion = suggestion;
   }
 
   discard(): void {
     if (this.#selected === GLOBAL_KEY) this.#changedDefaults = undefined;
     else this.#drafts.delete(this.#selected);
+    if (this.#selected === NEW_ROOM_KEY) this.#suggestion = undefined;
     this.#onChange();
   }
 
@@ -161,13 +165,15 @@ export class Workspace {
     this.#take(stored);
     const newest = this.#drafts.get(key);
     this.#drafts.delete(key);
+    if (key === NEW_ROOM_KEY) this.#suggestion = undefined;
     // What was typed since then belongs to the room, which has a slug now.
     if (newest && newest !== submitted) this.#drafts.set(slug, { ...newest, slug });
     return slug;
   }
 
   /** Answers come in the order of the questions, so the last one is always the newest. */
-  #take({ rooms, defaults }: EditorSnapshot): void {
+  #take({ rooms, defaults, sources }: EditorSnapshot): void {
+    this.sources = sources;
     this.saved = rooms;
     // The integration fills in what is missing.
     this.#savedDefaults = defaults as Defaults;
@@ -181,7 +187,7 @@ export class Workspace {
 
 const contentSize = ({ slug, config }: RoomDraft): number =>
   (slug ? 1 : 0) +
-  [config.scenes, lightsOf(config), config.covers].reduce(
-    (sum, list) => sum + (list?.length ?? 0),
+  (config.sections ?? []).reduce(
+    (sum, s) => sum + 1 + (s.items?.length ?? 0) + (s.areas?.length ?? 0),
     0,
   );

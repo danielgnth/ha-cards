@@ -5,7 +5,7 @@ import "./section";
 
 export type { BarButton } from "./button-bar";
 export { isModalOpen, modalOpened } from "./modals";
-export { type Drag, effectiveZoom, startDrag } from "./pointer";
+export { type Drag, effectiveZoom, startDrag, trackPointer } from "./pointer";
 export { evenRows } from "./rows";
 export { formatTime } from "./time";
 export { bigButton, buttonReset, cardSurface, iconCircle, tokens } from "./tokens";

@@ -2,6 +2,7 @@
 
 import pytest
 
+from custom_components.room_panels.areas.manager import DATA_AREAS
 from custom_components.room_panels.registry import DATA_REGISTRY
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar, entity_registry as er
@@ -24,7 +25,8 @@ async def call(hass: HomeAssistant, loaded, hass_ws_client):
 
 async def test_adds_changes_and_removes_rooms(call, loaded) -> None:
     lights = [{"entity": "light.desk", "name": "", "icon": None}]
-    config = {"lighting": [{"name": "", "lights": lights}]}
+    base = {"id": "a", "kind": "lights", "column": "left"}
+    config = {"sections": [{**base, "name": "", "items": lights}]}
     result = await call("save", name=" Büro ", config=config)
     assert result["result"]["slug"] == "buro"
     # The answer is what is stored now.
@@ -34,14 +36,14 @@ async def test_adds_changes_and_removes_rooms(call, loaded) -> None:
         "slug": "buro",
         "name": "Büro",
         # Cleared fields are not stored.
-        "config": {"lighting": [{"lights": [{"entity": "light.desk"}]}]},
+        "config": {"sections": [{**base, "items": [{"entity": "light.desk"}]}]},
     }
 
     await call("save", slug="living_room", name="Lounge", config={"links": ["buro"]})
     rooms = {room["slug"]: room for room in (await call("load"))["result"]["rooms"]}
     # The address stays, and what is not sent is gone.
     assert rooms["living_room"]["name"] == "Lounge"
-    assert "covers" not in rooms["living_room"]["config"]
+    assert "sections" not in rooms["living_room"]["config"]
 
     # Not a room, or no longer.
     await call("save", slug="living_room", name="A", config={"links": ["x", "buro"]})
@@ -84,18 +86,16 @@ async def test_rooms_follow_the_defaults_unless_they_set_their_own(
         "button_size": 48,
         "links": ["garden"],
         "climate_presets": ["eco"],
-        "layout": {"left": ["covers"], "right": []},
     }
     assert (await call("save_defaults", defaults=changed))["success"]
     assert (await call("load"))["result"]["defaults"] == {
         **changed,
-        "layout": {"left": ["covers"], "right": []},
     }
 
     living_room, office = rooms()["living_room"], rooms()["office"]
     assert (living_room.clock, living_room.section_spacing) == (True, 0)
     assert (living_room.button_size, living_room.tab_size) == (48, 36)
-    assert living_room.layout["left"] == ["covers"]
+
     assert living_room.climate_presets == ("eco",)
     # Set to none, which is not the same as not set.
     assert (office.clock, office.section_spacing, office.links) == (True, 30, ())
@@ -151,12 +151,25 @@ async def test_refuses_unusable_defaults(call, loaded, defaults) -> None:
         ({"slug": "gone", "name": "A", "config": {}}, "room_missing"),
         ({"name": "A", "config": {"heating": [{"climate": "nonsense"}]}}, "invalid"),
         ({"name": "A", "config": {"unknown": 1}}, "invalid"),
-        ({"name": "A", "config": {"plan": {"shapes": [{"x": 0}]}}}, "invalid"),
+        (
+            {
+                "name": "A",
+                "config": {"sections": [{"id": "a", "kind": "bad", "column": "left"}]},
+            },
+            "invalid",
+        ),
         (
             {
                 "name": "A",
                 "config": {
-                    "plan": {"shapes": [{"x": 0, "y": 0, "width": 0, "height": 9}]}
+                    "sections": [
+                        {
+                            "id": "a",
+                            "kind": "covers",
+                            "column": "left",
+                            "cover_actions": [{"entity": "lock.a"}],
+                        }
+                    ]
                 },
             },
             "invalid",
@@ -165,13 +178,11 @@ async def test_refuses_unusable_defaults(call, loaded, defaults) -> None:
             {
                 "name": "A",
                 "config": {
-                    "plan": {"lights": [{"entity": "light.a", "x": 25, "y": 0}]}
+                    "sections": [{"id": "a", "kind": "status", "column": "left"}] * 2
                 },
             },
             "invalid",
         ),
-        ({"name": "A", "config": {"cover_actions": [{"entity": "lock.a"}]}}, "invalid"),
-        ({"name": "A", "config": {"layout": {"left": ["nonsense"]}}}, "invalid"),
     ],
 )
 async def test_refuses_unusable_rooms(call, loaded, data, code) -> None:
@@ -186,11 +197,18 @@ async def test_previews_without_saving(hass: HomeAssistant, call, loaded) -> Non
     area = ar.async_get(hass).async_create("Office")
     config = {
         "area": area.id,
-        "scenes": [{"entity": "scene.a", "icon": "mdi:sofa", "color": [1, 2, 3]}],
+        "sections": [
+            {
+                "kind": "scenes",
+                "column": "left",
+                "id": "a",
+                "items": [
+                    {"entity": "scene.a", "icon": "mdi:sofa", "color": [1, 2, 3]}
+                ],
+            }
+        ],
         "links": ["living_room"],
         "clock": True,
-        # Empty columns are left out by the form.
-        "layout": {"left": ["climate", "scenes"], "right": []},
     }
     room = (
         await call(
@@ -201,12 +219,12 @@ async def test_previews_without_saving(hass: HomeAssistant, call, loaded) -> Non
         )
     )["result"]
     assert (room["slug"], room["name"]) == ("room preview", "New")
-    assert room["scenes"][0]["color"] == "rgb(1, 2, 3)"
-    assert room["scenes"][0]["icon"].startswith("M")
+    assert room["sections"][0]["scenes"][0]["color"] == "rgb(1, 2, 3)"
+    assert room["sections"][0]["scenes"][0]["icon"].startswith("M")
     assert room["links"][0]["name"] == "Living room"
     assert (room["clock"], room["time_zone"]) == (True, hass.config.time_zone)
     assert (room["popup_spacing"], room["section_spacing"]) == (40, 12)
-    assert room["layout"] == {"left": ["climate", "scenes"], "right": []}
+    assert room["sections"][0]["column"] == "left"
     assert dict(loaded.data) == before
 
 
@@ -215,10 +233,16 @@ async def test_suggests_the_content_of_an_area(hass: HomeAssistant, call) -> Non
     registry = er.async_get(hass)
     light = registry.async_get_or_create("light", "test", "1", suggested_object_id="a")
     registry.async_update_entity(light.entity_id, area_id=area.id)
+    manager = hass.data[DATA_AREAS]
+    house = manager.snapshot()["house"]
+    house["areas"][area.id] = {"lights": [{"entity": "light.a"}]}
+    manager.save(house, manager.revision)
     result = (await call("suggest", area=area.id))["result"]
     assert result["name"] == "Office"
     assert result["config"]["icon"] == "mdi:desk"
-    assert result["config"]["lighting"] == [{"lights": [{"entity": "light.a"}]}]
+    assert result["config"]["sections"] == [
+        {"id": "lights", "kind": "lights", "column": "left", "areas": [area.id]}
+    ]
 
 
 async def test_is_only_for_administrators(

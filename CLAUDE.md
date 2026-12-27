@@ -10,6 +10,8 @@ for slow wall displays. Read `docs/development.md` before changing structure.
 - Never make a page receive entities it does not show. A new entity goes into `watchedEntityIds()`.
 - `protocol.py` types what displays receive, `drafts.py` what is stored and edited. The
   `*.generated.ts` files come from them: run `pnpm generate` after a change, never edit them.
+- Each section belongs to one column. Resolve area content and visibility on the server. Keep
+  the recorded v0.7 payloads in `tests/rooms-v07.json` unchanged when testing migration.
 - A setting that also exists globally goes into `SharedConfig` and `SHARED_GROUPS` in `drafts.py`, and
   `SHARED_FIELDS` in `store.py`. Its default is the one of the model.
 - Home Assistant uses `probatio` instead of `voluptuous` since 2026.10.

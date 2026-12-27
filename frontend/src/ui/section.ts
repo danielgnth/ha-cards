@@ -25,7 +25,7 @@ export class Section extends LitElement {
       /* The same for every section, whatever is in it. */
       min-height: max(32px, var(--rp-button-height, 32px));
       padding: 0 4px 6px;
-      color: var(--rp-text-muted);
+      color: var(--rp-heading-color, var(--rp-text-muted));
       --rp-icon-size: 18px;
     }
     h2 {

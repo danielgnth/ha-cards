@@ -1,0 +1,533 @@
+"""Better Areas storage, commands and live devices."""
+
+from datetime import timedelta
+from typing import get_args, is_typeddict
+
+import probatio
+import pytest
+from pytest_homeassistant_custom_component.common import (
+    async_fire_time_changed,
+    async_mock_load_restore_state_from_storage,
+)
+
+from custom_components.room_panels.areas.house import House
+from custom_components.room_panels.areas.manager import DATA_AREAS
+from custom_components.room_panels.areas.plugin.lights import Lights
+from custom_components.room_panels.areas.plugin.presence import Presence
+from custom_components.room_panels.areas.plugins import Plugin, Plugins, Summary, Target
+from custom_components.room_panels.areas.store import (
+    INVALID,
+    KEY,
+    SCHEMAS,
+    HouseStore,
+    checked_house,
+    empty_house,
+)
+from custom_components.room_panels.const import DOMAIN
+from homeassistant.helpers import (
+    area_registry as ar,
+    device_registry as dr,
+    entity_registry as er,
+    floor_registry as fr,
+    restore_state,
+)
+
+PREFIX = "room_panels/areas/"
+
+
+def test_every_stored_field_is_checked():
+    def visit(annotation):
+        if is_typeddict(annotation):
+            schema = SCHEMAS[annotation]
+            assert {str(key) for key in schema} == annotation.__annotations__.keys()
+            for field in annotation.__annotations__.values():
+                visit(field)
+        for arg in get_args(annotation):
+            visit(arg)
+
+    visit(House)
+
+
+def test_empty_house():
+    house = checked_house(empty_house())
+    assert house["plugins"] == [
+        "lights",
+        "heating",
+        "openings",
+        "presence",
+        "schedules",
+    ]
+    [normal] = house["schedules"]
+    assert normal["id"] == "normal"
+    assert normal["condition"] is None
+    house["plugins"].extend(["alarm", "in_use"])
+    assert checked_house(house) == house
+
+
+def group(key="suite", areas=("office", "bath")):
+    return {"id": key, "name": "Suite", "areas": list(areas), "icon": None}
+
+
+NORMAL = empty_house()["schedules"][0]
+OVERRIDE = {**NORMAL, "id": "winter", "condition": {"kind": "season", "options": {}}}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"groups": [group(), group()]},
+        {"groups": [group(), group("other", ["suite"])]},
+        {"plugins": ["lights", "lights"]},
+        {"plugins": ["bogus"]},
+        {"schedules": [NORMAL, {**NORMAL, "id": "other"}]},
+        {"schedules": [NORMAL, OVERRIDE]},
+        {"schedules": [{**NORMAL, "rows": {"bad": []}}]},
+        {"areas": {"unknown": {"presence": {"clear_after": True}}}},
+        {"areas": {"unknown": {"presence": {"sensors": ["bad"]}}}},
+        {"areas": {"unknown": {"lights": [{"entity": "light.a", "extra": True}]}}},
+        {
+            "openings": [
+                {
+                    "id": "door",
+                    "kind": "door",
+                    "area": "room",
+                    "place": {"room": "missing", "side": "top", "at": 1, "width": 2},
+                }
+            ]
+        },
+    ],
+)
+def test_bad_houses(changes):
+    with pytest.raises(probatio.Invalid):
+        checked_house({**empty_house(), **changes})
+
+
+def test_broken_plugin_does_not_stop_others(caplog):
+    class Broken(Plugin):
+        key = "openings"
+
+        def contribute(self, *_args):
+            raise RuntimeError
+
+    plugins = Plugins(Broken(), Lights(), Presence())
+    plugins.observe(empty_house())
+    area = {"id": "office", "occupancy": "binary_sensor.motion"}
+    settings = plugins.modify(area, {"lights": [{"entity": "light.desk"}]})
+    assert list(
+        plugins.contribute(Target("office", "Office"), {"office": settings})
+    ) == [
+        Summary("lights_on", {"light.desk": 0}),
+        Summary("occupied", {"binary_sensor.motion": 5}),
+    ]
+    assert "plugin openings failed" in caplog.text
+
+
+@pytest.fixture
+async def manager(hass, loaded):
+    return hass.data[DATA_AREAS]
+
+
+async def advance(hass, freezer, minutes):
+    freezer.tick(timedelta(minutes=minutes))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+async def test_storage_and_renames(hass, manager, freezer):
+    registry = er.async_get(hass)
+    lamp = registry.async_get_or_create(
+        "light", "test", "lamp", suggested_object_id="lamp"
+    )
+    house = empty_house()
+    house["areas"] = {
+        "gone": {
+            "lights": [{"entity": lamp.entity_id, "name": lamp.entity_id}],
+            "heating": {"climate": "climate.missing"},
+        }
+    }
+    house["plans"] = [
+        {
+            "id": "ground",
+            "floor": None,
+            "name": "Ground",
+            "rooms": [],
+            "items": [{"x": 1, "y": 1, "entity": lamp.entity_id}],
+        }
+    ]
+    house["openings"] = [{"id": "window", "kind": "window", "area": "gone"}]
+    manager.save(house, manager.revision)
+    registry.async_update_entity(lamp.entity_id, new_entity_id="light.renamed")
+    await hass.async_block_till_done()
+    snapshot = manager.snapshot()
+    assert snapshot["revision"] == manager.revision
+    assert {hint["kind"] for hint in snapshot["hints"]} == {
+        "without_area",
+        "entity_missing",
+        "contact_missing",
+    }
+    changed = snapshot["house"]
+    assert changed["plans"][0]["items"][0]["entity"] == "light.renamed"
+    assert changed["areas"]["gone"]["lights"] == [
+        {"entity": "light.renamed", "name": "light.lamp"}
+    ]
+    await advance(hass, freezer, 1)
+    store = HouseStore(hass)
+    await store.async_load()
+    assert store.house == changed
+
+
+async def test_a_damaged_house_is_put_aside(hass, hass_storage, caplog):
+    damaged = {"plugins": ["unknown"]}
+    hass_storage[KEY] = {"version": 1, "key": KEY, "data": damaged}
+    store = HouseStore(hass)
+    await store.async_load()
+    assert store.house == empty_house()
+    assert hass_storage[INVALID]["data"] == damaged
+    assert "put aside" in caplog.text
+
+
+async def test_only_what_matters_is_reported(hass, manager):
+    house = empty_house()
+    office = ar.async_get(hass).async_create("Office")
+    hass.states.async_set("light.desk", "on")
+    house["areas"] = {office.id: {"lights": [{"entity": "light.desk"}]}}
+    house["openings"] = [{"id": "door", "kind": "door", "area": office.id}]
+    manager.save(house, manager.revision)
+    assert manager.snapshot()["hints"] == []
+    house["plans"] = [plan_with(office.id)]
+    manager.save(house, manager.revision)
+    assert [hint["kind"] for hint in manager.snapshot()["hints"]] == [
+        "light_not_placed"
+    ]
+
+
+def plan_with(area):
+    room = {"x": 0, "y": 0, "width": 4, "height": 4, "is_outdoors": False}
+    rooms = [{"id": "room", "area": area, **room}]
+    return {"id": "plan", "name": "Plan", "floor": None, "rooms": rooms, "items": []}
+
+
+def entity(hass, key):
+    domain = "binary_sensor" if key.endswith("_occupied") else "sensor"
+    return er.async_get(hass).async_get_entity_id(domain, DOMAIN, "area_" + key)
+
+
+def state(hass, key):
+    return hass.states.get(entity(hass, key)).state
+
+
+async def test_live_devices(hass, manager, loaded):
+    registry = ar.async_get(hass)
+    office = registry.async_create("Office")
+    registry.async_create("Empty")
+    hass.states.async_set("light.desk", "on")
+    hass.states.async_set("binary_sensor.window", "off")
+    house = empty_house()
+    house["areas"][office.id] = {"lights": [{"entity": "light.desk"}]}
+    house["openings"] = [
+        {
+            "id": "window",
+            "kind": "window",
+            "area": office.id,
+            "contact": "binary_sensor.window",
+        }
+    ]
+    manager.save(house, manager.revision)
+    await hass.async_block_till_done()
+    devices = dr.async_get(hass)
+    [device] = dr.async_entries_for_config_entry(devices, loaded.entry_id)
+    assert device.identifiers == {(DOMAIN, "area_office")}
+    assert device.entry_type == dr.DeviceEntryType.SERVICE
+    assert device.area_id == office.id
+    assert device.name == office.name
+    assert state(hass, "office_lights_on") == "1"
+    assert state(hass, "office_openings_open") == "0"
+    hass.states.async_set("binary_sensor.window", "on")
+    hass.states.async_set("light.desk", "off")
+    registry.async_update(office.id, name="Study")
+    await hass.async_block_till_done()
+    assert state(hass, "office_lights_on") == "0"
+    assert state(hass, "office_openings_open") == "1"
+    assert devices.async_get(device.id).name == "Study"
+    house["plugins"].remove("lights")
+    manager.save(house, manager.revision)
+    await hass.async_block_till_done()
+    assert entity(hass, "office_lights_on") is None
+    assert state(hass, "office_openings_open") == "1"
+    manager.save(empty_house(), manager.revision)
+    await hass.async_block_till_done()
+    assert not dr.async_entries_for_config_entry(devices, loaded.entry_id)
+    assert not er.async_entries_for_config_entry(er.async_get(hass), loaded.entry_id)
+
+
+async def test_group_means_and_occupancy(hass, manager, freezer):
+    house = empty_house()
+    for name, value, delay in (("Office", 20, 1), ("Bath", 24, 5)):
+        key = name.lower()
+        temp = f"sensor.{key}_temp"
+        humidity = f"sensor.{key}_humidity"
+        hass.states.async_set(
+            temp,
+            str(value),
+            {"device_class": "temperature", "unit_of_measurement": "°C"},
+        )
+        hass.states.async_set(
+            humidity,
+            str(value * 2),
+            {"device_class": "humidity", "unit_of_measurement": "%"},
+        )
+        ar.async_get(hass).async_create(
+            name, temperature_entity_id=temp, humidity_entity_id=humidity
+        )
+        house["areas"][key] = {
+            "presence": {"sensors": [f"media_player.{key}"], "clear_after": delay}
+        }
+    house["groups"] = [group()]
+    manager.save(house, manager.revision)
+    await hass.async_block_till_done()
+    assert float(state(hass, "suite_temperature")) == 22
+    assert float(state(hass, "suite_humidity")) == 44
+    hass.states.async_set("sensor.bath_temp", "unavailable")
+    hass.states.async_set("media_player.office", "playing")
+    await hass.async_block_till_done()
+    assert float(state(hass, "suite_temperature")) == 20
+    assert state(hass, "suite_occupied") == "on"
+    assert state(hass, "bath_occupied") == "off"
+    hass.states.async_set("media_player.office", "off")
+    await hass.async_block_till_done()
+    await advance(hass, freezer, 2)
+    assert state(hass, "suite_occupied") == "off"
+    hass.states.async_set("media_player.bath", "home")
+    await hass.async_block_till_done()
+    assert state(hass, "suite_occupied") == "on"
+
+
+@pytest.mark.parametrize("active", [True, False])
+async def test_restart_counts_time_offline(hass, manager, loaded, freezer, active):
+    ar.async_get(hass).async_create("Office")
+    house = empty_house()
+    house["areas"]["office"] = {"presence": {"sensors": ["binary_sensor.motion"]}}
+    hass.states.async_set("binary_sensor.motion", "on")
+    manager.save(house, manager.revision)
+    await hass.async_block_till_done()
+    if not active:
+        hass.states.async_set("binary_sensor.motion", "off")
+        await hass.async_block_till_done()
+    await advance(hass, freezer, 2)
+    assert state(hass, "office_occupied") == "on"
+    await restore_state.async_get(hass).async_dump_states()
+    assert await hass.config_entries.async_unload(loaded.entry_id)
+    hass.states.async_set("binary_sensor.motion", "off")
+    await advance(hass, freezer, 2)
+    await async_mock_load_restore_state_from_storage(hass)
+    assert await hass.config_entries.async_setup(loaded.entry_id)
+    await hass.async_block_till_done()
+    assert state(hass, "office_occupied") == "on"
+    await advance(hass, freezer, 2)
+    assert state(hass, "office_occupied") == ("on" if active else "off")
+    await advance(hass, freezer, 2)
+    assert state(hass, "office_occupied") == "off"
+    assert (
+        len(er.async_entries_for_config_entry(er.async_get(hass), loaded.entry_id)) == 1
+    )
+
+
+async def test_self_references(hass, manager):
+    ar.async_get(hass).async_create("Office")
+    house = empty_house()
+    house["areas"]["office"] = {"presence": {"sensors": ["binary_sensor.motion"]}}
+    manager.save(house, manager.revision)
+    await hass.async_block_till_done()
+    own = entity(hass, "office_occupied")
+    assert own
+    assert not manager.suggest("office")
+    house["areas"]["office"]["presence"]["sensors"] = [own]
+    manager.save(house, manager.revision)
+    await hass.async_block_till_done()
+    assert entity(hass, "office_occupied") is None
+
+
+async def test_commands(hass, hass_ws_client, manager):
+    subscriber = await hass_ws_client(hass)
+    await subscriber.send_json_auto_id({"type": PREFIX + "subscribe"})
+    assert (await subscriber.receive_json())["success"]
+    assert (await subscriber.receive_json())["event"] == manager.snapshot()
+    floor = fr.async_get(hass).async_create("Ground", level=0)
+    area = ar.async_get(hass).async_create("Office", floor_id=floor.floor_id)
+    snapshot = (await subscriber.receive_json())["event"]
+    assert snapshot["areas"][0]["floor"] == floor.floor_id
+    assert snapshot["floors"][0]["level"] == 0
+    registry = er.async_get(hass)
+    lamp = registry.async_get_or_create(
+        "light", "test", "lamp", suggested_object_id="lamp"
+    )
+    registry.async_update_entity(lamp.entity_id, area_id=area.id)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": PREFIX + "suggest", "area": area.id})
+    assert (await client.receive_json())["result"] == {
+        "lights": [{"entity": lamp.entity_id}]
+    }
+    save = {
+        "type": PREFIX + "save",
+        "revision": snapshot["revision"],
+        "house": {**empty_house(), "alarm": "alarm_control_panel.home"},
+    }
+    await client.send_json_auto_id(save)
+    assert (await client.receive_json())["result"] == {"revision": manager.revision}
+    assert (await subscriber.receive_json())["event"]["revision"] == manager.revision
+    await client.send_json_auto_id(save)
+    assert (await client.receive_json())["error"]["code"] == "conflict"
+    await client.send_json_auto_id({**save, "revision": manager.revision, "house": {}})
+    response = await client.receive_json()
+    assert response["error"]["code"] == "invalid"
+    assert response["error"]["message"]
+
+
+async def test_admin_only(hass, loaded, hass_ws_client, hass_read_only_access_token):
+    client = await hass_ws_client(hass, hass_read_only_access_token)
+    for command, args in (
+        ("subscribe", {}),
+        ("save", {"house": {}, "revision": 0}),
+        ("suggest", {"area": "office"}),
+    ):
+        await client.send_json_auto_id({"type": PREFIX + command, **args})
+        assert (await client.receive_json())["error"]["code"] == "unauthorized"
+
+
+async def test_rebind_and_reload(hass, manager, loaded):
+    registry = ar.async_get(hass)
+    office = registry.async_create("Office")
+    house = empty_house()
+    house["areas"]["office"] = {"lights": [{"entity": "light.first"}]}
+    manager.save(house, manager.revision)
+    await hass.async_block_till_done()
+    original = entity(hass, "office_lights_on")
+    house["areas"]["office"]["lights"] = [{"entity": "light.second"}]
+    manager.save(house, manager.revision)
+    hass.states.async_set("light.first", "on")
+    await hass.async_block_till_done()
+    assert state(hass, "office_lights_on") == "0"
+    assert await hass.config_entries.async_reload(loaded.entry_id)
+    hass.states.async_set("light.second", "on")
+    await hass.async_block_till_done()
+    assert state(hass, "office_lights_on") == "1"
+    assert entity(hass, "office_lights_on") == original
+    assert (
+        len(er.async_entries_for_config_entry(er.async_get(hass), loaded.entry_id)) == 1
+    )
+    registry.async_delete(office.id)
+    await hass.async_block_till_done()
+    assert entity(hass, "office_lights_on") is None
+    assert manager.snapshot()["house"] == house
+    registry.async_create("Office")
+    await hass.async_block_till_done()
+    assert state(hass, "office_lights_on") == "1"
+
+
+async def test_save_again_before_platform_adds_the_entity(hass, manager, loaded):
+    ar.async_get(hass).async_create("Office")
+    house = empty_house()
+    house["areas"]["office"] = {"lights": [{"entity": "light.desk"}]}
+    manager.save(house, manager.revision)
+    manager.save(empty_house(), manager.revision)
+    await hass.async_block_till_done()
+    assert not er.async_entries_for_config_entry(er.async_get(hass), loaded.entry_id)
+    assert not dr.async_entries_for_config_entry(dr.async_get(hass), loaded.entry_id)
+
+
+async def test_device_assignment_updates_hints(hass, manager, loaded):
+    office = ar.async_get(hass).async_create("Office")
+    registry = dr.async_get(hass)
+    device = registry.async_get_or_create(
+        config_entry_id=loaded.entry_id, identifiers={("test", "office")}
+    )
+    lamp = er.async_get(hass).async_get_or_create(
+        "light", "test", "lamp", device_id=device.id, config_entry=loaded
+    )
+    house = empty_house()
+    house["areas"]["office"] = {"lights": [{"entity": lamp.entity_id}]}
+    house["plans"] = [plan_with("office")]
+    manager.save(house, manager.revision)
+    await hass.async_block_till_done()
+    assert {hint["kind"] for hint in manager.snapshot()["hints"]} == {
+        "without_area",
+        "light_not_placed",
+    }
+    changes = []
+    stop = manager.listen(lambda: changes.append(manager.snapshot()))
+    registry.async_update_device(device.id, area_id=office.id)
+    await hass.async_block_till_done()
+    stop()
+    [snapshot] = changes
+    assert [hint["kind"] for hint in snapshot["hints"]] == ["light_not_placed"]
+    assert manager.suggest(office.id) == {"lights": [{"entity": lamp.entity_id}]}
+
+
+def test_schedules_check_nested_rows():
+    house = empty_house()
+    row = {
+        "target": None,
+        "except_areas": ["missing"],
+        "week": [
+            {
+                "days": [0, 1],
+                "parts": [
+                    {
+                        "begin": {
+                            "at": 360,
+                            "sun": "sunrise",
+                            "offset": 15,
+                            "not_before": 330,
+                        },
+                        "end": {"at": 1440},
+                        "value": "comfort",
+                    }
+                ],
+            }
+        ],
+    }
+    house["schedules"] = [{**OVERRIDE, "rows": {"heating": [row]}}, NORMAL]
+    assert checked_house(house) == house
+    row["week"][0]["parts"][0]["end"]["at"] = 1441
+    with pytest.raises(probatio.Invalid, match="at"):
+        checked_house(house)
+
+
+async def test_suggest_presence_and_respect_disabled_plugins(hass, manager):
+    area = ar.async_get(hass).async_create("Office")
+    registry = er.async_get(hass)
+    motion = registry.async_get_or_create(
+        "binary_sensor", "test", "motion", original_device_class="motion"
+    )
+    registry.async_update_entity(motion.entity_id, area_id=area.id)
+    assert manager.suggest(area.id) == {"presence": {"sensors": [motion.entity_id]}}
+    house = empty_house()
+    house["plugins"].remove("presence")
+    manager.save(house, manager.revision)
+    assert not manager.suggest(area.id)
+
+
+async def test_occupancy_uses_the_most_recent_signal(hass, manager, freezer):
+    ar.async_get(hass).async_create("Office")
+    house = empty_house()
+    house["areas"]["office"] = {
+        "presence": {"sensors": ["binary_sensor.motion", "person.guest"]}
+    }
+    manager.save(house, manager.revision)
+    await hass.async_block_till_done()
+    for source, value in (("binary_sensor.motion", "on"), ("person.guest", "home")):
+        hass.states.async_set(source, value)
+        await hass.async_block_till_done()
+        hass.states.async_set(source, "off")
+        await hass.async_block_till_done()
+        await advance(hass, freezer, 4)
+        assert state(hass, "office_occupied") == "on"
+    await advance(hass, freezer, 2)
+    assert state(hass, "office_occupied") == "off"
+
+
+async def test_import_without_chauffage(hass, manager, hass_ws_client):
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "room_panels/areas/schedules/import"})
+    answer = await client.receive_json()
+    assert answer["error"]["code"] == "not_found"

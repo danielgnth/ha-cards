@@ -49,6 +49,11 @@ export class CameraTile extends RoomElement {
         color: var(--rp-text-muted);
         --rp-icon-size: 32px;
       }
+      .name rp-icon {
+        --rp-icon-size: 1em;
+        margin-right: 4px;
+        vertical-align: middle;
+      }
       .name {
         position: absolute;
         right: 0;
@@ -114,7 +119,7 @@ export class CameraTile extends RoomElement {
             ? html`<span class="missing"><rp-icon .path=${mdiCctvOff}></rp-icon></span>`
             : nothing
         }
-        <span class="name">${name}</span>
+        <span class="name" style=${this.camera.accent ? `color:${this.camera.accent}` : nothing}>${this.camera.icon ? html`<rp-icon .path=${this.camera.icon}></rp-icon>` : nothing}${name}</span>
         <rp-ripple></rp-ripple>
       </button>
     `;

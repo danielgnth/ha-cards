@@ -8,7 +8,7 @@ import type { EditorTexts } from "./texts";
 import "./shared-fields";
 
 /** Next to each other as in a room. */
-const LAYOUT: readonly Group[] = ["layout", "spacing", "sizes", "clock"];
+const LAYOUT: readonly Group[] = ["spacing", "sizes", "clock"];
 const CARDS: readonly Group[] = ["climate_presets", "tabs", "notifications"];
 
 /** The settings for all rooms. Fires `defaults-changed` with all of them. */

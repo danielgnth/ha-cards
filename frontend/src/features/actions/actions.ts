@@ -1,7 +1,8 @@
 import { mdiGestureTapButton } from "@mdi/js";
 import { css, html, type TemplateResult } from "lit";
-import { customElement } from "lit/decorators.js";
+import { customElement, property } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
+import type { RoomSection } from "#domain";
 import { RoomElement } from "#session";
 import { evenRows } from "#ui";
 import "./action-tile";
@@ -9,6 +10,7 @@ import "./action-tile";
 /** Buttons that run or switch something, in the room or the whole house. */
 @customElement("rp-actions")
 export class Actions extends RoomElement {
+  @property({ attribute: false }) section!: Extract<RoomSection, { kind: "actions" }>;
   static override styles = css`
     :host {
       display: block;
@@ -30,19 +32,19 @@ export class Actions extends RoomElement {
   }
 
   protected override render(): TemplateResult {
-    const { room, localize } = this.session;
+    const { localize } = this.session;
     // A tile shows that its action is done, so it must not become that of another one.
     return html`
-      <rp-section .icon=${mdiGestureTapButton} .heading=${localize.text("actions.title")}>
-        <div class="actions" style=${evenRows(room.actions.length + room.house_actions.length)}>
+      <rp-section .icon=${mdiGestureTapButton} .heading=${this.section.name ?? localize.text("actions.title")}>
+        <div class="actions" style=${evenRows(this.section.actions.length + this.section.house_actions.length)}>
           ${repeat(
-            room.actions,
+            this.section.actions,
             ({ entity }) => entity,
             (action) =>
               html`<rp-action-tile .session=${this.session} .action=${action}></rp-action-tile>`,
           )}
           ${repeat(
-            room.house_actions,
+            this.section.house_actions,
             ({ key }) => key,
             (action) =>
               html`<rp-action-tile

@@ -13,7 +13,6 @@ import "./list";
 
 type FieldName = keyof DraftItem | keyof DraftDoorbell;
 
-const NAME: readonly Field<FieldName>[] = [textField("name", "item_name")];
 export const NAME_ICON = [
   textField("name", "item_name"),
   { ...field("icon", { icon: {} }), context: { icon_entity: "entity" } },
@@ -31,12 +30,18 @@ interface ItemKind {
 
 /** All lists of entities there are, by what they are for. */
 const KINDS = {
+  climate: { domain: ["climate"], add: "climate", fields: NAME_ICON, hasColor: true },
   scenes: { domain: ["scene"], add: "add_scene", fields: NAME_ICON, hasColor: true },
-  lights: { domain: LIGHT_DOMAINS, add: "add_light", fields: NAME_ICON },
-  covers: { domain: ["cover"], add: "add_cover", fields: NAME },
-  cover_actions: { domain: TRIGGER_DOMAINS, add: "add_cover_action", fields: NAME_ICON },
+  lights: { domain: LIGHT_DOMAINS, add: "add_light", fields: NAME_ICON, hasColor: true },
+  covers: { domain: ["cover"], add: "add_cover", fields: NAME_ICON, hasColor: true },
+  cover_actions: {
+    domain: TRIGGER_DOMAINS,
+    add: "add_cover_action",
+    fields: NAME_ICON,
+    hasColor: true,
+  },
   actions: { domain: ACTION_DOMAINS, add: "add_action", fields: NAME_ICON, hasColor: true },
-  cameras: { domain: ["camera"], add: "add_camera", fields: NAME },
+  cameras: { domain: ["camera"], add: "add_camera", fields: NAME_ICON, hasColor: true },
   doorbells: {
     domain: DOORBELL_DOMAINS,
     add: "add_doorbell",
@@ -95,9 +100,13 @@ export class EditorItems extends LitElement {
     `;
   }
 
+  private get colorKey(): "color" | "accent" {
+    return this.kind === "scenes" || this.kind === "actions" ? "color" : "accent";
+  }
+
   private rowOf(item: DraftItem | DraftDoorbell): ListRow {
     const { entity, name } = item;
-    const color = "color" in item ? item.color : undefined;
+    const color = (item as DraftItem)[this.colorKey];
     return {
       key: entity,
       title: name || this.hass.states[entity]?.attributes.friendly_name || entity,
@@ -121,7 +130,7 @@ export class EditorItems extends LitElement {
           hasColor
             ? html`<rp-editor-color
                 .texts=${this.texts}
-                .value=${"color" in item ? item.color : undefined}
+                .value=${(item as DraftItem)[this.colorKey]}
                 @color-selected=${this.changeColor}
               ></rp-editor-color>`
             : nothing
@@ -144,8 +153,8 @@ export class EditorItems extends LitElement {
   }
 
   private changeColor({ detail }: CustomEvent<Color | undefined>): void {
-    this.replace(({ color: _, ...item }: DraftItem) =>
-      detail ? { ...item, color: detail } : item,
+    this.replace(({ [this.colorKey]: _, ...item }: DraftItem) =>
+      detail ? { ...item, [this.colorKey]: detail } : item,
     );
   }
 

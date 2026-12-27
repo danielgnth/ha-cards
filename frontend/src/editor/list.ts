@@ -19,6 +19,7 @@ export interface ListRow {
   /** Unique in this list, and in all lists of the same `group`. */
   readonly key: string;
   readonly title: string;
+  readonly icon?: string;
   readonly subtitle?: string | undefined;
   /** Any CSS color. */
   readonly color?: string | undefined;
@@ -89,6 +90,11 @@ export class EditorList extends LitElement {
         flex: 1;
         min-width: 96px;
         font-weight: 500;
+      }
+      .handle > rp-icon.kind {
+        color: var(--primary-color);
+        margin-right: 4px;
+        --rp-icon-size: 20px;
       }
       .dot {
         flex: none;
@@ -200,7 +206,7 @@ export class EditorList extends LitElement {
 
   private renderRow(row: ListRow, index: number): TemplateResult {
     const { key } = row;
-    const isBare = this.details === "always" && this.rows.length === 1;
+    const isBare = this.details === "always" && this.rows.length === 1 && !this.group;
     const isOpen = this.details === "always" || (this.details === "toggle" && this.open === key);
     return html`
       <li class=${isBare ? "bare" : ""} data-key=${key} .sortableData=${key}>
@@ -214,6 +220,7 @@ export class EditorList extends LitElement {
     const grip = html`<rp-icon .path=${mdiDragVertical}></rp-icon>`;
     const { color, key, subtitle, title } = row;
     const text = html`
+      ${row.icon ? html`<rp-icon class="kind" .path=${row.icon}></rp-icon>` : nothing}
       ${color ? html`<span class="dot" style="background:${color}"></span>` : nothing}
       <span>
         <span class="title">${title}</span>

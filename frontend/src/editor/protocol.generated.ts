@@ -1,6 +1,6 @@
 /** Generated from `custom_components/room_panels/drafts.py`. Run `pnpm generate`. */
 
-import type { HouseActionKey, LightShape, PlanTap, RoomLayout, ShapeKind, StatusCheck } from "#domain";
+import type { Column, HouseActionKey, PlanTap, Section, StatusCheck } from "#domain";
 
 /** What a button for an action can run or switch. */
 export const ACTION_DOMAINS = [
@@ -60,6 +60,8 @@ export interface DraftItem extends _Item {
   readonly name?: string;
   readonly icon?: string;
   readonly color?: readonly [number, number, number];
+  /** Foreground of an icon or label. Color is the background of an action. */
+  readonly accent?: readonly [number, number, number];
 }
 
 /** Something that tells when somebody is at the door. */
@@ -70,66 +72,88 @@ export interface DraftDoorbell extends _Item {
   readonly camera?: string;
 }
 
-/** One section for lights. */
-export interface DraftLighting {
+export type Visibility = "always" | "occupied" | "in_use" | "dark" | "time" | "state";
+
+export const VISIBILITIES = [
+  "always",
+  "occupied",
+  "in_use",
+  "dark",
+  "time",
+  "state",
+] as const;
+
+interface _Section {
+  readonly id: string;
+  readonly kind: Section;
+  readonly column: Column;
+}
+
+/** An ordered selection from areas, followed by any remaining area items. */
+export interface DraftSection extends _Section {
   readonly name?: string;
-  readonly lights?: readonly DraftItem[];
+  readonly areas?: readonly string[];
+  readonly items?: readonly DraftItem[];
+  readonly hidden?: readonly string[];
   readonly lights_buttons?: boolean;
   readonly lights_collapsed?: boolean;
-}
-
-interface _Box {
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-/** A rectangle on a floor plan, in cells of its grid. */
-export interface DraftShape extends _Box {
-  readonly kind?: ShapeKind;
-  readonly name?: string;
-  readonly icon?: string;
-  readonly action?: string;
-}
-
-interface _Point {
-  readonly x: number;
-  readonly y: number;
-}
-
-/** A light where it is on a floor plan. */
-export interface DraftPlanLight extends _Item, _Point {
-  readonly name?: string;
-  readonly icon?: string;
-  readonly shape?: LightShape;
-  readonly reach?: number;
-  readonly angle?: number;
-  readonly direction?: number;
-}
-
-/** A garden, a room or a floor from above. */
-export interface DraftPlan {
-  readonly name?: string;
-  readonly tap?: PlanTap;
-  readonly shapes?: readonly DraftShape[];
-  readonly lights?: readonly DraftPlanLight[];
-}
-
-/** One section for heating. */
-export interface DraftHeating {
-  readonly name?: string;
-  readonly climate?: string;
+  readonly covers_buttons?: boolean;
+  readonly covers_collapsed?: boolean;
+  readonly cover_targets?: readonly string[];
+  readonly cover_actions?: readonly DraftItem[];
   readonly climate_target?: boolean;
   readonly temperature?: string;
   readonly humidity?: string;
+  readonly sensor_area?: string;
+  readonly house_actions?: readonly HouseActionKey[];
+  readonly status?: readonly StatusCheck[];
+  readonly battery_below?: number;
+  readonly status_ignored?: readonly string[];
+  readonly plan?: string;
+  readonly outdoors?: boolean;
+  readonly tap?: PlanTap;
+  readonly when?: Visibility;
+  readonly inverted?: boolean;
+  readonly condition_area?: string;
+  readonly entity?: string;
+  readonly state?: string;
+  readonly start?: string;
+  readonly end?: string;
+}
+
+interface _SectionSource {
+  readonly id: string;
+  readonly name: string;
+  readonly icon: string | null;
+  readonly items: Readonly<Partial<Record<Section, readonly DraftItem[]>>>;
+  readonly temperature: string | null;
+  readonly humidity: string | null;
+}
+
+/** Area or group available to the section picker. */
+export interface SectionSource extends _SectionSource {
+  /** Member areas when a heating group expands into per-area blocks. */
+  readonly members?: readonly string[];
+}
+
+/** Views available on one plan. */
+export interface PlanSource {
+  readonly id: string;
+  readonly name: string;
+  readonly areas: readonly string[];
+  readonly outdoors: boolean;
+}
+
+/** Content available to the panel editor. */
+export interface Sources {
+  readonly areas: readonly SectionSource[];
+  readonly plans: readonly PlanSource[];
 }
 
 /** What can be set for all rooms. A room without one of these follows that. */
 export interface SharedConfig {
   readonly language?: Language;
   readonly clock?: boolean;
-  readonly layout?: RoomLayout;
   readonly section_spacing?: number;
   readonly top_spacing?: number;
   readonly popup_spacing?: number;
@@ -154,7 +178,6 @@ export interface SharedConfig {
 export const SHARED_GROUPS = {
   language: ["language"],
   clock: ["clock"],
-  layout: ["layout"],
   spacing: ["section_spacing", "top_spacing", "popup_spacing"],
   sizes: ["button_size", "tab_size"],
   climate_presets: ["climate_presets"],
@@ -170,22 +193,9 @@ export interface RoomConfig extends SharedConfig {
   readonly icon?: string;
   readonly tab_name?: string;
   readonly show_in_sidebar?: boolean;
-  readonly scenes?: readonly DraftItem[];
-  readonly plan?: DraftPlan;
-  readonly lighting?: readonly DraftLighting[];
-  readonly covers?: readonly DraftItem[];
-  /** Removed by someone, so filling in the area does not bring them back. */
+  readonly sections?: readonly DraftSection[];
+  /** Exclusions remembered when adopting an area from a migrated room. */
   readonly ignored?: readonly string[];
-  readonly cover_targets?: readonly string[];
-  readonly cover_actions?: readonly DraftItem[];
-  readonly covers_collapsed?: boolean;
-  readonly heating?: readonly DraftHeating[];
-  readonly actions?: readonly DraftItem[];
-  readonly house_actions?: readonly HouseActionKey[];
-  readonly status?: readonly StatusCheck[];
-  readonly battery_below?: number;
-  readonly status_ignored?: readonly string[];
-  readonly cameras?: readonly DraftItem[];
   /** Speaks notifications instead of the display itself. */
   readonly media_player?: string;
 }
@@ -200,6 +210,7 @@ export interface RoomDraft {
 
 /** Everything that is stored. The answer to each change, so nobody has to ask. */
 export interface EditorSnapshot {
+  readonly sources: Sources;
   readonly rooms: readonly RoomDraft[];
   readonly defaults: SharedConfig;
 }
@@ -247,40 +258,26 @@ export const DEFAULTS = {
   RoomConfig: {
     icon: "mdi:sofa",
     show_in_sidebar: true,
-    scenes: [],
-    lighting: [],
-    covers: [],
+    sections: [],
+  },
+  DraftSection: {
+    areas: [],
+    items: [],
+    hidden: [],
+    lights_buttons: true,
+    lights_collapsed: false,
+    covers_buttons: true,
+    covers_collapsed: false,
     cover_targets: [],
     cover_actions: [],
-    covers_collapsed: false,
-    heating: [],
-    actions: [],
+    climate_target: true,
     house_actions: [],
     status: [],
     battery_below: 20,
     status_ignored: [],
-    cameras: [],
-  },
-  DraftLighting: {
-    lights: [],
-    lights_buttons: true,
-    lights_collapsed: false,
-  },
-  DraftHeating: {
-    climate_target: true,
-  },
-  DraftPlan: {
+    outdoors: false,
     tap: "light",
-    shapes: [],
-    lights: [],
+    when: "always",
+    inverted: false,
   },
-  DraftShape: {
-    kind: "room",
-  },
-  DraftPlanLight: {
-    shape: "around",
-    reach: 8,
-    angle: 70,
-    direction: 0,
-  },
-} as const satisfies { SharedConfig: Partial<SharedConfig>; RoomConfig: Partial<RoomConfig>; DraftLighting: Partial<DraftLighting>; DraftHeating: Partial<DraftHeating>; DraftPlan: Partial<DraftPlan>; DraftShape: Partial<DraftShape>; DraftPlanLight: Partial<DraftPlanLight> };
+} as const satisfies { SharedConfig: Partial<SharedConfig>; RoomConfig: Partial<RoomConfig>; DraftSection: Partial<DraftSection> };

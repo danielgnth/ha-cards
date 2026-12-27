@@ -1,10 +1,11 @@
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, query } from "lit/decorators.js";
-import { completeLayout, type Room, type Section } from "#domain";
+import { repeat } from "lit/directives/repeat.js";
+import type { Room, RoomSection } from "#domain";
+import { loadPlan } from "#features";
 import type { HomeAssistantGateway } from "#gateway";
 import { localizerFor, type MessageKey } from "#i18n";
 import { LiveElement, type RoomSession } from "#session";
-import "#features";
 import { RoomController } from "./room-controller";
 
 /** Short, because it starts only once the room is there. */
@@ -131,19 +132,27 @@ export class RoomContent extends LiveElement {
 
   private renderRoom(session: RoomSession): TemplateResult {
     const { room, localize } = session;
-    const { left, right } = completeLayout(room.layout);
-    const columns = [left, right]
-      .map((sections) => sections.filter((section) => hasContent(room, section)))
-      .filter((sections) => sections.length > 0);
+    const columns = (["left", "right"] as const)
+      .map((side) => ({
+        side,
+        sections: room.sections.filter((section) => section.column === side),
+      }))
+      .filter((column) => column.sections.length > 0);
     if (columns.length === 0) {
       return html`<p class="message">${localize.text("room.empty")}</p>`;
     }
     return html`
       <div class="columns">
-        ${columns.map(
-          (sections) => html`
+        ${repeat(
+          columns,
+          (column) => column.side,
+          ({ sections }) => html`
             <div class="column">
-              ${sections.map((section) => renderSection(section, session))}
+              ${repeat(
+                sections,
+                (section) => section.id,
+                (section) => renderSection(section, session),
+              )}
             </div>
           `,
         )}
@@ -168,47 +177,25 @@ export class RoomContent extends LiveElement {
   }
 }
 
-function hasContent(room: Room, section: Section): boolean {
-  if (section === "covers") {
-    return room.covers.length + room.cover_targets.length + room.cover_actions.length > 0;
-  }
-  if (section === "lights") return room.lighting.length > 0;
-  if (section === "plan") return Boolean(room.plan?.shapes.length || room.plan?.lights.length);
-  if (section === "climate") return room.heating.length > 0;
-  if (section === "actions") return room.actions.length + room.house_actions.length > 0;
-  if (section === "status") return room.status.checks.length > 0;
-  return room[section].length > 0;
-}
-
-function renderSection(
-  section: Section,
-  session: RoomSession,
-): TemplateResult | readonly TemplateResult[] | typeof nothing {
-  switch (section) {
-    case "scenes":
-      return html`<rp-scenes .session=${session}></rp-scenes>`;
-    case "plan": {
-      const { plan } = session.room;
-      return plan
-        ? html`<rp-light-plan .session=${session} .plan=${plan}></rp-light-plan>`
-        : nothing;
-    }
+function renderSection(section: RoomSection, session: RoomSession): TemplateResult {
+  switch (section.kind) {
+    case "plan":
+      void loadPlan();
+      return html`<rp-area-plan .session=${session} .section=${section}></rp-area-plan>`;
     case "lights":
-      return session.room.lighting.map(
-        (lighting) => html`<rp-lights .session=${session} .lighting=${lighting}></rp-lights>`,
-      );
-    case "covers":
-      return html`<rp-covers .session=${session}></rp-covers>`;
+      return html`<rp-lights .session=${session} .lighting=${section}></rp-lights>`;
     case "climate":
-      return session.room.heating.map(
-        (heating) => html`<rp-climate .session=${session} .heating=${heating}></rp-climate>`,
-      );
+      return html`<rp-climate .session=${session} .heating=${section}></rp-climate>`;
+    case "covers":
+      return html`<rp-covers .session=${session} .section=${section}></rp-covers>`;
+    case "scenes":
+      return html`<rp-scenes .session=${session} .section=${section}></rp-scenes>`;
     case "actions":
-      return html`<rp-actions .session=${session}></rp-actions>`;
+      return html`<rp-actions .session=${session} .section=${section}></rp-actions>`;
     case "status":
-      return html`<rp-status .session=${session}></rp-status>`;
+      return html`<rp-status .session=${session} .section=${section}></rp-status>`;
     case "cameras":
-      return html`<rp-cameras .session=${session}></rp-cameras>`;
+      return html`<rp-cameras .session=${session} .section=${section}></rp-cameras>`;
   }
 }
 

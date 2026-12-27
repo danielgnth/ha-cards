@@ -111,7 +111,8 @@ export class Climate extends RoomElement {
     const { hasPopup, view } = this;
     return html`
       <rp-section
-        .icon=${mdiHomeThermometer}
+        .icon=${climate?.icon ?? mdiHomeThermometer}
+        style=${climate?.accent ? `--rp-heading-color:${climate.accent}` : nothing}
         .heading=${name ?? localize.text("climate.title")}
         .opensPopup=${hasPopup}
         @heading-pressed=${this.openPopup}

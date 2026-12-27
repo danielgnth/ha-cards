@@ -5,13 +5,13 @@ from dataclasses import dataclass, fields, replace
 from functools import cache
 from typing import Any, Self, get_args, get_type_hints
 
-from .drafts import Language
+from .drafts import Language, Visibility
 from .protocol import (
+    Column,
     HouseActionKey,
-    LightShape,
+    PlanContent,
     PlanTap,
-    RoomLayout,
-    ShapeKind,
+    Section,
     StatusCheck,
 )
 
@@ -57,6 +57,7 @@ class RoomItem(_Form):
     name: str | None = None
     icon: str | None = None
     color: tuple[int, ...] | None = None
+    accent: tuple[int, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,65 +71,104 @@ class RoomDoorbell(_Form):
 
 
 @dataclass(frozen=True, slots=True)
-class RoomLighting(_Form):
-    """One section for lights."""
+class SectionConfig(_Form):
+    """A stored section. Area binding fills items and plan content on a copy."""
 
+    id: str
+    kind: Section
+    column: Column
     name: str | None = None
-    lights: tuple[RoomItem, ...] = ()
+    areas: tuple[str, ...] = ()
+    items: tuple[RoomItem, ...] = ()
+    hidden: tuple[str, ...] = ()
     lights_buttons: bool = True
     lights_collapsed: bool = False
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PlanShape(_Form):
-    """A rectangle on a floor plan."""
-
-    x: float
-    y: float
-    width: float
-    height: float
-    kind: ShapeKind = "room"
-    name: str | None = None
-    icon: str | None = None
-    action: str | None = None
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class PlanLight(RoomItem):
-    """A light where it is on a floor plan."""
-
-    x: float
-    y: float
-    shape: LightShape = "around"
-    reach: float = 8
-    angle: int = 70
-    direction: int = 0
-
-
-@dataclass(frozen=True, slots=True)
-class RoomPlan(_Form):
-    """A garden, a room or a floor from above."""
-
-    name: str | None = None
-    tap: PlanTap = "light"
-    shapes: tuple[PlanShape, ...] = ()
-    lights: tuple[PlanLight, ...] = ()
-
-
-@dataclass(frozen=True, slots=True)
-class RoomHeating(_Form):
-    """One section for heating."""
-
-    name: str | None = None
-    climate: str | None = None
+    covers_buttons: bool = True
+    covers_collapsed: bool = False
+    cover_targets: tuple[str, ...] = ()
+    cover_actions: tuple[RoomItem, ...] = ()
     climate_target: bool = True
     temperature: str | None = None
     humidity: str | None = None
+    sensor_area: str | None = None
+    house_actions: tuple[HouseActionKey, ...] = ()
+    status: tuple[StatusCheck, ...] = ()
+    battery_below: int = 20
+    status_ignored: tuple[str, ...] = ()
+    plan: str | None = None
+    outdoors: bool = False
+    tap: PlanTap = "light"
+    when: Visibility = "always"
+    inverted: bool = False
+    condition_area: str | None = None
+    entity: str | None = None
+    state: str | None = None
+    start: str | None = None
+    end: str | None = None
+    content: PlanContent | None = None
 
-    @property
-    def is_empty(self) -> bool:
-        """Return whether there is nothing to show."""
-        return not (self.climate or self.temperature or self.humidity)
+    def visible_to(self, can_read: Callable[[str], bool]) -> Self:
+        """Filter command targets as well as visible entities."""
+
+        def readable(entity: str | None) -> str | None:
+            return entity if entity and can_read(entity) else None
+
+        return replace(
+            self,
+            items=tuple(i for i in self.items if can_read(i.entity)),
+            cover_actions=tuple(i for i in self.cover_actions if can_read(i.entity)),
+            cover_targets=tuple(filter(can_read, self.cover_targets)),
+            status_ignored=tuple(filter(can_read, self.status_ignored)),
+            temperature=readable(self.temperature),
+            humidity=readable(self.humidity),
+            content=visible_plan(self.content, can_read) if self.content else None,
+        )
+
+
+def visible_plan(content: PlanContent, can_read: Callable[[str], bool]) -> PlanContent:
+    """Filter nested references without changing the house shared by other viewers."""
+    house = content["house"]
+    areas = []
+    for info in content["areas"]:
+        area = info.copy()
+        for key in ("temperature", "occupancy"):
+            if (entity := area[key]) and not can_read(entity):
+                area[key] = None
+        areas.append(area)
+    settings = house["areas"].copy()
+    for key, value in settings.items():
+        filtered = value.copy()
+        if "lights" in value:
+            filtered["lights"] = [i for i in value["lights"] if can_read(i["entity"])]
+        if (climate := value.get("heating", {}).get("climate")) and not can_read(
+            climate
+        ):
+            filtered.pop("heating", None)
+        settings[key] = filtered
+    openings = []
+    for opening in house["openings"]:
+        shown = opening.copy()
+        if "contact" in opening and not can_read(opening["contact"]):
+            shown.pop("contact")
+        if "shutter" in opening and not can_read(opening["shutter"]):
+            shown.pop("shutter")
+        openings.append(shown)
+    plan = house["plans"][0]
+    return {
+        **content,
+        "areas": areas,
+        "house": {
+            **house,
+            "areas": settings,
+            "openings": openings,
+            "alarm": house["alarm"]
+            if house["alarm"] and can_read(house["alarm"])
+            else None,
+            "plans": [
+                {**plan, "items": [i for i in plan["items"] if can_read(i["entity"])]}
+            ],
+        },
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,27 +185,13 @@ class RoomConfig(_Form):
     area: str | None = None
     language: Language = "system"
     clock: bool = False
-    layout: RoomLayout | None = None
     section_spacing: int = 12
     top_spacing: int = 4
     popup_spacing: int = 24
     button_size: int = 32
     tab_size: int = 36
-    scenes: tuple[RoomItem, ...] = ()
-    plan: RoomPlan | None = None
-    lighting: tuple[RoomLighting, ...] = ()
-    covers: tuple[RoomItem, ...] = ()
-    cover_targets: tuple[str, ...] = ()
-    cover_actions: tuple[RoomItem, ...] = ()
-    covers_collapsed: bool = False
-    heating: tuple[RoomHeating, ...] = ()
+    sections: tuple[SectionConfig, ...] = ()
     climate_presets: tuple[str, ...] = ()
-    actions: tuple[RoomItem, ...] = ()
-    house_actions: tuple[HouseActionKey, ...] = ()
-    status: tuple[StatusCheck, ...] = ()
-    battery_below: int = 20
-    status_ignored: tuple[str, ...] = ()
-    cameras: tuple[RoomItem, ...] = ()
     openings_after: int = 0
     openings_ignored: tuple[str, ...] = ()
     doorbells: tuple[RoomDoorbell, ...] = ()
@@ -180,69 +206,71 @@ class RoomConfig(_Form):
     @classmethod
     def from_config(cls, slug: str, name: str, config: Mapping[str, Any]) -> Self:
         """Create a room from what is stored, on top of the global settings."""
-        room = cls.from_form(config, slug=slug, name=name)
-        # Without others, "open all" moves the covers that are shown.
-        shown = tuple(cover.entity for cover in room.covers)
-        return replace(room, cover_targets=room.cover_targets or shown)
+        return cls.from_form(config, slug=slug, name=name)
 
     @property
     def lights(self) -> tuple[RoomItem, ...]:
-        """Return the lights of all sections, and those on the floor plan."""
-        sections = (light for section in self.lighting for light in section.lights)
-        return (*sections, *(self.plan.lights if self.plan else ()))
+        """All lights commanded by house actions."""
+        return tuple(
+            i
+            for section in self.sections
+            if section.kind in ("lights", "plan")
+            for i in section.items
+        )
+
+    @property
+    def cover_targets(self) -> tuple[str, ...]:
+        """The targets of all shutter sections."""
+        return tuple(
+            i
+            for section in self.sections
+            if section.kind in ("covers", "plan")
+            for i in section.cover_targets
+        )
+
+    @property
+    def house_actions(self) -> tuple[HouseActionKey, ...]:
+        """Actions for which the panel needs targets."""
+        return tuple(key for section in self.sections for key in section.house_actions)
 
     @property
     def items_with_icon(self) -> tuple[RoomItem, ...]:
-        """Return what is shown with an icon that can be chosen."""
-        return (*self.scenes, *self.lights, *self.cover_actions, *self.actions)
+        """Entities that use a custom icon."""
+        return tuple(
+            item
+            for section in self.sections
+            for item in (*section.items, *section.cover_actions)
+            if section.kind in ("lights", "plan", "scenes", "actions")
+            or item.icon
+            or item in section.cover_actions
+        )
 
     @property
     def tracked(self) -> tuple[str, ...]:
-        """Return the entities whose registration or icon is part of the setup."""
-        covers = (cover.entity for cover in self.covers)
-        icons = (item.entity for item in self.items_with_icon)
-        return tuple(sorted({*covers, *icons}))
+        """Registrations and icons that affect the setup."""
+        return tuple(
+            sorted(
+                {i.entity for i in self.items_with_icon}
+                | {
+                    i.entity
+                    for section in self.sections
+                    if section.kind == "covers"
+                    for i in section.items
+                }
+                | {
+                    i
+                    for section in self.sections
+                    if section.kind == "plan"
+                    for i in section.cover_targets
+                }
+            )
+        )
 
     def visible_to(self, can_read: Callable[[str], bool]) -> Self:
         """Return the room without anything the user has no access to."""
-
-        def items[T: RoomItem](all_items: tuple[T, ...]) -> tuple[T, ...]:
-            return tuple(item for item in all_items if can_read(item.entity))
-
-        def entity(entity_id: str | None) -> str | None:
-            return entity_id if entity_id and can_read(entity_id) else None
-
         return replace(
             self,
-            scenes=items(self.scenes),
-            plan=self.plan
-            and replace(
-                self.plan,
-                shapes=tuple(
-                    replace(shape, action=entity(shape.action))
-                    for shape in self.plan.shapes
-                ),
-                lights=items(self.plan.lights),
-            ),
-            lighting=tuple(
-                replace(section, lights=items(section.lights))
-                for section in self.lighting
-            ),
-            covers=items(self.covers),
-            cover_actions=items(self.cover_actions),
-            actions=items(self.actions),
-            cameras=items(self.cameras),
-            cover_targets=tuple(filter(can_read, self.cover_targets)),
-            status_ignored=tuple(filter(can_read, self.status_ignored)),
-            heating=tuple(
-                replace(
-                    section,
-                    climate=entity(section.climate),
-                    temperature=entity(section.temperature),
-                    humidity=entity(section.humidity),
-                )
-                for section in self.heating
-            ),
+            sections=tuple(section.visible_to(can_read) for section in self.sections),
         )
 
 

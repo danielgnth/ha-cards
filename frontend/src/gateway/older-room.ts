@@ -1,23 +1,18 @@
 import type {
+  Column,
+  HouseAction,
   PanelNotification,
   Room,
   RoomClimate,
+  RoomCover,
   RoomEntity,
   RoomHeating,
   RoomLighting,
+  RoomScene,
+  RoomSection,
+  Section,
+  StatusRequest,
 } from "#domain";
-
-/** What an integration that was not restarted since an update does not send yet. */
-const NEW_FIELDS = {
-  actions: [],
-  cameras: [],
-  cover_actions: [],
-  covers_collapsed: false,
-  house_actions: [],
-  status: { checks: [], battery_below: 0, ignored: [] },
-  plan: null,
-  tab_names: true,
-} satisfies Partial<Room>;
 
 /** From when a room could have one section only for lights and heating. */
 interface SingleSections {
@@ -30,16 +25,41 @@ interface SingleSections {
   readonly humidity?: string | null;
 }
 
-export type SentRoom = Omit<Room, keyof typeof NEW_FIELDS | "heating" | "lighting"> &
-  Partial<Room> &
-  SingleSections;
+/** Frontend files can update before the integration restarts. */
+export interface LegacyFields extends SingleSections {
+  readonly layout?: Readonly<Record<Column, readonly Section[]>> | null;
+  readonly scenes?: readonly RoomScene[];
+  readonly lighting?: readonly RoomLighting[];
+  readonly heating?: readonly RoomHeating[];
+  readonly covers?: readonly RoomCover[];
+  readonly cover_targets?: readonly string[];
+  readonly cover_actions?: readonly RoomEntity[];
+  readonly covers_collapsed?: boolean;
+  readonly actions?: readonly RoomScene[];
+  readonly house_actions?: readonly HouseAction[];
+  readonly status?: StatusRequest;
+  readonly cameras?: readonly RoomEntity[];
+}
 
-export const completeRoom = (sent: SentRoom): Room => ({
-  ...NEW_FIELDS,
-  lighting: singleLighting(sent),
-  heating: singleHeating(sent),
-  ...sent,
-});
+export type SentRoom = Omit<Room, "sections" | "tab_names"> & Partial<Room> & LegacyFields;
+export function completeRoom(sent: SentRoom): Room {
+  if (sent.sections) return { tab_names: true, ...sent, sections: sent.sections };
+  const { layout } = sent;
+  const sections: RoomSection[] = [];
+  const seen = new Set<Section>();
+  const place = (column: Column, kinds: readonly Section[]) => {
+    for (const kind of kinds) {
+      if (seen.has(kind)) continue;
+      seen.add(kind);
+      append(sections, sent, column, kind);
+    }
+  };
+  place("left", layout?.left ?? []);
+  place("right", layout?.right ?? []);
+  place("left", ["scenes", "lights", "actions"]);
+  place("right", ["covers", "climate", "status", "cameras"]);
+  return { tab_names: true, ...sent, sections };
+}
 
 export type SentNotification = Omit<PanelNotification, "volume"> & Partial<PanelNotification>;
 
@@ -57,4 +77,59 @@ function singleHeating(sent: SingleSections): readonly RoomHeating[] {
   const { climate = null, climate_target = true, temperature = null, humidity = null } = sent;
   if (!climate && !temperature && !humidity) return [];
   return [{ name: null, climate, climate_target, temperature, humidity }];
+}
+
+function append(sections: RoomSection[], sent: SentRoom, column: Column, kind: Section): void {
+  const {
+    scenes = [],
+    covers = [],
+    cover_actions = [],
+    cover_targets = [],
+    covers_collapsed = false,
+    actions = [],
+    house_actions = [],
+    status,
+    cameras = [],
+  } = sent;
+  const base = { column, name: null, id: kind };
+  switch (kind) {
+    case "lights":
+      sections.push(
+        ...(sent.lighting ?? singleLighting(sent)).map(
+          (value, index): RoomSection => ({ ...base, ...value, kind, id: `${kind}${index}` }),
+        ),
+      );
+      break;
+    case "climate":
+      sections.push(
+        ...(sent.heating ?? singleHeating(sent)).map(
+          (value, index): RoomSection => ({ ...base, ...value, kind, id: `${kind}${index}` }),
+        ),
+      );
+      break;
+    case "scenes":
+      if (scenes.length) sections.push({ ...base, kind, scenes });
+      break;
+    case "cameras":
+      if (cameras.length) sections.push({ ...base, kind, cameras });
+      break;
+    case "covers":
+      if (covers.length || cover_targets.length || cover_actions.length)
+        sections.push({
+          ...base,
+          kind,
+          covers,
+          cover_targets,
+          cover_actions,
+          covers_collapsed,
+        });
+      break;
+    case "actions":
+      if (actions.length || house_actions.length)
+        sections.push({ ...base, kind, actions, house_actions });
+      break;
+    case "status":
+      if (status?.checks.length) sections.push({ ...base, kind, status });
+      break;
+  }
 }

@@ -1,6 +1,7 @@
 import { mdiCctv } from "@mdi/js";
 import { css, html, type PropertyValues, type TemplateResult } from "lit";
-import { customElement, state } from "lit/decorators.js";
+import { customElement, property, state } from "lit/decorators.js";
+import type { RoomSection } from "#domain";
 import { RoomElement } from "#session";
 import type { CameraTile } from "./camera-tile";
 import "#ui";
@@ -9,6 +10,7 @@ import "./camera-tile";
 
 @customElement("rp-cameras")
 export class Cameras extends RoomElement {
+  @property({ attribute: false }) section!: Extract<RoomSection, { kind: "cameras" }>;
   static override styles = css`
     :host {
       display: block;
@@ -40,17 +42,17 @@ export class Cameras extends RoomElement {
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
-    const { cameras } = this.session.room;
+    const { cameras } = this.section;
     if (!cameras.some(({ entity }) => entity === this.selected)) this.selected = undefined;
   }
 
   protected override render(): TemplateResult {
-    const { room, localize } = this.session;
-    const selected = room.cameras.find(({ entity }) => entity === this.selected);
+    const { localize } = this.session;
+    const selected = this.section.cameras.find(({ entity }) => entity === this.selected);
     return html`
-      <rp-section .icon=${mdiCctv} .heading=${localize.text("camera.title")}>
+      <rp-section .icon=${mdiCctv} .heading=${this.section.name ?? localize.text("camera.title")}>
         <div class="cameras">
-          ${room.cameras.map(
+          ${this.section.cameras.map(
             (camera) =>
               html`<rp-camera-tile
                 .session=${this.session}

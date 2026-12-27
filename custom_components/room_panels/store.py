@@ -19,6 +19,7 @@ from .drafts import (
     LANGUAGES,
     SHARED_GROUPS,
     TRIGGER_DOMAINS,
+    VISIBILITIES,
     RoomConfig as RoomDraftConfig,
     RoomErrorCode,
     SharedConfig,
@@ -26,10 +27,8 @@ from .drafts import (
 from .models import RoomConfig
 from .protocol import (
     HOUSE_ACTIONS,
-    LIGHT_SHAPES,
     PLAN_TAPS,
     SECTIONS,
-    SHAPE_KINDS,
     STATUS_CHECKS,
 )
 
@@ -49,26 +48,20 @@ def _items(*domains: str, **more: Any) -> list[Any]:
     return [{probatio.Required("entity"): entity, **_optional(details)}]
 
 
-def _cells(low: int, high: int) -> Any:
-    """Return the check of something on the grid of floor plans, 24 by 19 cells."""
-    return probatio.All(probatio.Coerce(float), probatio.Range(min=low, max=high))
-
-
 def _required(fields: Mapping[str, Any]) -> dict[Any, Any]:
     return {probatio.Required(name): check for name, check in fields.items()}
 
 
 COLOR = probatio.All([cv.byte], probatio.Length(min=3, max=3))
-_ITEMS = _items(color=COLOR)
+_TIME = probatio.All(
+    probatio.Match(r"^(?:[01]\d|2[0-3]):[0-5]\d(?::00)?$"), lambda value: value[:5]
+)
+_ITEMS = _items(color=COLOR, accent=COLOR)
 
 # What can be set for all rooms. A room without one of these follows that.
 SHARED_FIELDS: dict[str, Any] = {
     "language": probatio.In(LANGUAGES),
     "clock": cv.boolean,
-    "layout": {
-        probatio.Optional("left", default=list): [probatio.In(SECTIONS)],
-        probatio.Optional("right", default=list): [probatio.In(SECTIONS)],
-    },
     "section_spacing": _number(0, 120),
     "top_spacing": _number(0, 120),
     "popup_spacing": _number(0, 120),
@@ -92,83 +85,55 @@ ROOM_FIELDS: dict[str, Any] = {
     "tab_name": cv.string,
     "icon": cv.icon,
     "show_in_sidebar": cv.boolean,
-    "scenes": _ITEMS,
-    "plan": _optional(
-        {
-            "name": cv.string,
-            "tap": probatio.In(PLAN_TAPS),
-            "shapes": [
-                {
-                    **_required(
-                        {
-                            "x": _cells(0, 24),
-                            "y": _cells(0, 19),
-                            "width": _cells(1, 24),
-                            "height": _cells(1, 19),
-                        }
-                    ),
-                    **_optional(
-                        {
-                            "kind": probatio.In(SHAPE_KINDS),
-                            "name": cv.string,
-                            "icon": cv.icon,
-                            "action": cv.entity_domain(list(TRIGGER_DOMAINS)),
-                        }
-                    ),
-                }
-            ],
-            "lights": [
-                {
-                    probatio.Required("entity"): cv.entity_domain(["light", "switch"]),
-                    **_required({"x": _cells(0, 24), "y": _cells(0, 19)}),
-                    **_optional(
-                        {
-                            "name": cv.string,
-                            "icon": cv.icon,
-                            "shape": probatio.In(LIGHT_SHAPES),
-                            "reach": _cells(2, 24),
-                            "angle": _number(10, 180),
-                            "direction": _number(0, 360),
-                        }
-                    ),
-                }
-            ],
-        }
-    ),
-    "lighting": [
-        _optional(
-            {
-                "name": cv.string,
-                "lights": _ITEMS,
-                "lights_buttons": cv.boolean,
-                "lights_collapsed": cv.boolean,
-            }
-        )
-    ],
-    "covers": _ITEMS,
-    "ignored": [cv.entity_id],
+    "media_player": cv.entity_domain("media_player"),
+}
+SECTION_FIELDS: dict[str, Any] = {
+    "areas": [cv.string],
+    "name": cv.string,
+    "items": _ITEMS,
+    "hidden": [cv.entity_id],
+    "lights_buttons": cv.boolean,
+    "lights_collapsed": cv.boolean,
+    "covers_buttons": cv.boolean,
     "cover_targets": [cv.entity_id],
-    "cover_actions": _items(*TRIGGER_DOMAINS, color=COLOR),
+    "cover_actions": _items(*TRIGGER_DOMAINS, color=COLOR, accent=COLOR),
     "covers_collapsed": cv.boolean,
-    "heating": [
-        _optional(
-            {
-                "name": cv.string,
-                "climate": cv.entity_id,
-                "climate_target": cv.boolean,
-                "temperature": cv.entity_id,
-                "humidity": cv.entity_id,
-            }
-        )
-    ],
-    "actions": _items(*ACTION_DOMAINS, color=COLOR),
+    "climate_target": cv.boolean,
+    "temperature": cv.entity_id,
+    "humidity": cv.entity_id,
+    "sensor_area": cv.string,
     "house_actions": [probatio.In(HOUSE_ACTIONS)],
     "status": [probatio.In(STATUS_CHECKS)],
     "battery_below": _number(1, 100),
     "status_ignored": [cv.entity_id],
-    "cameras": _items("camera", color=COLOR),
-    "media_player": cv.entity_domain("media_player"),
+    "plan": cv.string,
+    "outdoors": cv.boolean,
+    "tap": probatio.In(PLAN_TAPS),
+    "when": probatio.In(VISIBILITIES),
+    "inverted": cv.boolean,
+    "condition_area": cv.string,
+    "entity": cv.entity_id,
+    "state": cv.string,
+    "start": _TIME,
+    "end": _TIME,
 }
+ROOM_FIELDS.update(
+    {
+        "ignored": [cv.entity_id],
+        "sections": [
+            {
+                **_required(
+                    {
+                        "kind": probatio.In(SECTIONS),
+                        "id": cv.string,
+                        "column": probatio.In(("left", "right")),
+                    }
+                ),
+                **_optional(SECTION_FIELDS),
+            }
+        ],
+    }
+)
 
 _DEFAULTS_SCHEMA = probatio.Schema(_optional(SHARED_FIELDS))
 _ROOM_SCHEMA = probatio.Schema(_optional(ROOM_FIELDS))
@@ -211,6 +176,19 @@ def _clean(schema: probatio.Schema, config: Mapping[str, Any]) -> Any:
 def clean_config(config: Mapping[str, Any]) -> RoomDraftConfig:
     """Return the valid configuration of a room, or raise InvalidRoomError."""
     cleaned: RoomDraftConfig = _clean(_ROOM_SCHEMA, config)
+    seen = set()
+    for section in cleaned.get("sections", []):
+        if section["id"] in seen:
+            raise InvalidRoomError("invalid")
+        seen.add(section["id"])
+        domains = {"actions": ACTION_DOMAINS, "cameras": ("camera",)}.get(
+            section["kind"]
+        )
+        if domains and any(
+            item["entity"].split(".")[0] not in domains
+            for item in section.get("items", [])
+        ):
+            raise InvalidRoomError("invalid")
     return cleaned
 
 
@@ -221,7 +199,7 @@ def clean_defaults(defaults: Mapping[str, Any]) -> SharedConfig:
 
 
 def stored_defaults(entry: ConfigEntry) -> SharedConfig:
-    """Return the settings for all rooms. The layout and the voice can be missing."""
+    """Return the settings for all rooms. The voice can be missing."""
     defaults: SharedConfig = {
         **_model_defaults(),
         **entry.data.get(CONF_DEFAULTS, {}),
@@ -373,7 +351,7 @@ def async_migrate_sections(hass: HomeAssistant, entry: ConfigEntry) -> None:
 def async_migrate_subentries(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Take over rooms from before the editor, when each was a subentry."""
     # Fields that no longer exist would make the editor refuse the room.
-    known = {*ROOM_FIELDS, *chain.from_iterable(_ONLY_SECTION.values())}
+    known = {*ROOM_FIELDS, *_LEGACY, *chain.from_iterable(_ONLY_SECTION.values())}
     rooms = {
         subentry.unique_id: {
             "name": subentry.title,
@@ -385,3 +363,82 @@ def async_migrate_subentries(hass: HomeAssistant, entry: ConfigEntry) -> None:
     hass.config_entries.async_update_entry(entry, data={CONF_ROOMS: rooms}, version=2)
     for subentry_id in list(entry.subentries):
         hass.config_entries.async_remove_subentry(entry, subentry_id)
+
+
+_COLUMNS = {
+    "left": ("scenes", "lights", "actions"),
+    "right": ("covers", "climate", "status", "cameras"),
+}
+_OPTIONS = {
+    "covers": ("cover_actions", "cover_targets", "covers_collapsed"),
+    "actions": ("house_actions",),
+    "status": ("status", "status_ignored", "battery_below"),
+}
+_LEGACY = {
+    "layout",
+    "plan",
+    "lighting",
+    "heating",
+    "scenes",
+    "cameras",
+    "covers",
+    "actions",
+    *chain.from_iterable(_OPTIONS.values()),
+}
+
+
+def migrate_room(
+    room: Mapping[str, Any], default_layout: Mapping[str, Any] | None = None
+) -> dict[str, Any]:
+    """Complete the effective layout exactly as the released display did."""
+    layout = room.get("layout", default_layout) or {}
+    placed = set()
+    columns: dict[str, list[str]] = {"left": [], "right": []}
+    for side, kinds in columns.items():
+        for kind in layout.get(side, []):
+            if kind not in placed and kind in SECTIONS and kind != "plan":
+                placed.add(kind)
+                kinds.append(kind)
+    sections = []
+    for side, kinds in columns.items():
+        for kind in [*kinds, *(k for k in _COLUMNS[side] if k not in placed)]:
+            rows = _rows(room, kind)
+            for index, original in enumerate(rows):
+                row = dict(original)
+                if lights := row.pop("lights", None):
+                    row["items"] = lights
+                if climate := row.pop("climate", None):
+                    row["items"] = [{"entity": climate}]
+                if kind == "climate" and index == 0 and room.get("area"):
+                    row["sensor_area"] = room["area"]
+                sections.append(
+                    {"id": f"{kind}-{index}", "kind": kind, "column": side, **row}
+                )
+    return {**{k: v for k, v in room.items() if k not in _LEGACY}, "sections": sections}
+
+
+@callback
+def async_migrate_layout(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Materialize inherited layouts before removing the global setting."""
+    data = dict(entry.data)
+    defaults = dict(data.get(CONF_DEFAULTS, {}))
+    layout = defaults.pop("layout", None)
+    if CONF_DEFAULTS in data:
+        data[CONF_DEFAULTS] = defaults
+    data[CONF_ROOMS] = {
+        slug: migrate_room(room, layout) for slug, room in stored_rooms(entry).items()
+    }
+    hass.config_entries.async_update_entry(entry, data=data, minor_version=3)
+
+
+def _rows(room: Mapping[str, Any], kind: str) -> list[dict[str, Any]]:
+    if kind == "lights":
+        rows: list[dict[str, Any]] = room.get("lighting", [])
+    elif kind == "climate":
+        rows = room.get("heating") or ([{}] if room.get("area") else [])
+    else:
+        options = {k: room[k] for k in _OPTIONS.get(kind, ()) if k in room}
+        if kind != "status" and room.get(kind):
+            options["items"] = room[kind]
+        rows = [options] if options else []
+    return rows

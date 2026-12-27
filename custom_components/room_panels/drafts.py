@@ -8,11 +8,10 @@ or here fails a test.
 from typing import Final, Literal, TypedDict, get_args
 
 from .protocol import (
+    Column,
     HouseActionKey,
-    LightShape,
     PlanTap,
-    RoomLayout,
-    ShapeKind,
+    Section,
     StatusCheck,
 )
 
@@ -60,6 +59,8 @@ class DraftItem(_Item, total=False):
     name: str
     icon: str
     color: tuple[int, int, int]
+    accent: tuple[int, int, int]
+    """Foreground of an icon or label. Color is the background of an action."""
 
 
 class DraftDoorbell(_Item, total=False):
@@ -71,64 +72,79 @@ class DraftDoorbell(_Item, total=False):
     """Without it, the one of the same device."""
 
 
-class DraftLighting(TypedDict, total=False):
-    """One section for lights."""
+type Visibility = Literal["always", "occupied", "in_use", "dark", "time", "state"]
+VISIBILITIES: Final[tuple[Visibility, ...]] = get_args(Visibility.__value__)
+
+
+class _Section(TypedDict):
+    id: str
+    kind: Section
+    column: Column
+
+
+class DraftSection(_Section, total=False):
+    """An ordered selection from areas, followed by any remaining area items."""
 
     name: str
-    lights: list[DraftItem]
+    areas: list[str]
+    items: list[DraftItem]
+    hidden: list[str]
     lights_buttons: bool
     lights_collapsed: bool
-
-
-class _Box(TypedDict):
-    x: float
-    y: float
-    width: float
-    height: float
-
-
-class DraftShape(_Box, total=False):
-    """A rectangle on a floor plan, in cells of its grid."""
-
-    kind: ShapeKind
-    name: str
-    icon: str
-    action: str
-
-
-class _Point(TypedDict):
-    x: float
-    y: float
-
-
-class DraftPlanLight(_Item, _Point, total=False):
-    """A light where it is on a floor plan."""
-
-    name: str
-    icon: str
-    shape: LightShape
-    reach: float
-    angle: int
-    direction: int
-
-
-class DraftPlan(TypedDict, total=False):
-    """A garden, a room or a floor from above."""
-
-    name: str
-    tap: PlanTap
-    shapes: list[DraftShape]
-    lights: list[DraftPlanLight]
-
-
-class DraftHeating(TypedDict, total=False):
-    """One section for heating."""
-
-    name: str
-    climate: str
+    covers_buttons: bool
+    covers_collapsed: bool
+    cover_targets: list[str]
+    cover_actions: list[DraftItem]
     climate_target: bool
     temperature: str
     humidity: str
+    sensor_area: str
+    house_actions: list[HouseActionKey]
+    status: list[StatusCheck]
+    battery_below: int
+    status_ignored: list[str]
+    plan: str
+    outdoors: bool
+    tap: PlanTap
+    when: Visibility
+    inverted: bool
+    condition_area: str
+    entity: str
+    state: str
+    start: str
+    end: str
+
+
+class _SectionSource(TypedDict):
+    id: str
+    name: str
+    icon: str | None
+    items: dict[Section, list[DraftItem]]
+    temperature: str | None
+    humidity: str | None
+
+
+class SectionSource(_SectionSource, total=False):
+    """Area or group available to the section picker."""
+
+    members: list[str]
+    """Member areas when a heating group expands into per-area blocks."""
+
+
+class PlanSource(TypedDict):
+    """Views available on one plan."""
+
+    id: str
+    name: str
+    areas: list[str]
+    outdoors: bool
+
+
+class Sources(TypedDict):
+    """Content available to the panel editor."""
+
+    areas: list[SectionSource]
+    plans: list[PlanSource]
 
 
 class SharedConfig(TypedDict, total=False):
@@ -136,7 +152,6 @@ class SharedConfig(TypedDict, total=False):
 
     language: Language
     clock: bool
-    layout: RoomLayout
     section_spacing: int
     top_spacing: int
     popup_spacing: int
@@ -160,7 +175,6 @@ class SharedConfig(TypedDict, total=False):
 SHARED_GROUPS: Final = {
     "language": ("language",),
     "clock": ("clock",),
-    "layout": ("layout",),
     "spacing": ("section_spacing", "top_spacing", "popup_spacing"),
     "sizes": ("button_size", "tab_size"),
     "climate_presets": ("climate_presets",),
@@ -186,22 +200,9 @@ class RoomConfig(SharedConfig, total=False):
     icon: str
     tab_name: str
     show_in_sidebar: bool
-    scenes: list[DraftItem]
-    plan: DraftPlan
-    lighting: list[DraftLighting]
-    covers: list[DraftItem]
+    sections: list[DraftSection]
     ignored: list[str]
-    """Removed by someone, so filling in the area does not bring them back."""
-    cover_targets: list[str]
-    cover_actions: list[DraftItem]
-    covers_collapsed: bool
-    heating: list[DraftHeating]
-    actions: list[DraftItem]
-    house_actions: list[HouseActionKey]
-    status: list[StatusCheck]
-    battery_below: int
-    status_ignored: list[str]
-    cameras: list[DraftItem]
+    """Exclusions remembered when adopting an area from a migrated room."""
     media_player: str
     """Speaks notifications instead of the display itself."""
 
@@ -218,6 +219,7 @@ class RoomDraft(TypedDict):
 class EditorSnapshot(TypedDict):
     """Everything that is stored. The answer to each change, so nobody has to ask."""
 
+    sources: Sources
     rooms: list[RoomDraft]
     defaults: SharedConfig
 

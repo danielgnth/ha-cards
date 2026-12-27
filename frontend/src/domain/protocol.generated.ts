@@ -1,5 +1,7 @@
 /** Generated from `custom_components/room_panels/protocol.py`. Run `pnpm generate`. */
 
+import type { AreaInfo, House } from "./house.generated";
+
 /** The parts of a room, by name of their feature. */
 export type Section = "scenes" | "plan" | "lights" | "covers" | "climate" | "actions" | "status" | "cameras";
 
@@ -43,22 +45,7 @@ export const PLAN_TAPS = [
   "room",
 ] as const;
 
-/** Rooms have walls, buildings keep the light out, and areas do neither. */
-export type ShapeKind = "room" | "area" | "building";
-
-export const SHAPE_KINDS = [
-  "room",
-  "area",
-  "building",
-] as const;
-
-/** Where a light on a floor plan shines. */
-export type LightShape = "around" | "beam";
-
-export const LIGHT_SHAPES = [
-  "around",
-  "beam",
-] as const;
+export type Column = "left" | "right";
 
 /** An entity on the panel. */
 export interface RoomEntity {
@@ -67,6 +54,7 @@ export interface RoomEntity {
   readonly name: string | null;
   /** SVG path, resolved by the integration so no icon set ships to the display. */
   readonly icon: string | null;
+  readonly accent?: string;
 }
 
 /** Something to run or to switch, in a color of its own. */
@@ -84,14 +72,18 @@ export interface RoomCover extends RoomEntity {
 /** A thermostat. */
 export interface RoomClimate {
   readonly entity: string;
+  readonly icon?: string;
+  readonly accent?: string;
   /** In order. Empty means everything the thermostat supports. */
   readonly presets: readonly string[];
 }
 
-/** One section for lights. A room can have several, such as one for a corner. */
-export interface RoomLighting {
-  /** The heading. `null` just calls it lights. */
+interface _Named {
   readonly name: string | null;
+}
+
+/** One section for lights. A room can have several, such as one for a corner. */
+export interface RoomLighting extends _Named {
   readonly lights: readonly RoomEntity[];
   /** Whether there are buttons that switch all of them. */
   readonly lights_buttons: boolean;
@@ -99,47 +91,8 @@ export interface RoomLighting {
   readonly lights_collapsed: boolean;
 }
 
-/** A rectangle on a floor plan, in cells of its grid. */
-export interface PlanShape {
-  readonly kind: ShapeKind;
-  readonly name: string | null;
-  /** SVG path. */
-  readonly icon: string | null;
-  /** Runs with a tap, instead of switching the lights. */
-  readonly action: string | null;
-  readonly x: number;
-  readonly y: number;
-  readonly width: number;
-  readonly height: number;
-}
-
-/** A light where it is on a floor plan. */
-export interface PlanLight extends RoomEntity {
-  readonly x: number;
-  readonly y: number;
-  readonly shape: LightShape;
-  /** How far it shines, in cells. Walls end it earlier. */
-  readonly reach: number;
-  /** How wide a beam is, in degrees. */
-  readonly angle: number;
-  /** Of a beam, in degrees: 0 is up, 90 to the right. */
-  readonly direction: number;
-}
-
-/** A garden, a room or a floor from above. */
-export interface RoomPlan {
-  /** The heading. `null` just calls it a floor plan. */
-  readonly name: string | null;
-  readonly tap: PlanTap;
-  /** What comes later lies on top. */
-  readonly shapes: readonly PlanShape[];
-  readonly lights: readonly PlanLight[];
-}
-
 /** One section for heating. A room can have several, such as for each radiator. */
-export interface RoomHeating {
-  /** The heading. `null` just calls it heating. */
-  readonly name: string | null;
+export interface RoomHeating extends _Named {
   readonly climate: RoomClimate | null;
   /** Whether the target is shown next to the temperature. */
   readonly climate_target: boolean;
@@ -153,12 +106,6 @@ export interface HouseAction {
   readonly key: HouseActionKey;
   /** Only commanded, never shown. */
   readonly targets: readonly string[];
-}
-
-/** On narrow displays, the right column follows below the left one. */
-export interface RoomLayout {
-  readonly left: readonly Section[];
-  readonly right: readonly Section[];
 }
 
 /** Another room that can be opened from this one. */
@@ -177,6 +124,73 @@ export interface StatusRequest {
   readonly ignored: readonly string[];
 }
 
+interface _Block {
+  readonly id: string;
+  readonly column: Column;
+}
+
+/** Scene buttons. */
+export interface SceneBlock extends _Block, _Named {
+  readonly kind: "scenes";
+  readonly scenes: readonly RoomScene[];
+}
+
+/** Lights with their own heading and controls. */
+export interface LightBlock extends _Block, RoomLighting {
+  readonly kind: "lights";
+}
+
+/** Shutters and their collective controls. */
+export interface CoverBlock extends _Block, _Named {
+  readonly kind: "covers";
+  readonly covers: readonly RoomCover[];
+  readonly cover_targets: readonly string[];
+  readonly cover_actions: readonly RoomEntity[];
+  readonly covers_collapsed: boolean;
+}
+
+/** One thermostat or sensor group. */
+export interface HeatingBlock extends _Block, RoomHeating {
+  readonly kind: "climate";
+}
+
+/** Individual and whole-house buttons. */
+export interface ActionBlock extends _Block, _Named {
+  readonly kind: "actions";
+  readonly actions: readonly RoomScene[];
+  readonly house_actions: readonly HouseAction[];
+}
+
+/** A selection of checks for the house. */
+export interface StatusBlock extends _Block, _Named {
+  readonly kind: "status";
+  readonly status: StatusRequest;
+}
+
+/** Cameras to show together. */
+export interface CameraBlock extends _Block, _Named {
+  readonly kind: "cameras";
+  readonly cameras: readonly RoomEntity[];
+}
+
+/** Only the part of one floor that the panel shows. */
+export interface PlanContent {
+  readonly house: House;
+  readonly areas: readonly AreaInfo[];
+  readonly outdoors: boolean;
+}
+
+/** A floor, outdoors or one area. */
+export interface PlanBlock extends _Block, _Named {
+  readonly kind: "plan";
+  readonly tap: PlanTap;
+  readonly content: PlanContent;
+  readonly lights: readonly RoomEntity[];
+  readonly covers: readonly RoomCover[];
+}
+
+export type RoomSection = SceneBlock | LightBlock | CoverBlock | HeatingBlock | ActionBlock | StatusBlock | CameraBlock | PlanBlock;
+
 /** The whole setup of a room, except for the states of its entities. */
 export interface Room {
   readonly slug: string;
@@ -188,8 +202,6 @@ export interface Room {
   /** Changes whenever the served frontend changes. */
   readonly build: string;
   readonly clock: boolean;
-  /** `null` until someone arranges the sections. */
-  readonly layout: RoomLayout | null;
   /** Between two sections, in pixels. */
   readonly section_spacing: number;
   /** Above everything else. */
@@ -199,22 +211,7 @@ export interface Room {
   /** Height of the buttons next to headings, in pixels. The rest grows with it. */
   readonly button_size: number;
   readonly tab_size: number;
-  readonly scenes: readonly RoomScene[];
-  readonly plan: RoomPlan | null;
-  readonly lighting: readonly RoomLighting[];
-  readonly covers: readonly RoomCover[];
-  /** Driven by "open all" and "close all". */
-  readonly cover_targets: readonly string[];
-  /** Scenes, scripts, automations or buttons that move all covers in another way. */
-  readonly cover_actions: readonly RoomEntity[];
-  /** Shows the covers only after a tap on the heading. */
-  readonly covers_collapsed: boolean;
-  readonly heating: readonly RoomHeating[];
-  /** Things to run, or to switch on and off. */
-  readonly actions: readonly RoomScene[];
-  readonly house_actions: readonly HouseAction[];
-  readonly status: StatusRequest;
-  readonly cameras: readonly RoomEntity[];
+  readonly sections: readonly RoomSection[];
   /** Shown as tabs. */
   readonly links: readonly RoomLink[];
   /** Whether the tabs show names, or only icons. */

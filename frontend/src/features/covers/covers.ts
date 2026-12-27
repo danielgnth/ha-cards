@@ -1,6 +1,7 @@
 import { mdiArrowDown, mdiArrowUp, mdiWindowShutter, mdiWindowShutterOpen } from "@mdi/js";
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
-import { customElement } from "lit/decorators.js";
+import { customElement, property } from "lit/decorators.js";
+import type { RoomSection } from "#domain";
 import { type CoverCommand, displayName, type RoomCover } from "#domain";
 import { compactPopup, LazyPopup, RoomElement } from "#session";
 import type { BarButton } from "#ui";
@@ -12,6 +13,7 @@ import type { CoverDialog } from "./dialog/cover-dialog";
 
 @customElement("rp-covers")
 export class Covers extends RoomElement {
+  @property({ attribute: false }) section!: Extract<RoomSection, { kind: "covers" }>;
   static override styles = css`
     :host {
       display: block;
@@ -42,7 +44,7 @@ export class Covers extends RoomElement {
 
   /** The tiles watch their own cover. */
   protected override entityIds(): readonly string[] {
-    return this.session.room.cover_actions.map((action) => action.entity);
+    return this.section.cover_actions.map((action) => action.entity);
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
@@ -52,7 +54,7 @@ export class Covers extends RoomElement {
 
   protected override render(): TemplateResult {
     const { localize } = this.session;
-    const title = localize.text("cover.title");
+    const title = this.section.name ?? localize.text("cover.title");
     const selected = this.find(this.popup.subject);
     const { isCollapsed } = this;
     return html`
@@ -90,14 +92,14 @@ export class Covers extends RoomElement {
   }
 
   private get isCollapsed(): boolean {
-    const { covers, covers_collapsed } = this.session.room;
+    const { covers, covers_collapsed } = this.section;
     return covers_collapsed && covers.length > 0;
   }
 
   private renderCovers(): TemplateResult {
     return html`
       <div class="covers">
-        ${this.session.room.covers.map(
+        ${this.section.covers.map(
           (cover) =>
             html`<rp-cover-tile
               .session=${this.session}
@@ -113,9 +115,9 @@ export class Covers extends RoomElement {
 
   /** A single cover needs these only if its card, which has the same, is not shown. */
   private moveButtons(isCollapsed: boolean): readonly BarButton[] {
-    const { room, localize } = this.session;
-    const [shown, ...others] = room.covers;
-    const [target, ...more] = room.cover_targets;
+    const { localize } = this.session;
+    const [shown, ...others] = this.section.covers;
+    const [target, ...more] = this.section.cover_targets;
     const isSingle = others.length + more.length === 0;
     // They may move another one than is shown, such as a slower variant of it.
     const hasSame = isSingle && !isCollapsed && shown?.entity === target;
@@ -138,21 +140,22 @@ export class Covers extends RoomElement {
   }
 
   private actionButtons(): readonly BarButton[] {
-    return this.session.room.cover_actions.map((action) => ({
+    return this.section.cover_actions.map((action) => ({
       key: action.entity,
       icon: action.icon,
+      accent: action.accent,
       label: displayName(action, this.entity(action.entity)),
     }));
   }
 
   private press({ detail }: CustomEvent<string>): void {
-    const { room, actions } = this.session;
-    if (detail === "open" || detail === "close") this.send(room.cover_targets, detail);
+    const { actions } = this.session;
+    if (detail === "open" || detail === "close") this.send(this.section.cover_targets, detail);
     else void actions.activate(detail);
   }
 
   private expand(): void {
-    const [first, second] = this.session.room.covers;
+    const [first, second] = this.section.covers;
     if (second) void this.list.open(true);
     else if (first) void this.popup.open(first.entity);
   }
@@ -162,7 +165,7 @@ export class Covers extends RoomElement {
   }
 
   private find(id: string | undefined): RoomCover | undefined {
-    return this.session.room.covers.find(({ entity }) => entity === id);
+    return this.section.covers.find(({ entity }) => entity === id);
   }
 
   private command(event: CustomEvent<CoverCommand>): void {

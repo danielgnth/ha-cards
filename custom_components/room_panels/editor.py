@@ -11,7 +11,8 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 
-from .bindings import async_bind_area
+from .areas.manager import DATA_AREAS
+from .bindings import Bindings, visible_room
 from .const import DOMAIN
 from .drafts import (
     EditorSnapshot,
@@ -34,7 +35,7 @@ from .store import (
     stored_rooms,
     with_defaults,
 )
-from .suggestions import async_suggest_room
+from .suggestions import async_suggest_room, sources
 
 # Those of real rooms cannot contain a space.
 PREVIEW_SLUG = "room preview"
@@ -85,8 +86,9 @@ def _with_entry(command: _EntryCommand) -> _Command:
     return wrapper
 
 
-def _snapshot(entry: ConfigEntry) -> EditorSnapshot:
+def _snapshot(hass: HomeAssistant, entry: ConfigEntry) -> EditorSnapshot:
     return {
+        "sources": sources(hass, hass.data[DATA_AREAS].snapshot()),
         "rooms": [
             {
                 "slug": slug,
@@ -112,7 +114,7 @@ def handle_load(
     entry: ConfigEntry,
 ) -> None:
     """Return everything as it is stored."""
-    connection.send_result(msg["id"], _snapshot(entry))
+    connection.send_result(msg["id"], _snapshot(hass, entry))
 
 
 @websocket_api.websocket_command(
@@ -132,7 +134,7 @@ def handle_save_defaults(
 ) -> None:
     """Change the settings for all rooms."""
     async_save_defaults(hass, entry, msg["defaults"])
-    connection.send_result(msg["id"], _snapshot(entry))
+    connection.send_result(msg["id"], _snapshot(hass, entry))
 
 
 @websocket_api.websocket_command(
@@ -185,8 +187,10 @@ async def handle_preview(
     except InvalidRoomError as err:
         connection.send_error(msg["id"], err.reason, "Invalid room")
         return
-    room = async_bind_area(
-        hass, RoomConfig.from_config(PREVIEW_SLUG, msg["name"], config)
+    room = visible_room(
+        hass,
+        Bindings(hass).bind(RoomConfig.from_config(PREVIEW_SLUG, msg["name"], config)),
+        lambda _: True,
     )
     links = [
         link for link in registry.linked_from(room) if link.slug != msg.get("slug")
@@ -225,7 +229,7 @@ def handle_save(
 ) -> None:
     """Save a room."""
     slug = async_save_room(hass, entry, msg.get("slug"), msg["name"], msg["config"])
-    saved: SavedRoom = {**_snapshot(entry), "slug": slug}
+    saved: SavedRoom = {**_snapshot(hass, entry), "slug": slug}
     connection.send_result(msg["id"], saved)
 
 
@@ -246,7 +250,7 @@ def handle_delete(
 ) -> None:
     """Remove a room."""
     async_delete_room(hass, entry, msg["slug"])
-    connection.send_result(msg["id"], _snapshot(entry))
+    connection.send_result(msg["id"], _snapshot(hass, entry))
 
 
 async def _send_pairing_result(

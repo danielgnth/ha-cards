@@ -1,0 +1,179 @@
+"""Administrator commands for the Better Areas page."""
+
+from datetime import date
+from pathlib import Path
+from typing import Any, get_args
+
+import probatio
+
+from homeassistant.components import websocket_api as ws
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.storage import STORAGE_DIR
+
+from .chauffage import convert, load
+from .house import ScheduleKind
+from .manager import DATA_AREAS, ConflictError
+from .store import checked_house
+
+
+@callback
+def async_register_areas(hass: HomeAssistant) -> None:
+    """Register commands once, independently of entry reloads."""
+    for command in (
+        handle_subscribe,
+        handle_save,
+        handle_suggest,
+        handle_draft,
+        handle_schedules,
+        handle_preview,
+        handle_resume,
+        handle_import,
+    ):
+        ws.async_register_command(hass, command)
+
+
+@ws.websocket_command({probatio.Required("type"): "room_panels/areas/subscribe"})
+@ws.require_admin
+@callback
+def handle_subscribe(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send the house now and after changes."""
+    manager = hass.data[DATA_AREAS]
+    message_id = msg["id"]
+
+    @callback
+    def send() -> None:
+        connection.send_event(message_id, manager.snapshot())
+
+    connection.subscriptions[message_id] = manager.listen(send)
+    connection.send_result(message_id)
+    send()
+
+
+@ws.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/areas/save",
+        probatio.Required("house"): object,
+        probatio.Required("revision"): int,
+    }
+)
+@ws.require_admin
+@callback
+def handle_save(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Save only if the editor still has the current revision."""
+    try:
+        revision = hass.data[DATA_AREAS].save(msg["house"], msg["revision"])
+    except ConflictError:
+        connection.send_error(
+            msg["id"], "conflict", "The house has changed. Reload before saving."
+        )
+    except probatio.Invalid as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+    else:
+        connection.send_result(msg["id"], {"revision": revision})
+
+
+@ws.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/areas/suggest",
+        probatio.Required("area"): str,
+    }
+)
+@ws.require_admin
+@callback
+def handle_suggest(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Suggest sources for one area."""
+    connection.send_result(msg["id"], hass.data[DATA_AREAS].suggest(msg["area"]))
+
+
+@ws.websocket_command({probatio.Required("type"): "room_panels/areas/draft"})
+@ws.require_admin
+@callback
+def handle_draft(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send a house to start from."""
+    connection.send_result(msg["id"], hass.data[DATA_AREAS].draft())
+
+
+@ws.websocket_command(
+    {probatio.Required("type"): "room_panels/areas/schedules/subscribe"}
+)
+@ws.require_admin
+@callback
+def handle_schedules(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send what applies now and after each change."""
+    runner = hass.data[DATA_AREAS].schedules
+    message_id = msg["id"]
+
+    @callback
+    def send() -> None:
+        connection.send_event(message_id, runner.state)
+
+    connection.subscriptions[message_id] = runner.listen(send)
+    connection.send_result(message_id)
+    send()
+
+
+@ws.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/areas/schedules/preview",
+        probatio.Required("house"): object,
+        probatio.Optional("layers"): [str],
+        probatio.Required("day"): str,
+    }
+)
+@ws.require_admin
+@callback
+def handle_preview(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Preview an unsaved house, with its conditions or with the given layers."""
+    manager = hass.data[DATA_AREAS]
+    try:
+        day = date.fromisoformat(msg["day"])
+        house = checked_house(msg["house"])
+        result = manager.schedules.preview(house, msg.get("layers"), day)
+    except (probatio.Invalid, ValueError, OverflowError) as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+    else:
+        connection.send_result(msg["id"], result)
+
+
+@ws.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/areas/schedules/resume",
+        probatio.Required("kind"): probatio.In(get_args(ScheduleKind.__value__)),
+        probatio.Required("area"): str,
+    }
+)
+@ws.require_admin
+@callback
+def handle_resume(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Release a manual hold."""
+    hass.data[DATA_AREAS].schedules.resume(msg["kind"], msg["area"])
+    connection.send_result(msg["id"])
+
+
+@ws.websocket_command({probatio.Required("type"): "room_panels/areas/schedules/import"})
+@ws.require_admin
+@ws.async_response
+async def handle_import(
+    hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send the schedules of Chauffage. Nothing is stored."""
+    storage = Path(hass.config.path(STORAGE_DIR))
+    if (data := await hass.async_add_executor_job(load, storage)) is None:
+        connection.send_error(msg["id"], "not_found", "Chauffage is not installed")
+        return
+    house = hass.data[DATA_AREAS].snapshot()["house"]
+    connection.send_result(msg["id"], convert(data, house))

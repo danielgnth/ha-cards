@@ -1,6 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
-const PORT = 8129;
+/** Another one lets several checkouts run their tests at the same time. */
+const PORT = Number(process.env["E2E_PORT"] ?? 8129);
 
 /** Uses another Chromium than the one `playwright install` downloads. */
 const executablePath = process.env["CHROMIUM_PATH"];

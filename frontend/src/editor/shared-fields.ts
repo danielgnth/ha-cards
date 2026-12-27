@@ -1,6 +1,6 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import { CLIMATE_PRESETS, completeLayout, type RoomLayout } from "#domain";
+import { CLIMATE_PRESETS } from "#domain";
 import { entitiesField, entityField, type Field, field, sliderField, switchField } from "./fields";
 import type { Hass } from "./hass";
 import type { DraftDoorbell, RoomDraft, SharedConfig } from "./protocol.generated";
@@ -11,7 +11,7 @@ import type { EditorTexts } from "./texts";
 import "./choice";
 import "./fields";
 import "./items";
-import "./layout";
+
 import "./list";
 
 /** Groups that are nothing but a form. */
@@ -97,7 +97,7 @@ export class EditorShared extends LitElement {
   }
 
   private renderGroup(): TemplateResult {
-    const { config, group, texts } = this;
+    const { group, texts } = this;
     switch (group) {
       case "clock":
         return this.renderFields(FORMS.clock);
@@ -110,15 +110,6 @@ export class EditorShared extends LitElement {
       case "language":
         return html`${this.renderFields([this.languageField])}
           <p>${texts.language_help}</p>`;
-      case "layout":
-        return html`
-          <rp-editor-layout
-            .texts=${texts}
-            .layout=${completeLayout(config.layout)}
-            @layout-changed=${this.changeLayout}
-          ></rp-editor-layout>
-          <p>${texts.layout_help}</p>
-        `;
       case "climate_presets":
         return html`
           ${this.renderPresets()}
@@ -224,10 +215,6 @@ export class EditorShared extends LitElement {
 
   private changeFields({ detail }: CustomEvent<SharedConfig>): void {
     this.announce(detail);
-  }
-
-  private changeLayout({ detail }: CustomEvent<RoomLayout>): void {
-    this.announce({ layout: detail });
   }
 
   private changePresets({ detail }: CustomEvent<readonly string[]>): void {

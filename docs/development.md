@@ -45,6 +45,10 @@ machine in every browser, so only the browser on this machine works until you cl
 | `pnpm fix`                      | Formats and fixes what can be fixed automatically                                                                            |
 | `pnpm run package`              | Builds the archive that HACS installs                                                                                        |
 
+The browser tests use port 8129 and start a second Home Assistant on port 8130 for the restart
+test. Set `RP_RESTART_PORT` if that port is in use. Run the suite after `pnpm verify` finishes so
+both builds keep their assets until the end of their tests.
+
 ## Commits and releases
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), such as
@@ -85,8 +89,7 @@ Styles and templates lose their comments and indentation in the build (`frontend
 that outgrows its budget in `vite.config.ts` fails it.
 
 A display opens other rooms through tabs, but keeps the language of its own (`rp-room` passes it on).
-`NEW_FIELDS` in the gateway fills in what the integration does not send between an update and the
-restart, when the scripts are newer than the Python code.
+`gateway/older-room.ts` converts released payloads while the scripts are newer than the Python code.
 
 The display stays subscribed to its own room while another tab is open, because that decides about the
 tabs, the language and the notifications. `shareRooms()` in the gateway subscribes to each room once,
@@ -146,17 +149,23 @@ WebSocket connection. If that fails or takes too long, the popup shows the pictu
 
 ### Floor plans
 
-A plan is a few rectangles and lights on a grid of 24 by 19 cells, which fits the smallest display.
-`domain/plan.ts` works out from them where the light of each lamp ends, with rays to the next wall, and
-which part of the plan belongs to a tap on it. `rp-plan-view` does that once per plan. Afterwards a
-change of a light only changes an opacity and a color, because how the light fades is a CSS mask.
+The plan is a view of a floor in Better Areas. `bindings.py` projects the rooms, placed lights,
+openings and area metadata before `visible_to()` filters nested references. A plan never carries
+schedules or the rest of the house. The display loads `rp-area-plan` and `#floorplan` dynamically.
+Each light binding watches its own entity, so only its glow and button update with its state.
 
-Everything is placed in percent of the plan, so nothing has to be measured. The areas to tap are
-buttons with a `clip-path`, which browsers respect for touches: near to two lights, the nearer one gets
-the tap without any code of ours.
+### Sections
 
-The canvas of the editor is the same `rp-plan-view`, through `rp-plan-drawing` of the `room` module. Only
-the handles are its own. `editor/plan-draft.ts` has what dragging them does, as plain functions.
+The order of `DraftSection` entries within each column determines display order. Entry migration
+materializes the effective layout, including inherited and missing sections. The v0.7 payloads in
+`tests/rooms-v07.json` were recorded before the conversion. `test_migration.py` compares the actual
+blocks in display order and all remaining payload fields.
+
+`RoomRegistry` rebinds saved selections when Better Areas or the registries change. `suggestions.py`
+provides the same sources to the editor. Explicit items come first, followed by unplaced area items
+except those in `hidden`. A heating selection expands into individual blocks. `RoomSubscription`
+evaluates conditions and permissions on the server before building the payload. Condition inputs
+never enter `watchedEntityIds()`.
 
 ### Notifications
 
@@ -214,7 +223,7 @@ its own as well. So a field that joins an existing group needs a migration, see 
 Assistant looks again afterwards, as somebody may have gone on typing or left the room.
 
 The forms are built from four elements. `rp-editor-choice` is one of a few things, next to each other. `rp-editor-list` is every list there is: entities, tabs,
-presets, the layout, and the sections for lights and heating. It answers anything that happens with the
+presets and the sections in both columns. It answers anything that happens with the
 keys as they should be now, so its owner has nothing else to handle. `rp-editor-fields` wraps Home
 Assistant's form and reports only what changed. `rp-editor-shared` adds the choice between global and
 own settings. Headings and distances come from `styles.ts`.
@@ -228,21 +237,23 @@ there is nothing to keep in sync when the look of a room changes.
 Each directory in `frontend/src` is a module. Its `index.ts` is the facade and the only file others
 may import, as `#name`. `.dependency-cruiser.mjs` defines who may use whom and enforces it.
 
-| Module       | Role                                                                 | May use                          |
-| ------------ | -------------------------------------------------------------------- | -------------------------------- |
-| `domain`     | Room and entity logic, plain functions                               |                                  |
-| `i18n`       | Texts and number formats                                             |                                  |
-| `ui`         | Design tokens, icon, section, ripple                                 |                                  |
-| `popup`      | Dialog or bottom sheet, like Home Assistant's                        | ui                               |
-| `session`    | What features get: states, actions, texts. `RoomElement` base class  | domain, i18n                     |
-| `gateway`    | The only code that talks to Home Assistant                           | domain, session                  |
-| `features/*` | Scenes, lights, covers, climate, tabs, clock. Do not know each other | domain, i18n, session, ui, popup |
-| `room`       | Puts the features together, and notifications on top                 | all of the above but popup       |
-| `pairing`    | Shows the code that logs in a display                                | domain, gateway, ui              |
-| `offline`    | Covers a wall display while Home Assistant is out of reach           | gateway, ui                      |
-| `editor`     | The page in the sidebar: form, preview, and its own commands         | domain, gateway, room, ui        |
-| `lovelace`   | Adapters for the Home Assistant frontend                             | domain, gateway, room, ui        |
-| `entries`    | What browsers load                                                   | all of the above                 |
+| Module       | Role                                                                 | May use                                     |
+| ------------ | -------------------------------------------------------------------- | ------------------------------------------- |
+| `domain`     | Room and entity logic, plain functions                               |                                             |
+| `i18n`       | Texts and number formats                                             |                                             |
+| `ui`         | Design tokens, icon, section, ripple                                 |                                             |
+| `popup`      | Dialog or bottom sheet, like Home Assistant's                        | ui                                          |
+| `session`    | What features get: states, actions, texts. `RoomElement` base class  | domain, i18n                                |
+| `gateway`    | The only code that talks to Home Assistant                           | domain, session                             |
+| `features/*` | Scenes, lights, covers, climate, tabs, clock. Do not know each other | domain, i18n, session, ui, popup, floorplan |
+| `room`       | Puts the features together, and notifications on top                 | all of the above but popup                  |
+| `pairing`    | Shows the code that logs in a display                                | domain, gateway, ui                         |
+| `offline`    | Covers a wall display while Home Assistant is out of reach           | gateway, ui                                 |
+| `editor`     | The page in the sidebar: form, preview, and its own commands         | domain, gateway, room, ui                   |
+| `floorplan`  | Floor plan drawing (`rp-floorplan`) from `House` and live states     | domain, ui                                  |
+| `areas`      | The Better Areas sidebar page: live/edit plan, details, plugins      | domain, floorplan, ui                       |
+| `lovelace`   | Adapters for the Home Assistant frontend                             | domain, gateway, room, ui                   |
+| `entries`    | What browsers load                                                   | all of the above                            |
 
 The Python modules have layers too, defined in `pyproject.toml` and enforced by import-linter.
 
@@ -262,7 +273,7 @@ outdated, or when a setting is missing in the model or in the checks of `store.p
    from `entityIds()`: it renders again only when one of those changes.
 3. Import it in `features/index.ts`. If it is a section, add it to `Section` in `protocol.py`, and to
    `room/room-content.ts`.
-4. Add its fields to `editor/form.ts` and `editor/texts.ts`.
+4. Add its options to `editor/section-fields.ts`, `editor/section.ts` and `editor/texts.ts`.
 
 ## Lint rules
 

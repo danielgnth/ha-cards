@@ -32,181 +32,147 @@ ROOM = {
     "icon": "mdi:sofa",
     "show_in_sidebar": True,
     "clock": True,
-    "scenes": [
-        {"entity": "scene.on", "color": [255, 235, 59]},
-        {"entity": "scene.relaxing", "color": [255, 165, 0]},
-        {"entity": "scene.night_light", "color": [0, 188, 212]},
-        {"entity": "scene.off", "color": [33, 150, 243]},
-    ],
-    "lighting": [
-        {
-            "lights": [
-                {"entity": "light.ceiling"},
-                {"entity": "light.desk"},
-                {"entity": "light.strip"},
-            ]
-        }
-    ],
-    "covers": [
-        {"entity": "cover.window", "name": "Window"},
-        {"entity": "cover.door", "name": "Door"},
-    ],
-    "heating": [
-        {
-            "climate": "climate.heating",
-            "temperature": "sensor.room_temperature",
-            "humidity": "sensor.room_humidity",
-        }
-    ],
     "climate_presets": ["none", "eco", "comfort", "away"],
     "openings_after": 10,
     "doorbells": [{"entity": "input_button.doorbell", "camera": "camera.front_door"}],
     "links": ["garden"],
+    "sections": [
+        {
+            "id": "scenes",
+            "kind": "scenes",
+            "column": "left",
+            "items": [
+                {"entity": "scene.on", "color": [255, 235, 59]},
+                {"entity": "scene.relaxing", "color": [255, 165, 0]},
+                {"entity": "scene.night_light", "color": [0, 188, 212]},
+                {"entity": "scene.off", "color": [33, 150, 243]},
+            ],
+        },
+        {
+            "id": "lights",
+            "kind": "lights",
+            "column": "left",
+            "items": [
+                {"entity": "light.ceiling"},
+                {"entity": "light.desk"},
+                {"entity": "light.strip"},
+            ],
+        },
+        {
+            "id": "covers",
+            "kind": "covers",
+            "column": "right",
+            "items": [
+                {"entity": "cover.window", "name": "Window"},
+                {"entity": "cover.door", "name": "Door"},
+            ],
+        },
+        {
+            "id": "climate",
+            "kind": "climate",
+            "column": "right",
+            "temperature": "sensor.room_temperature",
+            "humidity": "sensor.room_humidity",
+            "items": [{"entity": "climate.heating"}],
+        },
+    ],
 }
 
 LINKED_ROOM = {
     "icon": "mdi:grass",
     "show_in_sidebar": False,
-    "plan": {
-        "shapes": [
-            {"kind": "area", "x": 0, "y": 0, "width": 24, "height": 19},
-            {
-                "kind": "area",
-                "name": "Patio",
-                "action": "script.sun_protection",
-                "x": 4,
-                "y": 7.5,
-                "width": 15,
-                "height": 5.5,
-            },
-            {
-                "kind": "building",
-                "name": "House",
-                "x": 3,
-                "y": 13,
-                "width": 17,
-                "height": 6,
-            },
-            {
-                "kind": "building",
-                "name": "Shed",
-                "x": 19,
-                "y": 1.5,
-                "width": 4,
-                "height": 4,
-            },
-        ],
-        "lights": [
-            {
-                "entity": "light.desk",
-                "name": "Flood light",
-                "icon": "mdi:light-flood-up",
-                "x": 6,
-                "y": 13,
-                "shape": "beam",
-                "reach": 13,
-                "direction": 340,
-            },
-            {
-                "entity": "switch.wall_lamp",
-                "name": "Gate",
-                "x": 17,
-                "y": 13,
-                "shape": "beam",
-                "reach": 13,
-                "direction": 20,
-            },
-            {
-                "entity": "light.strip",
-                "name": "String lights",
-                "icon": "mdi:string-lights",
-                "x": 11.5,
-                "y": 9.5,
-                "reach": 7,
-            },
-        ],
-    },
-    "covers": [
-        {"entity": "cover.garden", "name": "Awning"},
-        {"entity": "cover.terrace", "name": "Terrace"},
+    "sections": [
+        {
+            "id": "covers",
+            "kind": "covers",
+            "column": "right",
+            "items": [
+                {"entity": "cover.garden", "name": "Awning"},
+                {"entity": "cover.terrace", "name": "Terrace"},
+            ],
+        }
     ],
 }
 
-# Shutters behind their heading, a lamp that is a switch, in German. Lights and
-# heating in two sections each.
 FOLDED_ROOM = {
     "icon": "mdi:bed",
     "show_in_sidebar": False,
     "language": "de",
-    "lighting": [
-        {"name": "Wand", "lights": [{"entity": "switch.wall_lamp"}]},
+    "links": ["garden"],
+    "sections": [
         {
+            "id": "lights",
+            "kind": "lights",
+            "column": "left",
+            "name": "Wand",
+            "items": [{"entity": "switch.wall_lamp"}],
+        },
+        {
+            "id": "lights1",
+            "kind": "lights",
+            "column": "left",
             "name": "Ambiente",
-            "lights": [{"entity": "light.strip"}, {"entity": "light.desk"}],
+            "items": [{"entity": "light.strip"}, {"entity": "light.desk"}],
+        },
+        {
+            "id": "covers",
+            "kind": "covers",
+            "column": "right",
+            "covers_collapsed": True,
+            "cover_actions": [
+                {"entity": "scene.half_closed", "name": "Halb"},
+                {"entity": "script.sun_protection", "icon": "mdi:weather-sunny"},
+            ],
+            "items": [
+                {"entity": "cover.window", "name": "Window"},
+                {"entity": "cover.door", "name": "Door"},
+            ],
+        },
+        {
+            "id": "climate",
+            "kind": "climate",
+            "column": "right",
+            "name": "Heizkörper",
+            "items": [{"entity": "climate.heating"}],
+        },
+        {
+            "id": "climate1",
+            "kind": "climate",
+            "column": "right",
+            "name": "Fußboden",
+            "items": [{"entity": "climate.floor_heating"}],
         },
     ],
-    "covers": ROOM["covers"],
-    "covers_collapsed": True,
-    "cover_actions": [
-        {"entity": "scene.half_closed", "name": "Halb"},
-        {"entity": "script.sun_protection", "icon": "mdi:weather-sunny"},
-    ],
-    "heating": [
-        {"name": "Heizkörper", "climate": "climate.heating"},
-        {"name": "Fußboden", "climate": "climate.floor_heating"},
-    ],
-    "links": ["garden"],
 }
 
-
-# Belongs to no room, but to the whole house.
 PAGE = {
     "is_page": True,
     "icon": "mdi:home",
     "show_in_sidebar": False,
-    "plan": {
-        "name": "Ground floor",
-        "tap": "room",
-        "shapes": [
-            {
-                "name": "Living room",
-                "icon": "mdi:sofa",
-                "x": 0,
-                "y": 0,
-                "width": 14,
-                "height": 11,
-            },
-            {
-                "name": "Kitchen",
-                "icon": "mdi:silverware-fork-knife",
-                "x": 14,
-                "y": 0,
-                "width": 10,
-                "height": 7.5,
-            },
-            {
-                "name": "Hallway",
-                "icon": "mdi:door",
-                "action": "scene.off",
-                "x": 14,
-                "y": 7.5,
-                "width": 10,
-                "height": 3.5,
-            },
-        ],
-        "lights": [
-            {"entity": "light.ceiling", "x": 7, "y": 5, "reach": 10},
-            {"entity": "light.strip", "x": 2.5, "y": 8.5, "reach": 7},
-            {"entity": "switch.wall_lamp", "x": 19, "y": 2, "reach": 9},
-        ],
-    },
-    "actions": [
-        {"entity": "input_boolean.guests", "icon": "mdi:account-multiple"},
-        {"entity": "script.sun_protection", "color": [255, 193, 7]},
+    "sections": [
+        {
+            "id": "actions",
+            "kind": "actions",
+            "column": "left",
+            "house_actions": ["lights_off", "covers_close", "covers_open"],
+            "items": [
+                {"entity": "input_boolean.guests", "icon": "mdi:account-multiple"},
+                {"entity": "script.sun_protection", "color": [255, 193, 7]},
+            ],
+        },
+        {
+            "id": "status",
+            "kind": "status",
+            "column": "right",
+            "status": ["batteries", "openings", "updates", "alarms"],
+        },
+        {
+            "id": "cameras",
+            "kind": "cameras",
+            "column": "right",
+            "items": [{"entity": "camera.front_door", "name": "Front door"}],
+        },
     ],
-    "house_actions": ["lights_off", "covers_close", "covers_open"],
-    "status": ["batteries", "openings", "updates", "alarms"],
-    "cameras": [{"entity": "camera.front_door", "name": "Front door"}],
 }
 
 
@@ -295,10 +261,215 @@ class Client:
             ("Living room", ROOM),
             ("Bedroom", FOLDED_ROOM),
             ("House", PAGE),
+            (
+                "Downstairs",
+                {
+                    "show_in_sidebar": False,
+                    "sections": [
+                        {
+                            "id": "plan",
+                            "kind": "plan",
+                            "column": "left",
+                            "plan": "downstairs",
+                            "tap": "room",
+                        }
+                    ],
+                },
+            ),
+            (
+                "Lounge",
+                {
+                    "show_in_sidebar": False,
+                    "sections": [
+                        {
+                            "id": "plan",
+                            "kind": "plan",
+                            "column": "left",
+                            "plan": "downstairs",
+                            "areas": ["living_room"],
+                        }
+                    ],
+                },
+            ),
+            (
+                "Hallway",
+                {
+                    "show_in_sidebar": False,
+                    "sections": [
+                        {
+                            "id": "shutters",
+                            "kind": "covers",
+                            "column": "left",
+                            "areas": ["living_room", "kitchen"],
+                        },
+                        {
+                            "id": "heating",
+                            "kind": "climate",
+                            "column": "right",
+                            "areas": ["living_room", "bedroom"],
+                        },
+                    ],
+                },
+            ),
         ):
             self.command("room_panels/editor/save", name=name, config=room)
             # Saving reloads the integration.
             time.sleep(0.5)
+
+    def add_house(self) -> None:
+        """Place the development rooms on two floors and the garden beside them."""
+        ground = self.command(
+            "config/floor_registry/create", name="Ground floor", level=0
+        )["floor_id"]
+        upper = self.command("config/floor_registry/create", name="Upstairs", level=1)[
+            "floor_id"
+        ]
+        snapshot = self.command("room_panels/areas/subscribe")
+        existing = {area["name"].casefold(): area["id"] for area in snapshot["areas"]}
+
+        def area(name: str, floor: str, **settings: str) -> str:
+            if name.casefold() in existing:
+                self.command(
+                    "config/area_registry/update",
+                    area_id=existing[name.casefold()],
+                    floor_id=floor,
+                    **settings,
+                )
+                return existing[name.casefold()]
+            return self.command(
+                "config/area_registry/create", name=name, floor_id=floor, **settings
+            )["area_id"]
+
+        living = area(
+            "Living room",
+            ground,
+            icon="mdi:sofa",
+            temperature_entity_id="sensor.room_temperature",
+            humidity_entity_id="sensor.room_humidity",
+        )
+        kitchen = area("Kitchen", ground, icon="mdi:silverware-fork-knife")
+        garden = area("Garden", ground, icon="mdi:tree")
+        bedroom = area("Bedroom", upper, icon="mdi:bed")
+        house = snapshot["house"]
+        house["areas"] = {
+            living: {
+                "lights": [{"entity": "light.ceiling"}, {"entity": "light.strip"}],
+                "heating": {"climate": "climate.heating"},
+            },
+            kitchen: {"lights": [{"entity": "switch.wall_lamp"}]},
+            bedroom: {
+                "lights": [{"entity": "light.desk"}],
+                "heating": {"climate": "climate.floor_heating"},
+            },
+        }
+        house["groups"] = [
+            {
+                "id": "daytime",
+                "name": "Living and dining",
+                "icon": "mdi:home-heart",
+                "areas": [living, kitchen],
+            }
+        ]
+
+        def row(target: str, *parts: tuple[int, int, str]) -> dict[str, Any]:
+            return {
+                "target": target,
+                "except_areas": [],
+                "week": [
+                    {
+                        "days": list(range(7)),
+                        "parts": [
+                            {
+                                "begin": {"at": start * 60},
+                                "end": {"at": end * 60},
+                                "value": value,
+                            }
+                            for start, end, value in parts
+                        ],
+                    }
+                ],
+            }
+
+        normal = house["schedules"][-1]
+        normal["rows"] = {
+            "heating": [
+                row(living, (0, 6, "eco"), (6, 22, "comfort"), (22, 24, "eco"))
+            ],
+            "shutters": [row("daytime", (0, 8, "0"), (8, 20, "100"), (20, 24, "0"))],
+        }
+        house["schedules"] = [
+            {
+                **normal,
+                "id": "guests",
+                "name": "Guests",
+                "color": "#9966cc",
+                "condition": {"kind": "manual", "options": {}},
+                "rows": {"heating": [row(living, (22, 24, "comfort"))]},
+            },
+            normal,
+        ]
+        house["plans"] = [
+            {
+                "id": "downstairs",
+                "name": "Ground floor",
+                "floor": ground,
+                "rooms": [
+                    {
+                        "id": "lounge",
+                        "area": living,
+                        "x": 0,
+                        "y": 0,
+                        "width": 14,
+                        "height": 11,
+                        "is_outdoors": False,
+                    },
+                    {
+                        "id": "kitchen",
+                        "area": kitchen,
+                        "x": 14,
+                        "y": 0,
+                        "width": 10,
+                        "height": 11,
+                        "is_outdoors": False,
+                    },
+                    {
+                        "id": "garden",
+                        "area": garden,
+                        "x": 0,
+                        "y": 11,
+                        "width": 24,
+                        "height": 8,
+                        "is_outdoors": True,
+                    },
+                ],
+                "items": [
+                    {"entity": "light.ceiling", "reach": 10, "x": 7, "y": 5},
+                    {"entity": "light.strip", "reach": 7, "x": 2.5, "y": 8.5},
+                    {"entity": "switch.wall_lamp", "reach": 9, "x": 19, "y": 2},
+                ],
+            }
+        ]
+        house["openings"] = [
+            {
+                "id": "kitchen_window",
+                "kind": "window",
+                "area": kitchen,
+                "contact": "binary_sensor.kitchen_window",
+                "shutter": "cover.window",
+                "place": {"room": "kitchen", "side": "top", "at": 5, "width": 3},
+            },
+            {
+                "id": "garden_door",
+                "kind": "door",
+                "area": living,
+                "shutter": "cover.terrace",
+                "place": {"room": "lounge", "side": "bottom", "at": 6, "width": 4},
+                "is_double": True,
+            },
+        ]
+        self.command(
+            "room_panels/areas/save", house=house, revision=snapshot["revision"]
+        )
 
     def command(self, command: str, **data: Any) -> Any:
         """Send one WebSocket command, as the editor does."""
@@ -312,7 +483,13 @@ class Client:
                 await socket.send_json({"type": "auth", "access_token": self._token})
                 await socket.receive_json()
                 await socket.send_json({"id": 1, "type": command, **data})
-                return await socket.receive_json()
+                response = await socket.receive_json()
+                if command == "room_panels/areas/subscribe" and response["success"]:
+                    return {
+                        "success": True,
+                        "result": (await socket.receive_json())["event"],
+                    }
+                return response
 
         response = asyncio.run(send())
         if not response["success"]:
@@ -385,6 +562,7 @@ def main() -> None:
             client.wait_until_running()
             client.add_camera((config / "www" / "camera.jpg").resolve())
             client.add_rooms(arguments.dev_server)
+            client.add_house()
             marker.write_text(SETUP_DONE)
         print(f"\nHome Assistant  {client.url}/room-living-room  (dev / dev)")
         print(f"Wall display    {client.url}/wall/living_room\n", flush=True)

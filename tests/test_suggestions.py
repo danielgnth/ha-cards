@@ -1,6 +1,6 @@
 """Tests for the suggestions."""
 
-from custom_components.room_panels.suggestions import async_suggest_room
+from custom_components.room_panels.areas.suggestions import async_suggest_area
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import (
     area_registry as ar,
@@ -43,23 +43,14 @@ async def test_suggests_what_is_in_the_area(hass: HomeAssistant, loaded) -> None
     add("cover", "hidden", hidden_by=er.RegistryEntryHider.USER)
     add("sensor", "temperature", original_device_class="temperature")
 
-    suggestions = async_suggest_room(hass, area.id)
-    [lighting] = suggestions["lighting"]
-    assert lighting["lights"] == [
+    suggestions = async_suggest_area(hass, area.id)
+    assert suggestions["lights"] == [
         {"entity": "light.lamp"},
         {"entity": "light.strip"},
         # Neither settings of devices nor what heats.
         {"entity": "switch.plug"},
     ]
-    assert suggestions["covers"] == []
-    heating = {"climate": thermostat.entity_id, "temperature": "sensor.temperature"}
-    assert suggestions["heating"] == [heating]
-
-    # What is chosen for the area is not copied, so that later changes count.
-    hass.states.async_set("sensor.chosen", "20", {"device_class": "temperature"})
-    ar.async_get(hass).async_update(area.id, temperature_entity_id="sensor.chosen")
-    [heating] = async_suggest_room(hass, area.id)["heating"]
-    assert heating == {"climate": thermostat.entity_id}
+    assert suggestions["heating"] == {"climate": thermostat.entity_id}
 
 
 async def test_prefers_a_versatile_thermostat(hass: HomeAssistant) -> None:
@@ -73,7 +64,7 @@ async def test_prefers_a_versatile_thermostat(hass: HomeAssistant) -> None:
         return entry.entity_id
 
     def suggested() -> str | None:
-        [heating] = async_suggest_room(hass, area.id).get("heating") or [{}]
+        heating = async_suggest_area(hass, area.id).get("heating", {})
         return heating.get("climate")
 
     assert suggested() is None

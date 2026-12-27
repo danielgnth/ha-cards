@@ -3,11 +3,16 @@
 from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.typing import ConfigType
 
+from .areas.entity import setup_devices
+from .areas.manager import DATA_AREAS, AreaManager
+from .areas.websocket import async_register_areas
 from .assets import ASSET_DIRECTORY, Assets, AssetsMissingError
 from .const import CONF_DEV_SERVER, DOMAIN, STATIC_URL
 from .editor import async_register_editor
@@ -16,8 +21,9 @@ from .pairing import DATA_PAIRING, DisplayPairing
 from .registry import DATA_REGISTRY, RoomRegistry
 from .reminders import Reminders
 from .services import async_register_services
-from .sidebar import async_add_dashboard, async_add_editor
+from .sidebar import async_add_dashboard, async_add_pages
 from .store import (
+    async_migrate_layout,
     async_migrate_sections,
     async_migrate_subentries,
     load_rooms,
@@ -26,11 +32,17 @@ from .store import (
 from .views import PairingClaimView, PairingView, PreviewView, WallView
 from .websocket import async_register_commands
 
+LAYOUT_VERSION = 2
+PLATFORMS = (Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Set up what cannot be removed again: routes and commands."""
+    manager = AreaManager(hass)
+    await manager.async_load()
+    hass.data[DATA_AREAS] = manager
+    async_register_areas(hass)
     hass.data[DATA_REGISTRY] = RoomRegistry(hass)
     hass.data[DATA_PAIRING] = DisplayPairing(hass)
     hass.data[DATA_NOTIFICATIONS] = NotificationCenter(hass)
@@ -65,7 +77,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     add_extra_js_url(hass, assets.dashboards_module)
     entry.async_on_unload(lambda: remove_extra_js_url(hass, assets.dashboards_module))
 
-    await async_add_editor(hass, entry, assets)
+    await async_add_pages(hass, entry, assets)
     for room in rooms:
         if room.show_in_sidebar:
             await async_add_dashboard(hass, entry, room, assets)
@@ -79,6 +91,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     reminders.async_start()
     entry.async_on_unload(reminders.async_stop)
 
+    setup_devices(hass, entry)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    schedules = hass.data[DATA_AREAS].schedules
+    entry.async_on_unload(async_at_started(hass, schedules.start))
+    entry.async_on_unload(schedules.stop)
+
     # Rooms are part of the entry, so saving one ends up here as well.
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     return True
@@ -90,12 +109,16 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         async_migrate_subentries(hass, entry)
     if entry.minor_version == 1:
         async_migrate_sections(hass, entry)
+    if entry.minor_version == LAYOUT_VERSION:
+        async_migrate_layout(hass, entry)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Withdraw the rooms. The callbacks registered above do the work."""
-    return True
+    """Withdraw area entities and the rooms of this entry."""
+    # First, or the entities that go away would look like changes to it.
+    hass.data[DATA_AREAS].schedules.stop()
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:

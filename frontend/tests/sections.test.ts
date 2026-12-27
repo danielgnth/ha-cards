@@ -1,0 +1,364 @@
+import type { LitElement } from "lit";
+import { expect, test, vi } from "vitest";
+import { type PlanBlock, watchedEntityIds } from "#domain";
+import { loadPlan } from "#features";
+import { editItems, shown, withSuggestion } from "../src/editor/draft";
+import type { DraftSection, Sources } from "../src/editor/protocol.generated";
+import "../src/editor/section";
+import { look } from "../src/editor/section-fields";
+import { textsFor } from "../src/editor/texts";
+import { entity, session } from "./helpers";
+
+const one = { entity: "light.one" };
+const two = { entity: "light.two", name: "Two" };
+const section: DraftSection = { kind: "lights", id: "s", column: "left", areas: ["a", "b"] };
+const sources: Sources = {
+  areas: ["a", "b"].map((id) => ({
+    id,
+    name: id,
+    icon: null,
+    temperature: null,
+    humidity: null,
+    items: { lights: id === "a" ? [one, two] : [two] },
+  })),
+  plans: [],
+};
+
+test("hiding a light leaves its neighbours live and explicitly placing it restores it", () => {
+  expect(shown(section, sources)).toEqual([one, two]);
+  const hidden = editItems(section, [two], sources);
+  expect(hidden.items).toEqual([]);
+  expect(hidden.hidden).toEqual([one.entity]);
+  const renamed = { ...one, name: "Desk" };
+  const placed = editItems(hidden, [two, renamed], sources);
+  expect(placed.hidden).toEqual([]);
+  expect(shown(placed, sources)).toEqual([two, renamed]);
+});
+
+test("choosing another area replaces only untouched suggestions", () => {
+  const first = { name: "A", config: { sections: [section] } };
+  const next = { name: "B", config: { sections: [] } };
+  const draft = withSuggestion({ slug: null, name: "", config: {} }, first);
+  expect(withSuggestion(draft, next, first)).toEqual({ slug: null, ...next });
+  const edited = { slug: null, name: "Mine", config: { sections: [{ ...section, name: "Desk" }] } };
+  expect(withSuggestion(edited, next, first)).toEqual(edited);
+});
+
+test("a light changes its own plan button without redrawing the floor or its neighbours", async () => {
+  await loadPlan();
+  const lights = [one, two].map(({ entity }) => ({ entity, name: null, icon: null }));
+  const block: PlanBlock = {
+    id: "map",
+    kind: "plan",
+    column: "left",
+    name: null,
+    tap: "light",
+    lights,
+    covers: [],
+    content: {
+      outdoors: false,
+      areas: [
+        {
+          id: "a",
+          name: "A",
+          icon: null,
+          floor: null,
+          temperature: "sensor.a",
+          humidity: null,
+          occupancy: null,
+        },
+      ],
+      house: {
+        plugins: ["lights"],
+        areas: {},
+        alarm: null,
+        groups: [],
+        schedules: [],
+        openings: [],
+        plans: [
+          {
+            id: "floor",
+            name: "Floor",
+            floor: null,
+            rooms: [{ id: "a", area: "a", x: 0, y: 0, width: 8, height: 8, is_outdoors: false }],
+            items: lights.map(({ entity }, index) => ({ entity, x: 2 + index * 3, y: 3 })),
+          },
+        ],
+      },
+    },
+  };
+  const value = session(
+    { sections: [block] },
+    { "light.one": entity("off"), "light.two": entity("off") },
+  );
+  expect(watchedEntityIds(value.room)).toEqual(["light.one", "light.two", "sensor.a"]);
+  const host = document.createElement("rp-area-plan") as LitElement;
+  Object.assign(host, { session: value, section: block });
+  document.body.append(host);
+  try {
+    await host.updateComplete;
+    const floor = host.shadowRoot?.querySelector("rp-floorplan");
+    if (!floor) throw new Error("Missing floor");
+    await floor.updateComplete;
+    const button = (id: string) => floor.shadowRoot?.querySelector(`button[data-entity="${id}"]`);
+    const unaffected = button(two.entity);
+    expect(unaffected?.getAttribute("aria-pressed")).toBe("false");
+    const redraw = vi.spyOn(floor, "requestUpdate");
+    const update = vi.spyOn(host, "requestUpdate");
+    value.entities.apply(new Map([[one.entity, entity("on")]]));
+    expect(button(one.entity)?.getAttribute("aria-pressed")).toBe("true");
+    expect(button(two.entity)).toBe(unaffected);
+    expect(redraw).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  } finally {
+    host.remove();
+  }
+});
+
+test("following an area on a covers section clears old cover_targets", async () => {
+  const coverSources: Sources = {
+    areas: [
+      {
+        id: "hall",
+        name: "Hall",
+        icon: null,
+        temperature: null,
+        humidity: null,
+        items: { covers: [{ entity: "cover.hall" }] },
+      },
+    ],
+    plans: [],
+  };
+  const coversSection: DraftSection = {
+    id: "c1",
+    kind: "covers",
+    column: "right",
+    items: [{ entity: "cover.old" }],
+    cover_targets: ["cover.old"],
+  };
+  const el = document.createElement("rp-editor-section") as LitElement;
+  Object.assign(el, {
+    hass: { states: {} },
+    texts: textsFor("en"),
+    sources: coverSources,
+    section: coversSection,
+  });
+  let accepted: DraftSection | undefined;
+  el.addEventListener("section-changed", (e) => {
+    accepted = (e as CustomEvent<DraftSection>).detail;
+  });
+  document.body.append(el);
+  try {
+    await el.updateComplete;
+    el.shadowRoot?.querySelector<HTMLButtonElement>('button[data-id="hall"]')?.click();
+    await el.updateComplete;
+    el.shadowRoot?.querySelector<HTMLButtonElement>("button.confirm")?.click();
+    expect(accepted?.areas).toEqual(["hall"]);
+    expect(accepted?.cover_targets).toBeUndefined();
+  } finally {
+    el.remove();
+  }
+});
+
+test("outdoor-only plan excludes area occupancy from watchedEntityIds", () => {
+  const block: PlanBlock = {
+    id: "out",
+    kind: "plan",
+    column: "left",
+    name: null,
+    tap: "light",
+    lights: [],
+    covers: [],
+    content: {
+      outdoors: true,
+      areas: [
+        {
+          id: "yard",
+          name: "Yard",
+          icon: null,
+          floor: null,
+          temperature: "sensor.yard_temp",
+          humidity: null,
+          occupancy: "binary_sensor.busy",
+        },
+      ],
+      house: {
+        plugins: ["presence"],
+        areas: {},
+        alarm: null,
+        groups: [],
+        schedules: [],
+        openings: [],
+        plans: [
+          {
+            id: "floor",
+            name: "Floor",
+            floor: null,
+            rooms: [
+              { id: "r_yard", area: "yard", x: 0, y: 0, width: 10, height: 6, is_outdoors: true },
+            ],
+            items: [],
+          },
+        ],
+      },
+    },
+  };
+  const value = session({ sections: [block] }, {});
+  expect(watchedEntityIds(value.room)).toEqual(["sensor.yard_temp"]);
+});
+
+test("removing and restoring a selected shutter on rp-area-plan does not reopen its dialog", async () => {
+  await loadPlan();
+  const makeBlock = (withShutter: boolean): PlanBlock => ({
+    id: "map",
+    kind: "plan",
+    column: "left",
+    name: null,
+    tap: "light",
+    lights: [],
+    covers: withShutter ? [{ entity: "cover.win", name: "Win", icon: null, positions: null }] : [],
+    content: {
+      outdoors: false,
+      areas: [
+        {
+          id: "a",
+          name: "A",
+          icon: null,
+          floor: null,
+          temperature: null,
+          humidity: null,
+          occupancy: null,
+        },
+      ],
+      house: {
+        plugins: ["openings"],
+        areas: {},
+        alarm: null,
+        groups: [],
+        schedules: [],
+        openings: withShutter
+          ? [
+              {
+                id: "o1",
+                kind: "window",
+                area: "a",
+                shutter: "cover.win",
+                place: { room: "r1", side: "top", at: 4, width: 2 },
+              },
+            ]
+          : [],
+        plans: [
+          {
+            id: "floor",
+            name: "Floor",
+            floor: null,
+            rooms: [{ id: "r1", area: "a", x: 0, y: 0, width: 8, height: 8, is_outdoors: false }],
+            items: [],
+          },
+        ],
+      },
+    },
+  });
+  const blockWith = makeBlock(true);
+  const value = session({ sections: [blockWith] }, { "cover.win": entity("open") });
+  const host = document.createElement("rp-area-plan") as LitElement;
+  Object.assign(host, { session: value, section: blockWith });
+  document.body.append(host);
+  try {
+    await host.updateComplete;
+    const floor = host.shadowRoot?.querySelector("rp-floorplan");
+    if (!floor) throw new Error("Missing floor");
+    await floor.updateComplete;
+    floor.shadowRoot?.querySelector<HTMLButtonElement>('[data-opening="o1"]')?.click();
+    await host.updateComplete;
+    expect(host.shadowRoot?.querySelector("rp-cover-dialog")).not.toBeNull();
+
+    // Remove the shutter from the section -> dialog disappears.
+    Object.assign(host, { section: makeBlock(false) });
+    await host.updateComplete;
+    expect(host.shadowRoot?.querySelector("rp-cover-dialog")).toBeNull();
+
+    // Restore the shutter -> dialog must stay closed without another tap.
+    Object.assign(host, { section: makeBlock(true) });
+    await host.updateComplete;
+    expect(host.shadowRoot?.querySelector("rp-cover-dialog")).toBeNull();
+  } finally {
+    host.remove();
+  }
+});
+
+test("heating group adoption previews member area sensors instead of group summary", async () => {
+  const groupSources = {
+    areas: [
+      {
+        id: "study",
+        name: "Study",
+        icon: null,
+        temperature: "sensor.warmth",
+        humidity: null,
+        items: { climate: [{ entity: "climate.study" }] },
+      },
+      {
+        id: "hall",
+        name: "Hall",
+        icon: null,
+        temperature: "sensor.hall_temp",
+        humidity: null,
+        items: { climate: [{ entity: "climate.hall" }] },
+      },
+      {
+        id: "both",
+        name: "Both",
+        icon: null,
+        temperature: "sensor.both_temperature",
+        humidity: null,
+        members: ["study", "hall"],
+        items: { climate: [{ entity: "climate.study" }, { entity: "climate.hall" }] },
+      },
+    ],
+    plans: [],
+  } as unknown as Sources;
+  const climateSection: DraftSection = {
+    id: "h1",
+    kind: "climate",
+    column: "right",
+    items: [{ entity: "climate.old" }],
+  };
+  const el = document.createElement("rp-editor-section") as LitElement;
+  Object.assign(el, {
+    hass: { states: {} },
+    texts: textsFor("en"),
+    sources: groupSources,
+    section: climateSection,
+  });
+  document.body.append(el);
+  try {
+    await el.updateComplete;
+    el.shadowRoot?.querySelector<HTMLButtonElement>('button[data-id="both"]')?.click();
+    await el.updateComplete;
+    const proposal = el.shadowRoot?.querySelector(".proposal")?.textContent ?? "";
+    expect(proposal).toContain("sensor.warmth");
+    expect(proposal).toContain("sensor.hall_temp");
+    expect(proposal).not.toContain("sensor.both_temperature");
+  } finally {
+    el.remove();
+  }
+});
+
+test("climate section uses thermostat sensor labels when no area or sensor_area is selected", () => {
+  const en = textsFor("en");
+  const standalone = look({ id: "c1", kind: "climate", column: "right" }, en);
+  expect(standalone.find((f) => f.name === "temperature")?.label).toBe("heating_temperature");
+  expect(standalone.find((f) => f.name === "humidity")?.label).toBe("heating_humidity");
+
+  const withArea = look({ id: "c2", kind: "climate", column: "right", areas: ["study"] }, en);
+  expect(withArea.find((f) => f.name === "temperature")?.label).toBeUndefined();
+  expect(withArea.find((f) => f.name === "humidity")?.label).toBeUndefined();
+
+  const withSensorArea = look(
+    { id: "c3", kind: "climate", column: "right", sensor_area: "study" },
+    en,
+  );
+  expect(withSensorArea.find((f) => f.name === "temperature")?.label).toBeUndefined();
+  expect(withSensorArea.find((f) => f.name === "humidity")?.label).toBeUndefined();
+});

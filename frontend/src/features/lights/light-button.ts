@@ -35,7 +35,9 @@ export abstract class LightButton extends PowerButton {
     const status = view.available
       ? (brightness ?? localize.text(isOn ? "light.on" : "light.off"))
       : localize.text("state.unavailable");
-    const color = isOn ? (view.color ?? "var(--rp-light)") : "var(--rp-text-muted)";
+    const color = isOn
+      ? (this.light.accent ?? view.color ?? "var(--rp-light)")
+      : "var(--rp-text-muted)";
     return { name: displayName(this.light, entity), view, isOn, brightness, status, color };
   }
 

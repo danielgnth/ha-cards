@@ -14,6 +14,7 @@ _DASHBOARDS_ENTRY: Final = "src/entries/dashboards.ts"
 _LOVELACE_ENTRY: Final = "src/entries/lovelace.ts"
 _WALL_ENTRY: Final = "src/entries/wall.ts"
 _EDITOR_ENTRY: Final = "src/entries/editor.ts"
+_AREAS_ENTRY: Final = "src/entries/areas.ts"
 _PREVIEW_ENTRY: Final = "src/entries/preview.ts"
 
 
@@ -38,6 +39,7 @@ class Assets:
     """For all pages of Home Assistant. Loads the next one when it is time."""
     lovelace_module: str
     editor_module: str
+    areas_module: str
     wall: Page
     preview: Page
 
@@ -70,6 +72,7 @@ class Assets:
             dashboards_module=url(_DASHBOARDS_ENTRY),
             lovelace_module=url(_LOVELACE_ENTRY),
             editor_module=url(_EDITOR_ENTRY),
+            areas_module=url(_AREAS_ENTRY),
             wall=page(_WALL_ENTRY),
             preview=page(_PREVIEW_ENTRY),
         )
@@ -87,6 +90,7 @@ class Assets:
             dashboards_module=f"{base}/{_DASHBOARDS_ENTRY}",
             lovelace_module=f"{base}/{_LOVELACE_ENTRY}",
             editor_module=f"{base}/{_EDITOR_ENTRY}",
+            areas_module=f"{base}/{_AREAS_ENTRY}",
             wall=page(_WALL_ENTRY),
             preview=page(_PREVIEW_ENTRY),
         )

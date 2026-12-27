@@ -44,9 +44,19 @@ async def test_takes_over_rooms_from_before_the_editor(hass: HomeAssistant) -> N
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
-    assert (entry.version, entry.minor_version) == (2, 2)
+    assert (entry.version, entry.minor_version) == (2, 3)
     assert not entry.subentries
-    office = {"name": "Office", "heating": [{"climate": "climate.heating"}]}
+    office = {
+        "name": "Office",
+        "sections": [
+            {
+                "id": "climate-0",
+                "kind": "climate",
+                "column": "right",
+                "items": [{"entity": "climate.heating"}],
+            }
+        ],
+    }
     assert entry.data == {"rooms": {"office": office}}
 
 
@@ -84,17 +94,31 @@ async def test_keeps_lights_and_heating_from_before_there_were_sections(
     )
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
-    assert (entry.version, entry.minor_version) == (2, 2)
+    assert (entry.version, entry.minor_version) == (2, 3)
     assert entry.data == {
         **shared,
         "rooms": {
             "office": {
                 **office,
                 "tab_names": False,
-                "lighting": [lighting],
-                "heating": [heating],
+                "sections": [
+                    {
+                        "id": "lights-0",
+                        "kind": "lights",
+                        "column": "left",
+                        "items": lighting.pop("lights"),
+                        **lighting,
+                    },
+                    {
+                        "id": "climate-0",
+                        "kind": "climate",
+                        "column": "right",
+                        "items": [{"entity": heating.pop("climate")}],
+                        **heating,
+                    },
+                ],
             },
-            "garden": {"name": "Garden"},
+            "garden": {"name": "Garden", "sections": []},
         },
     }
 

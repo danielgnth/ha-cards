@@ -33,36 +33,21 @@ def test_every_setting_reaches_the_model() -> None:
 @pytest.mark.parametrize(
     ("field", "draft", "model"),
     [
-        ("scenes", drafts.DraftItem, models.RoomItem),
+        ("items", drafts.DraftItem, models.RoomItem),
         ("doorbells", drafts.DraftDoorbell, models.RoomDoorbell),
-        ("lighting", drafts.DraftLighting, models.RoomLighting),
-        ("heating", drafts.DraftHeating, models.RoomHeating),
+        ("sections", drafts.DraftSection, models.SectionConfig),
     ],
 )
 def test_the_rows_of_lists_match(field, draft, model) -> None:
-    [row] = store.ROOM_FIELDS[field]
+    [row] = (
+        store.SECTION_FIELDS[field] if field == "items" else store.ROOM_FIELDS[field]
+    )
     typed = {
         name
         for base in (draft, *draft.__orig_bases__)
         for name in getattr(base, "__annotations__", {})
     }
-    assert keys(row) == typed == {field.name for field in fields(model)}
-
-
-@pytest.mark.parametrize(
-    ("name", "draft", "model"),
-    [
-        ("shapes", drafts.DraftShape, models.PlanShape),
-        ("lights", drafts.DraftPlanLight, models.PlanLight),
-    ],
-)
-def test_what_is_on_a_floor_plan_matches(name, draft, model) -> None:
-    [row] = store.ROOM_FIELDS["plan"][name]
-    known = {field.name for field in fields(model)} - {"color"}
-    assert keys(row) == draft.__annotations__.keys() == known
-    plan = {field.name for field in fields(models.RoomPlan)}
-    assert keys(store.ROOM_FIELDS["plan"]) == set(drafts.DraftPlan.__annotations__)
-    assert keys(store.ROOM_FIELDS["plan"]) == plan
+    assert keys(row) == typed == {field.name for field in fields(model)} - {"content"}
 
 
 def test_the_types_of_the_frontend_are_up_to_date() -> None:

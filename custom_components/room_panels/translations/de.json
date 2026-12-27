@@ -89,5 +89,30 @@
         }
       }
     }
+  },
+  "device": {
+    "schedules": { "name": "Zeitpläne" }
+  },
+  "entity": {
+    "binary_sensor": {
+      "in_use": { "name": "In Benutzung" },
+      "occupied": {
+        "name": "Belegt"
+      }
+    },
+    "sensor": {
+      "lights_on": {
+        "name": "Eingeschaltete Lichter"
+      },
+      "openings_open": {
+        "name": "Offene Fenster und Türen"
+      },
+      "temperature": {
+        "name": "Temperatur"
+      },
+      "humidity": {
+        "name": "Luftfeuchtigkeit"
+      }
+    }
   }
 }

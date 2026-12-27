@@ -1,5 +1,7 @@
 """One dashboard per room in the Home Assistant sidebar."""
 
+from dataclasses import dataclass
+from functools import partial
 import logging
 
 from homeassistant.components import frontend, panel_custom
@@ -8,6 +10,8 @@ from homeassistant.core import HomeAssistant
 
 from .assets import Assets
 from .const import (
+    AREAS_ELEMENT,
+    AREAS_URL_PATH,
     EDITOR_ELEMENT,
     EDITOR_URL_PATH,
     PANEL_ELEMENT,
@@ -18,24 +22,49 @@ from .models import RoomConfig
 _LOGGER = logging.getLogger(__name__)
 
 
-async def async_add_editor(
+@dataclass(frozen=True, slots=True)
+class _Page:
+    """A page in the sidebar for administrators."""
+
+    path: str
+    element: str
+    title: str
+    icon: str
+    module: str
+
+
+async def async_add_pages(
     hass: HomeAssistant, entry: ConfigEntry, assets: Assets
 ) -> None:
-    """Add the page on which administrators set up rooms."""
-    await panel_custom.async_register_panel(
-        hass,
-        frontend_url_path=EDITOR_URL_PATH,
-        webcomponent_name=EDITOR_ELEMENT,
-        sidebar_title="Room Panels",
-        sidebar_icon="mdi:tablet-dashboard",
-        module_url=assets.editor_module,
-        require_admin=True,
-    )
-    entry.async_on_unload(
-        lambda: frontend.async_remove_panel(
-            hass, EDITOR_URL_PATH, warn_if_unknown=False
+    """Add the pages on which administrators set up areas and rooms."""
+    for page in (
+        _Page(
+            AREAS_URL_PATH,
+            AREAS_ELEMENT,
+            "Better Areas",
+            "mdi:floor-plan",
+            assets.areas_module,
+        ),
+        _Page(
+            EDITOR_URL_PATH,
+            EDITOR_ELEMENT,
+            "Room Panels",
+            "mdi:tablet-dashboard",
+            assets.editor_module,
+        ),
+    ):
+        await panel_custom.async_register_panel(
+            hass,
+            frontend_url_path=page.path,
+            webcomponent_name=page.element,
+            sidebar_title=page.title,
+            sidebar_icon=page.icon,
+            module_url=page.module,
+            require_admin=True,
         )
-    )
+        entry.async_on_unload(
+            partial(frontend.async_remove_panel, hass, page.path, warn_if_unknown=False)
+        )
 
 
 async def async_add_dashboard(

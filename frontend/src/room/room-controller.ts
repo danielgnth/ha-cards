@@ -122,13 +122,17 @@ export class RoomController implements ReactiveController {
   #setRoom(gateway: HomeAssistantGateway, room: Room | null): void {
     if (room && this.#actions) {
       this.#pending = this.#createSession(room, this.#actions);
-      // Changes to the room on display are shown at once.
-      if (this.status.kind === "ready" && this.status.session.entities === this.#store) {
+      const ids = watchedEntityIds(room);
+      if (
+        this.status.kind === "ready" &&
+        this.status.session.entities === this.#store &&
+        this.#entities?.key === ids.join()
+      ) {
         this.#show();
       } else {
         this.#waitForRoom();
       }
-      this.#watchEntities(gateway, watchedEntityIds(room));
+      this.#watchEntities(gateway, ids);
     } else {
       // Keep watching the room itself, it may come back.
       this.#pending = undefined;

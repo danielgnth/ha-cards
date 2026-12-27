@@ -21,7 +21,11 @@ function later<T>() {
 
 async function open(overrides: Partial<EditorGateway> = {}) {
   const stored = [room("bath", "Bath"), room("garden", "Garden")];
-  const snapshot = (): EditorSnapshot => ({ rooms: [...stored], defaults: { clock: false } });
+  const snapshot = (): EditorSnapshot => ({
+    sources: { areas: [], plans: [] },
+    rooms: [...stored],
+    defaults: { clock: false },
+  });
   const gateway = { load: async () => snapshot(), ...overrides };
   const workspace = new Workspace(gateway as unknown as EditorGateway, () => undefined);
   await workspace.load();
@@ -98,7 +102,12 @@ test("a second click on save does nothing", async () => {
 });
 
 test("a refused save can be tried again", async () => {
-  const stored = { rooms: [room("bath", "Garden")], defaults: {}, slug: "bath" };
+  const stored = {
+    sources: { areas: [], plans: [] },
+    rooms: [room("bath", "Garden")],
+    defaults: {},
+    slug: "bath",
+  };
   const save = vi.fn().mockRejectedValueOnce({ code: "name_taken" }).mockResolvedValue(stored);
   const { workspace } = await open({ save });
   void workspace.change(room("bath", "Garden"));
@@ -118,11 +127,16 @@ test("two rooms can be saved at a time", async () => {
   void workspace.change(room("garden", "Yard"));
   const second = workspace.save();
   const { defaults } = snapshot();
-  answers[0]?.resolve({ rooms: [room("bath", "Bathroom")], defaults, slug: "bath" });
+  answers[0]?.resolve({
+    sources: { areas: [], plans: [] },
+    rooms: [room("bath", "Bathroom")],
+    defaults,
+    slug: "bath",
+  });
   await first;
   expect([workspace.isChanged("bath"), workspace.isChanged("garden")]).toEqual([false, true]);
   const both = [room("bath", "Bathroom"), room("garden", "Yard")];
-  answers[1]?.resolve({ rooms: both, defaults, slug: "garden" });
+  answers[1]?.resolve({ sources: { areas: [], plans: [] }, rooms: both, defaults, slug: "garden" });
   await second;
   expect(workspace.saved).toEqual(both);
   expect(workspace.hasChanges).toBe(false);
@@ -140,11 +154,14 @@ test("only the area that is chosen last fills in a new room", async () => {
   const second = workspace.change(room(null, "", { area: "kitchen" }));
   // Even if it is no longer open, and the first one answers last.
   workspace.select("garden");
-  answers.get("kitchen")?.resolve({ name: "Kitchen", config: { scenes: [{ entity: "scene.k" }] } });
-  answers.get("office")?.resolve({ name: "Office", config: { scenes: [{ entity: "scene.o" }] } });
+  answers.get("kitchen")?.resolve({
+    name: "Kitchen",
+    config: { sections: [{ id: "s", column: "left", kind: "scenes", areas: ["kitchen"] }] },
+  });
+  answers.get("office")?.resolve({ name: "Office", config: { sections: [] } });
   await Promise.all([first, second]);
   const { name, config } = workspace.draftOf(NEW_ROOM_KEY);
-  expect([name, config.scenes]).toEqual(["Kitchen", [{ entity: "scene.k" }]]);
+  expect([name, config.sections?.[0]?.areas]).toEqual(["Kitchen", ["kitchen"]]);
   expect(workspace.isChanged("garden")).toBe(false);
 });
 

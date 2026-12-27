@@ -7,6 +7,8 @@ description there.
 
 from typing import Final, Literal, NotRequired, TypedDict, get_args
 
+from .areas.house import AreaInfo, House
+
 type Section = Literal[
     "scenes",
     "plan",
@@ -35,13 +37,7 @@ type PlanTap = Literal["light", "room"]
 """What a tap on a floor plan switches: one light, or all of a room."""
 PLAN_TAPS: Final[tuple[PlanTap, ...]] = get_args(PlanTap.__value__)
 
-type ShapeKind = Literal["room", "area", "building"]
-"""Rooms have walls, buildings keep the light out, and areas do neither."""
-SHAPE_KINDS: Final[tuple[ShapeKind, ...]] = get_args(ShapeKind.__value__)
-
-type LightShape = Literal["around", "beam"]
-"""Where a light on a floor plan shines."""
-LIGHT_SHAPES: Final[tuple[LightShape, ...]] = get_args(LightShape.__value__)
+type Column = Literal["left", "right"]
 
 
 class RoomEntity(TypedDict):
@@ -52,6 +48,7 @@ class RoomEntity(TypedDict):
     """Configured name. `null` falls back to the entity's friendly name."""
     icon: str | None
     """SVG path, resolved by the integration so no icon set ships to the display."""
+    accent: NotRequired[str]
 
 
 class RoomScene(RoomEntity):
@@ -72,15 +69,19 @@ class RoomClimate(TypedDict):
     """A thermostat."""
 
     entity: str
+    icon: NotRequired[str]
+    accent: NotRequired[str]
     presets: list[str]
     """In order. Empty means everything the thermostat supports."""
 
 
-class RoomLighting(TypedDict):
+class _Named(TypedDict):
+    name: str | None
+
+
+class RoomLighting(_Named):
     """One section for lights. A room can have several, such as one for a corner."""
 
-    name: str | None
-    """The heading. `null` just calls it lights."""
     lights: list[RoomEntity]
     lights_buttons: bool
     """Whether there are buttons that switch all of them."""
@@ -88,51 +89,9 @@ class RoomLighting(TypedDict):
     """Shows them only after a tap on the heading."""
 
 
-class PlanShape(TypedDict):
-    """A rectangle on a floor plan, in cells of its grid."""
-
-    kind: ShapeKind
-    name: str | None
-    icon: str | None
-    """SVG path."""
-    action: str | None
-    """Runs with a tap, instead of switching the lights."""
-    x: float
-    y: float
-    width: float
-    height: float
-
-
-class PlanLight(RoomEntity):
-    """A light where it is on a floor plan."""
-
-    x: float
-    y: float
-    shape: LightShape
-    reach: float
-    """How far it shines, in cells. Walls end it earlier."""
-    angle: int
-    """How wide a beam is, in degrees."""
-    direction: int
-    """Of a beam, in degrees: 0 is up, 90 to the right."""
-
-
-class RoomPlan(TypedDict):
-    """A garden, a room or a floor from above."""
-
-    name: str | None
-    """The heading. `null` just calls it a floor plan."""
-    tap: PlanTap
-    shapes: list[PlanShape]
-    """What comes later lies on top."""
-    lights: list[PlanLight]
-
-
-class RoomHeating(TypedDict):
+class RoomHeating(_Named):
     """One section for heating. A room can have several, such as for each radiator."""
 
-    name: str | None
-    """The heading. `null` just calls it heating."""
     climate: RoomClimate | None
     climate_target: bool
     """Whether the target is shown next to the temperature."""
@@ -147,13 +106,6 @@ class HouseAction(TypedDict):
     key: HouseActionKey
     targets: list[str]
     """Only commanded, never shown."""
-
-
-class RoomLayout(TypedDict):
-    """On narrow displays, the right column follows below the left one."""
-
-    left: list[Section]
-    right: list[Section]
 
 
 class RoomLink(TypedDict):
@@ -174,6 +126,92 @@ class StatusRequest(TypedDict):
     """Entities nobody wants to hear about."""
 
 
+class _Block(TypedDict):
+    id: str
+    column: Column
+
+
+class SceneBlock(_Block, _Named):
+    """Scene buttons."""
+
+    kind: Literal["scenes"]
+    scenes: list[RoomScene]
+
+
+class LightBlock(_Block, RoomLighting):
+    """Lights with their own heading and controls."""
+
+    kind: Literal["lights"]
+
+
+class CoverBlock(_Block, _Named):
+    """Shutters and their collective controls."""
+
+    kind: Literal["covers"]
+    covers: list[RoomCover]
+    cover_targets: list[str]
+    cover_actions: list[RoomEntity]
+    covers_collapsed: bool
+
+
+class HeatingBlock(_Block, RoomHeating):
+    """One thermostat or sensor group."""
+
+    kind: Literal["climate"]
+
+
+class ActionBlock(_Block, _Named):
+    """Individual and whole-house buttons."""
+
+    kind: Literal["actions"]
+    actions: list[RoomScene]
+    house_actions: list[HouseAction]
+
+
+class StatusBlock(_Block, _Named):
+    """A selection of checks for the house."""
+
+    kind: Literal["status"]
+    status: StatusRequest
+
+
+class CameraBlock(_Block, _Named):
+    """Cameras to show together."""
+
+    kind: Literal["cameras"]
+    cameras: list[RoomEntity]
+
+
+class PlanContent(TypedDict):
+    """Only the part of one floor that the panel shows."""
+
+    house: House
+    areas: list[AreaInfo]
+    outdoors: bool
+
+
+class PlanBlock(_Block, _Named):
+    """A floor, outdoors or one area."""
+
+    kind: Literal["plan"]
+    tap: PlanTap
+    content: PlanContent
+    lights: list[RoomEntity]
+    covers: list[RoomCover]
+
+
+type RoomSection = (
+    SceneBlock
+    | LightBlock
+    | CoverBlock
+    | HeatingBlock
+    | ActionBlock
+    | StatusBlock
+    | CameraBlock
+    | PlanBlock
+)
+
+
 class Room(TypedDict):
     """The whole setup of a room, except for the states of its entities."""
 
@@ -186,8 +224,6 @@ class Room(TypedDict):
     build: str
     """Changes whenever the served frontend changes."""
     clock: bool
-    layout: RoomLayout | None
-    """`null` until someone arranges the sections."""
     section_spacing: int
     """Between two sections, in pixels."""
     top_spacing: int
@@ -197,22 +233,7 @@ class Room(TypedDict):
     button_size: int
     """Height of the buttons next to headings, in pixels. The rest grows with it."""
     tab_size: int
-    scenes: list[RoomScene]
-    plan: RoomPlan | None
-    lighting: list[RoomLighting]
-    covers: list[RoomCover]
-    cover_targets: list[str]
-    """Driven by "open all" and "close all"."""
-    cover_actions: list[RoomEntity]
-    """Scenes, scripts, automations or buttons that move all covers in another way."""
-    covers_collapsed: bool
-    """Shows the covers only after a tap on the heading."""
-    heating: list[RoomHeating]
-    actions: list[RoomScene]
-    """Things to run, or to switch on and off."""
-    house_actions: list[HouseAction]
-    status: StatusRequest
-    cameras: list[RoomEntity]
+    sections: list[RoomSection]
     links: list[RoomLink]
     """Shown as tabs."""
     tab_names: bool

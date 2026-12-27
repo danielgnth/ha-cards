@@ -1,6 +1,7 @@
 """Write the TypeScript types for what Python and the frontend tell each other.
 
-Understands just what `protocol.py` and `drafts.py` use, and refuses everything else.
+Understands just what `protocol.py`, `drafts.py` and `areas/house.py` use, and refuses
+everything else.
 """
 
 import ast
@@ -14,17 +15,14 @@ FRONTEND: Final = ROOT / "frontend" / "src"
 TARGETS: Final = {
     PYTHON / "protocol.py": FRONTEND / "domain" / "protocol.generated.ts",
     PYTHON / "drafts.py": FRONTEND / "editor" / "protocol.generated.ts",
+    PYTHON / "areas" / "house.py": FRONTEND / "domain" / "house.generated.ts",
 }
 
 # The drafts with defaults, and what they are called in `models.py`.
 MODELS: Final = {
     "SharedConfig": "RoomConfig",
     "RoomConfig": "RoomConfig",
-    "DraftLighting": "RoomLighting",
-    "DraftHeating": "RoomHeating",
-    "DraftPlan": "RoomPlan",
-    "DraftShape": "PlanShape",
-    "DraftPlanLight": "PlanLight",
+    "DraftSection": "SectionConfig",
 }
 
 NAMES: Final = {
@@ -207,6 +205,9 @@ def convert(source: Path) -> str:
             case ast.ImportFrom(module="protocol", names=names):
                 imported = ", ".join(sorted(name.name for name in names))
                 lines += [f'import type {{ {imported} }} from "#domain";', ""]
+            case ast.ImportFrom(module="areas.house", names=names):
+                imported = ", ".join(sorted(name.name for name in names))
+                lines += [f'import type {{ {imported} }} from "./house.generated";', ""]
             case ast.ImportFrom():
                 continue
             case ast.TypeAlias(name=ast.Name(id=name), value=value):

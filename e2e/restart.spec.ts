@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { expect, test } from "@playwright/test";
 import { openDisplay } from "./display";
 
-const PORT = 8130;
+const PORT = Number(process.env["RP_RESTART_PORT"] ?? 8130);
 const COMMAND = ["run", "python", "scripts/dev_home.py", "--port", String(PORT)];
 const CONFIG = ["--config", ".homeassistant-e2e-restart"];
 

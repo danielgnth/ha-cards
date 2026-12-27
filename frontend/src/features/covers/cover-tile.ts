@@ -1,5 +1,5 @@
 import { mdiArrowDown, mdiArrowUp, mdiStop } from "@mdi/js";
-import { css, html, type TemplateResult } from "lit";
+import { css, html, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import {
   type CoverCommand,
@@ -52,6 +52,11 @@ export class CoverTile extends RoomElement {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+      }
+      .name rp-icon {
+        --rp-icon-size: 1em;
+        margin-right: 4px;
+        vertical-align: middle;
       }
       .name {
         font-size: 14px;
@@ -124,7 +129,7 @@ export class CoverTile extends RoomElement {
           <rp-ripple></rp-ripple>
         </button>
         <div class="text">
-          <div class="name">${name}</div>
+          <div class="name" style=${this.cover.accent ? `color:${this.cover.accent}` : nothing}>${this.cover.icon ? html`<rp-icon .path=${this.cover.icon}></rp-icon>` : nothing}${name}</div>
           <div class="status">${status}</div>
         </div>
         ${

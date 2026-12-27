@@ -79,13 +79,14 @@ type = "layers"
 exhaustive = true
 containers = ["custom_components.room_panels"]
 layers = [
-    "config_flow | websocket | editor | views | sidebar | services",
+    "binary_sensor | sensor | switch | config_flow | websocket | editor | views | sidebar | services",
     "reminders",
     "payload : pairing : registry : bindings : status : store : notifications",
     "suggestions | icons | assets | speech | places | texts",
     "models",
     "drafts",
     "protocol",
+    "areas",
     "const",
 ]
 
@@ -97,7 +98,31 @@ source_modules = [
     "custom_components.room_panels.drafts",
     "custom_components.room_panels.protocol",
     "custom_components.room_panels.assets",
+    "custom_components.room_panels.areas.house",
+    "custom_components.room_panels.areas.schedule",
 ]
 forbidden_modules = ["homeassistant"]
 allow_indirect_imports = true
 
+[[tool.importlinter.contracts]]
+name = "Better Areas builds on the house and the schedule"
+type = "layers"
+exhaustive = true
+containers = ["custom_components.room_panels.areas"]
+layers = [
+    "entity | websocket",
+    "manager",
+    "draft | runner",
+    "chauffage | commands | timetable",
+    "plugin | references | store | suggestions",
+    "plugins",
+    "schedule",
+    "house",
+]
+
+[[tool.importlinter.contracts]]
+name = "Area plugins are independent"
+type = "layers"
+exhaustive = true
+containers = ["custom_components.room_panels.areas.plugin"]
+layers = ["lights | openings | presence | schedules | in_use"]

@@ -1,12 +1,16 @@
 """The rooms that are currently set up."""
 
 from collections.abc import Iterable, Mapping
+from typing import Any
 
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.util.hass_dict import HassKey
 
+from .areas.manager import DATA_AREAS
 from .assets import Assets
+from .bindings import Bindings, condition_entity
 from .const import DOMAIN, SIGNAL_ROOMS_CHANGED
 from .drafts import Language
 from .icons import IconLibrary
@@ -30,6 +34,46 @@ class RoomRegistry:
         self.assets: Assets | None = None
         self._language: Language = "system"
         self.icons = IconLibrary(hass)
+        self._pending = False
+        self._conditions: list[str | None] = []
+        """What decides about each section. It can appear later than the section."""
+        self._stored: tuple[RoomConfig, ...] = ()
+        hass.data[DATA_AREAS].listen(self._refresh)
+        hass.bus.async_listen(er.EVENT_ENTITY_REGISTRY_UPDATED, self._registry_changed)
+        hass.bus.async_listen(dr.EVENT_DEVICE_REGISTRY_UPDATED, self._registry_changed)
+
+    @callback
+    def _registry_changed(self, event: Event[Any]) -> None:
+        entity = event.data.get("entity_id", "")
+        if not self._pending and (
+            not entity
+            or entity.startswith(("scene.", "camera.", "binary_sensor.", "sensor."))
+        ):
+            self._pending = True
+            self._hass.loop.call_soon(self._refresh)
+
+    @callback
+    def _refresh(self) -> None:
+        self._pending = False
+        before = self._rooms, self._conditions
+        self._bind()
+        if (self._rooms, self._conditions) != before:
+            async_dispatcher_send(self._hass, SIGNAL_ROOMS_CHANGED)
+
+    @callback
+    def _bind(self) -> None:
+        if not self._stored:
+            return
+        bindings = Bindings(self._hass)
+        self._rooms = {r.slug: bindings.bind(r) for r in self._stored}
+        self._conditions = [
+            condition_entity(self._hass, section)
+            for room in self._rooms.values()
+            for section in room.sections
+        ]
+        self.lights = frozenset(
+            i.entity for room in self._rooms.values() for i in room.lights
+        )
 
     @property
     def rooms(self) -> Mapping[str, RoomConfig]:
@@ -62,17 +106,16 @@ class RoomRegistry:
         self, rooms: Iterable[RoomConfig], assets: Assets, language: Language
     ) -> None:
         """Publish rooms and tell open panels."""
-        self._rooms = {room.slug: room for room in rooms}
-        self.lights = frozenset(
-            light.entity for room in self._rooms.values() for light in room.lights
-        )
+        self._stored = tuple(rooms)
         self.assets = assets
         self._language = language
+        self._bind()
         async_dispatcher_send(self._hass, SIGNAL_ROOMS_CHANGED)
 
     @callback
     def async_unload(self) -> None:
         """Withdraw all rooms and tell open panels."""
+        self._stored = ()
         self._rooms = {}
         self.lights = frozenset()
         self.assets = None

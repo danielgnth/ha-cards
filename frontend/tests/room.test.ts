@@ -361,6 +361,28 @@ test("shows every heating section, in order and below each other", async () => {
   await sendStates();
   const shown = [...(content()?.querySelectorAll(".column rp-climate") ?? [])];
   expect(shown.map((element) => (element as HTMLElementTagNameMap["rp-climate"]).heating)).toEqual(
-    sections,
+    room({ heating: sections }).sections,
   );
+});
+
+test("removing the last left-hand section preserves the right-hand section element", async () => {
+  const { content, sendRoom, sendStates } = await open();
+  const base = room({
+    ...lights,
+    heating: [heating({ name: "Radiator", temperature: "sensor.a" })],
+  });
+  await sendRoom(base);
+  await sendStates();
+  const rightBefore = content()?.querySelector("rp-climate");
+  expect(rightBefore).not.toBeNull();
+
+  // Remove the left-hand lights section; the right-hand climate element must stay the same DOM node.
+  const withoutLeft = {
+    ...base,
+    sections: base.sections.filter((s) => s.column === "right"),
+  };
+  await sendRoom(withoutLeft);
+  await sendStates();
+  const rightAfter = content()?.querySelector("rp-climate");
+  expect(rightAfter).toBe(rightBefore);
 });

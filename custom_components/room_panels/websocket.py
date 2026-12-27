@@ -23,9 +23,10 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
+    async_track_time_change,
 )
 
-from .bindings import async_bind_area
+from .bindings import condition_entity, visible_room
 from .const import (
     SIGNAL_NOTIFICATIONS_CHANGED,
     SIGNAL_ROOMS_CHANGED,
@@ -194,6 +195,8 @@ class RoomSubscription:
         self._lock = asyncio.Lock()
         self._sent: list[Room | None] = []
         self._stopped = False
+        self._conditions: set[str] = set()
+        self._clock: CALLBACK_TYPE | None = None
         self._tracked: tuple[str, ...] = ()
         self._stop_tracking: CALLBACK_TYPE | None = None
         self._stop_listening: list[CALLBACK_TYPE] = []
@@ -223,6 +226,7 @@ class RoomSubscription:
             stop()
         self._stop_listening = []
         self._track(())
+        self._watch_time(active=False)
         self._keep_room()
 
     @callback
@@ -238,12 +242,19 @@ class RoomSubscription:
             room, assets = registry.rooms.get(self._slug), registry.assets
             if room is None or assets is None:
                 self._track(())
+                self._watch_time(active=False)
                 self._withdraw_room()
                 return
             self._keep_room()
-            room = async_bind_area(self._hass, room)
-            room = room.visible_to(self._can_read)
-            self._track(room.tracked)
+            self._conditions = {
+                entity
+                for s in room.sections
+                if (entity := condition_entity(self._hass, s))
+                and self._can_read(entity)
+            }
+            self._watch_time(active=any(s.when == "time" for s in room.sections))
+            room = visible_room(self._hass, room, self._can_read)
+            self._track(tuple(sorted(self._conditions.union(room.tracked))))
             payload = await async_room_payload(
                 self._hass,
                 registry.icons,
@@ -253,6 +264,17 @@ class RoomSubscription:
             )
             if registry.assets is assets:
                 self._send_once(payload)
+
+    def _watch_time(self, *, active: bool) -> None:
+        if active and not self._clock and not self._stopped:
+            self._clock = async_track_time_change(self._hass, self._tick, second=0)
+        elif not active and self._clock:
+            self._clock()
+            self._clock = None
+
+    @callback
+    def _tick(self, _now: datetime) -> None:
+        self._async_refresh()
 
     def _house_actions(self, room: RoomConfig) -> dict[HouseActionKey, list[str]]:
         registry = self._hass.data[DATA_REGISTRY]
@@ -314,7 +336,10 @@ class RoomSubscription:
         old, new = event.data["old_state"], event.data["new_state"]
         old_icon = old and old.attributes.get(ATTR_ICON)
         new_icon = new and new.attributes.get(ATTR_ICON)
-        if old_icon != new_icon:
+        is_turned = (old and old.state) != (new and new.state)
+        if old_icon != new_icon or (
+            is_turned and event.data["entity_id"] in self._conditions
+        ):
             self._async_refresh()
 
     @callback

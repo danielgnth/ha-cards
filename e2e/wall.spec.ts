@@ -18,6 +18,11 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("shows the configured room", async ({ page }) => {
+  // The schedule of the development home lowers it at night.
+  await act(page, "climate.set_preset_mode", {
+    entity_id: "climate.heating",
+    preset_mode: "comfort",
+  });
   await expect(page.getByRole("heading", { name: "Light scenes" })).toBeVisible();
   await expect(page.locator("rp-scenes button")).toHaveText([
     "On",

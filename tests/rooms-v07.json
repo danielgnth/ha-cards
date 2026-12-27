@@ -1,0 +1,576 @@
+{
+  "defaults": {
+    "layout": {
+      "left": ["covers", "actions", "climate"],
+      "right": ["scenes", "status", "lights"]
+    },
+    "clock": true,
+    "language": "de",
+    "button_size": 45,
+    "tab_size": 40,
+    "tab_names": false,
+    "links": ["other"],
+    "section_spacing": 6,
+    "top_spacing": 8,
+    "popup_spacing": 32,
+    "climate_presets": ["eco", "comfort"],
+    "openings_after": 5,
+    "openings_ignored": ["cover.door"],
+    "doorbells": [
+      {
+        "entity": "event.door",
+        "name": "Door",
+        "icon": "mdi:bell",
+        "camera": "camera.door"
+      }
+    ],
+    "announce": true,
+    "announce_volume": 40,
+    "tts_engine": "tts.voice"
+  },
+  "rooms": {
+    "full": {
+      "area": "study",
+      "icon": "mdi:chair",
+      "tab_name": "Study",
+      "show_in_sidebar": false,
+      "scenes": [
+        {
+          "entity": "scene.evening",
+          "name": "Custom",
+          "color": [20, 40, 65],
+          "icon": "mdi:desk"
+        }
+      ],
+      "lighting": [
+        {
+          "name": "Desk",
+          "lights": [
+            {
+              "entity": "light.desk",
+              "name": "Custom",
+              "color": [20, 40, 65],
+              "icon": "mdi:desk"
+            }
+          ],
+          "lights_buttons": false,
+          "lights_collapsed": true
+        },
+        {
+          "lights": [
+            {
+              "entity": "light.lamp"
+            }
+          ]
+        }
+      ],
+      "covers": [
+        {
+          "entity": "cover.door",
+          "name": "Door"
+        }
+      ],
+      "cover_actions": [
+        {
+          "entity": "script.half",
+          "name": "Half",
+          "icon": "mdi:window-shutter"
+        }
+      ],
+      "covers_collapsed": true,
+      "cover_targets": ["cover.slow"],
+      "heating": [
+        {
+          "name": "Radiator",
+          "climate": "climate.room",
+          "climate_target": false
+        },
+        {
+          "climate": "climate.floor",
+          "temperature": "sensor.floor",
+          "humidity": "sensor.other"
+        }
+      ],
+      "actions": [
+        {
+          "entity": "switch.power",
+          "name": "Custom",
+          "color": [20, 40, 65],
+          "icon": "mdi:desk"
+        }
+      ],
+      "house_actions": ["lights_off", "covers_open", "covers_close"],
+      "status": ["batteries", "openings", "locks", "alarms", "lights", "updates"],
+      "battery_below": 35,
+      "status_ignored": ["sensor.battery"],
+      "ignored": ["light.ignored", "cover.ignored"],
+      "cameras": [
+        {
+          "entity": "camera.door",
+          "name": "Front"
+        }
+      ],
+      "media_player": "media_player.room"
+    },
+    "local": {
+      "area": "study",
+      "icon": "mdi:chair",
+      "tab_name": "Study",
+      "show_in_sidebar": false,
+      "scenes": [
+        {
+          "entity": "scene.evening",
+          "name": "Custom",
+          "color": [20, 40, 65],
+          "icon": "mdi:desk"
+        }
+      ],
+      "lighting": [
+        {
+          "name": "Desk",
+          "lights": [
+            {
+              "entity": "light.desk",
+              "name": "Custom",
+              "color": [20, 40, 65],
+              "icon": "mdi:desk"
+            }
+          ],
+          "lights_buttons": false,
+          "lights_collapsed": true
+        },
+        {
+          "lights": [
+            {
+              "entity": "light.lamp"
+            }
+          ]
+        }
+      ],
+      "covers": [
+        {
+          "entity": "cover.door",
+          "name": "Door"
+        }
+      ],
+      "cover_actions": [
+        {
+          "entity": "script.half",
+          "name": "Half",
+          "icon": "mdi:window-shutter"
+        }
+      ],
+      "covers_collapsed": true,
+      "cover_targets": ["cover.slow"],
+      "heating": [
+        {
+          "name": "Radiator",
+          "climate": "climate.room",
+          "climate_target": false
+        },
+        {
+          "climate": "climate.floor",
+          "temperature": "sensor.floor",
+          "humidity": "sensor.other"
+        }
+      ],
+      "actions": [
+        {
+          "entity": "switch.power",
+          "name": "Custom",
+          "color": [20, 40, 65],
+          "icon": "mdi:desk"
+        }
+      ],
+      "house_actions": ["lights_off", "covers_open", "covers_close"],
+      "status": ["batteries", "openings", "locks", "alarms", "lights", "updates"],
+      "battery_below": 35,
+      "status_ignored": ["sensor.battery"],
+      "ignored": ["light.ignored", "cover.ignored"],
+      "cameras": [
+        {
+          "entity": "camera.door",
+          "name": "Front"
+        }
+      ],
+      "media_player": "media_player.room",
+      "layout": {
+        "left": ["climate", "climate", "actions"],
+        "right": ["covers"]
+      },
+      "links": [],
+      "climate_presets": [],
+      "clock": false
+    },
+    "sensors": {
+      "area": "study"
+    },
+    "page": {
+      "is_page": true,
+      "cover_targets": ["cover.all"],
+      "house_actions": ["lights_off"],
+      "status": ["updates"]
+    }
+  },
+  "sent": {
+    "full": {
+      "slug": "full",
+      "name": "full",
+      "language": "de",
+      "temperature_unit": "\u00b0C",
+      "time_zone": "US/Pacific",
+      "build": "fixture",
+      "clock": true,
+      "layout": {
+        "left": ["covers", "actions", "climate"],
+        "right": ["scenes", "status", "lights"]
+      },
+      "section_spacing": 6,
+      "top_spacing": 8,
+      "popup_spacing": 32,
+      "button_size": 45,
+      "tab_size": 40,
+      "scenes": [
+        {
+          "entity": "scene.evening",
+          "name": "Custom",
+          "icon": "M3 6H21C21.55 6 22 6.45 22 7C22 7.55 21.55 8 21 8V19H19V17H15V19H13V8H5V19H3V8C2.45 8 2 7.55 2 7C2 6.45 2.45 6 3 6M16 10.5V11H18V10.5C18 10.22 17.78 10 17.5 10H16.5C16.22 10 16 10.22 16 10.5M16 14.5V15H18V14.5C18 14.22 17.78 14 17.5 14H16.5C16.22 14 16 14.22 16 14.5Z",
+          "color": "rgb(20, 40, 65)"
+        }
+      ],
+      "plan": null,
+      "lighting": [
+        {
+          "name": "Desk",
+          "lights": [
+            {
+              "entity": "light.desk",
+              "name": "Custom",
+              "icon": "M3 6H21C21.55 6 22 6.45 22 7C22 7.55 21.55 8 21 8V19H19V17H15V19H13V8H5V19H3V8C2.45 8 2 7.55 2 7C2 6.45 2.45 6 3 6M16 10.5V11H18V10.5C18 10.22 17.78 10 17.5 10H16.5C16.22 10 16 10.22 16 10.5M16 14.5V15H18V14.5C18 14.22 17.78 14 17.5 14H16.5C16.22 14 16 14.22 16 14.5Z"
+            }
+          ],
+          "lights_buttons": false,
+          "lights_collapsed": true
+        },
+        {
+          "name": null,
+          "lights": [
+            {
+              "entity": "light.lamp",
+              "name": null,
+              "icon": null
+            }
+          ],
+          "lights_buttons": true,
+          "lights_collapsed": false
+        }
+      ],
+      "covers": [
+        {
+          "entity": "cover.door",
+          "name": "Door",
+          "icon": null,
+          "positions": null
+        }
+      ],
+      "cover_targets": ["cover.slow"],
+      "cover_actions": [
+        {
+          "entity": "script.half",
+          "name": "Half",
+          "icon": "M3 4H21V8H19V20H17V8H7V20H5V8H3V4M8 9H16V11H8V9M8 12H16V14H8V12M8 15H16V17H8V15M8 18H16V20H8V18Z"
+        }
+      ],
+      "covers_collapsed": true,
+      "heating": [
+        {
+          "name": "Radiator",
+          "climate": {
+            "entity": "climate.room",
+            "presets": ["eco", "comfort"]
+          },
+          "climate_target": false,
+          "temperature": "sensor.temperature",
+          "humidity": "sensor.humidity"
+        },
+        {
+          "name": null,
+          "climate": {
+            "entity": "climate.floor",
+            "presets": ["eco", "comfort"]
+          },
+          "climate_target": true,
+          "temperature": "sensor.floor",
+          "humidity": "sensor.other"
+        }
+      ],
+      "actions": [
+        {
+          "entity": "switch.power",
+          "name": "Custom",
+          "icon": "M3 6H21C21.55 6 22 6.45 22 7C22 7.55 21.55 8 21 8V19H19V17H15V19H13V8H5V19H3V8C2.45 8 2 7.55 2 7C2 6.45 2.45 6 3 6M16 10.5V11H18V10.5C18 10.22 17.78 10 17.5 10H16.5C16.22 10 16 10.22 16 10.5M16 14.5V15H18V14.5C18 14.22 17.78 14 17.5 14H16.5C16.22 14 16 14.22 16 14.5Z",
+          "color": "rgb(20, 40, 65)"
+        }
+      ],
+      "house_actions": [
+        {
+          "key": "lights_off",
+          "targets": ["light.desk"]
+        },
+        {
+          "key": "covers_open",
+          "targets": ["cover.slow"]
+        },
+        {
+          "key": "covers_close",
+          "targets": ["cover.slow"]
+        }
+      ],
+      "status": {
+        "checks": ["batteries", "openings", "locks", "alarms", "lights", "updates"],
+        "battery_below": 35,
+        "ignored": ["sensor.battery"]
+      },
+      "cameras": [
+        {
+          "entity": "camera.door",
+          "name": "Front",
+          "icon": null
+        }
+      ],
+      "links": [
+        {
+          "slug": "other",
+          "name": "Other",
+          "icon": "M12.5 7C12.5 5.89 13.39 5 14.5 5H18C19.1 5 20 5.9 20 7V9.16C18.84 9.57 18 10.67 18 11.97V14H12.5V7M6 11.96V14H11.5V7C11.5 5.89 10.61 5 9.5 5H6C4.9 5 4 5.9 4 7V9.15C5.16 9.56 6 10.67 6 11.96M20.66 10.03C19.68 10.19 19 11.12 19 12.12V15H5V12C5 10.9 4.11 10 3 10S1 10.9 1 12V17C1 18.1 1.9 19 3 19V21H5V19H19V21H21V19C22.1 19 23 18.1 23 17V12C23 10.79 21.91 9.82 20.66 10.03Z"
+        }
+      ],
+      "tab_names": false
+    },
+    "local": {
+      "slug": "local",
+      "name": "local",
+      "language": "de",
+      "temperature_unit": "\u00b0C",
+      "time_zone": "US/Pacific",
+      "build": "fixture",
+      "clock": false,
+      "layout": {
+        "left": ["climate", "climate", "actions"],
+        "right": ["covers"]
+      },
+      "section_spacing": 6,
+      "top_spacing": 8,
+      "popup_spacing": 32,
+      "button_size": 45,
+      "tab_size": 40,
+      "scenes": [
+        {
+          "entity": "scene.evening",
+          "name": "Custom",
+          "icon": "M3 6H21C21.55 6 22 6.45 22 7C22 7.55 21.55 8 21 8V19H19V17H15V19H13V8H5V19H3V8C2.45 8 2 7.55 2 7C2 6.45 2.45 6 3 6M16 10.5V11H18V10.5C18 10.22 17.78 10 17.5 10H16.5C16.22 10 16 10.22 16 10.5M16 14.5V15H18V14.5C18 14.22 17.78 14 17.5 14H16.5C16.22 14 16 14.22 16 14.5Z",
+          "color": "rgb(20, 40, 65)"
+        }
+      ],
+      "plan": null,
+      "lighting": [
+        {
+          "name": "Desk",
+          "lights": [
+            {
+              "entity": "light.desk",
+              "name": "Custom",
+              "icon": "M3 6H21C21.55 6 22 6.45 22 7C22 7.55 21.55 8 21 8V19H19V17H15V19H13V8H5V19H3V8C2.45 8 2 7.55 2 7C2 6.45 2.45 6 3 6M16 10.5V11H18V10.5C18 10.22 17.78 10 17.5 10H16.5C16.22 10 16 10.22 16 10.5M16 14.5V15H18V14.5C18 14.22 17.78 14 17.5 14H16.5C16.22 14 16 14.22 16 14.5Z"
+            }
+          ],
+          "lights_buttons": false,
+          "lights_collapsed": true
+        },
+        {
+          "name": null,
+          "lights": [
+            {
+              "entity": "light.lamp",
+              "name": null,
+              "icon": null
+            }
+          ],
+          "lights_buttons": true,
+          "lights_collapsed": false
+        }
+      ],
+      "covers": [
+        {
+          "entity": "cover.door",
+          "name": "Door",
+          "icon": null,
+          "positions": null
+        }
+      ],
+      "cover_targets": ["cover.slow"],
+      "cover_actions": [
+        {
+          "entity": "script.half",
+          "name": "Half",
+          "icon": "M3 4H21V8H19V20H17V8H7V20H5V8H3V4M8 9H16V11H8V9M8 12H16V14H8V12M8 15H16V17H8V15M8 18H16V20H8V18Z"
+        }
+      ],
+      "covers_collapsed": true,
+      "heating": [
+        {
+          "name": "Radiator",
+          "climate": {
+            "entity": "climate.room",
+            "presets": []
+          },
+          "climate_target": false,
+          "temperature": "sensor.temperature",
+          "humidity": "sensor.humidity"
+        },
+        {
+          "name": null,
+          "climate": {
+            "entity": "climate.floor",
+            "presets": []
+          },
+          "climate_target": true,
+          "temperature": "sensor.floor",
+          "humidity": "sensor.other"
+        }
+      ],
+      "actions": [
+        {
+          "entity": "switch.power",
+          "name": "Custom",
+          "icon": "M3 6H21C21.55 6 22 6.45 22 7C22 7.55 21.55 8 21 8V19H19V17H15V19H13V8H5V19H3V8C2.45 8 2 7.55 2 7C2 6.45 2.45 6 3 6M16 10.5V11H18V10.5C18 10.22 17.78 10 17.5 10H16.5C16.22 10 16 10.22 16 10.5M16 14.5V15H18V14.5C18 14.22 17.78 14 17.5 14H16.5C16.22 14 16 14.22 16 14.5Z",
+          "color": "rgb(20, 40, 65)"
+        }
+      ],
+      "house_actions": [
+        {
+          "key": "lights_off",
+          "targets": ["light.desk"]
+        },
+        {
+          "key": "covers_open",
+          "targets": ["cover.slow"]
+        },
+        {
+          "key": "covers_close",
+          "targets": ["cover.slow"]
+        }
+      ],
+      "status": {
+        "checks": ["batteries", "openings", "locks", "alarms", "lights", "updates"],
+        "battery_below": 35,
+        "ignored": ["sensor.battery"]
+      },
+      "cameras": [
+        {
+          "entity": "camera.door",
+          "name": "Front",
+          "icon": null
+        }
+      ],
+      "links": [],
+      "tab_names": true
+    },
+    "sensors": {
+      "slug": "sensors",
+      "name": "sensors",
+      "language": "de",
+      "temperature_unit": "\u00b0C",
+      "time_zone": "US/Pacific",
+      "build": "fixture",
+      "clock": true,
+      "layout": {
+        "left": ["covers", "actions", "climate"],
+        "right": ["scenes", "status", "lights"]
+      },
+      "section_spacing": 6,
+      "top_spacing": 8,
+      "popup_spacing": 32,
+      "button_size": 45,
+      "tab_size": 40,
+      "scenes": [],
+      "plan": null,
+      "lighting": [],
+      "covers": [],
+      "cover_targets": [],
+      "cover_actions": [],
+      "covers_collapsed": false,
+      "heating": [
+        {
+          "name": null,
+          "climate": null,
+          "climate_target": true,
+          "temperature": "sensor.temperature",
+          "humidity": "sensor.humidity"
+        }
+      ],
+      "actions": [],
+      "house_actions": [],
+      "status": {
+        "checks": [],
+        "battery_below": 20,
+        "ignored": []
+      },
+      "cameras": [],
+      "links": [
+        {
+          "slug": "other",
+          "name": "Other",
+          "icon": "M12.5 7C12.5 5.89 13.39 5 14.5 5H18C19.1 5 20 5.9 20 7V9.16C18.84 9.57 18 10.67 18 11.97V14H12.5V7M6 11.96V14H11.5V7C11.5 5.89 10.61 5 9.5 5H6C4.9 5 4 5.9 4 7V9.15C5.16 9.56 6 10.67 6 11.96M20.66 10.03C19.68 10.19 19 11.12 19 12.12V15H5V12C5 10.9 4.11 10 3 10S1 10.9 1 12V17C1 18.1 1.9 19 3 19V21H5V19H19V21H21V19C22.1 19 23 18.1 23 17V12C23 10.79 21.91 9.82 20.66 10.03Z"
+        }
+      ],
+      "tab_names": false
+    },
+    "page": {
+      "slug": "page",
+      "name": "page",
+      "language": "de",
+      "temperature_unit": "\u00b0C",
+      "time_zone": "US/Pacific",
+      "build": "fixture",
+      "clock": true,
+      "layout": {
+        "left": ["covers", "actions", "climate"],
+        "right": ["scenes", "status", "lights"]
+      },
+      "section_spacing": 6,
+      "top_spacing": 8,
+      "popup_spacing": 32,
+      "button_size": 45,
+      "tab_size": 40,
+      "scenes": [],
+      "plan": null,
+      "lighting": [],
+      "covers": [],
+      "cover_targets": ["cover.all"],
+      "cover_actions": [],
+      "covers_collapsed": false,
+      "heating": [],
+      "actions": [],
+      "house_actions": [
+        {
+          "key": "lights_off",
+          "targets": ["light.desk"]
+        }
+      ],
+      "status": {
+        "checks": ["updates"],
+        "battery_below": 20,
+        "ignored": []
+      },
+      "cameras": [],
+      "links": [
+        {
+          "slug": "other",
+          "name": "Other",
+          "icon": "M12.5 7C12.5 5.89 13.39 5 14.5 5H18C19.1 5 20 5.9 20 7V9.16C18.84 9.57 18 10.67 18 11.97V14H12.5V7M6 11.96V14H11.5V7C11.5 5.89 10.61 5 9.5 5H6C4.9 5 4 5.9 4 7V9.15C5.16 9.56 6 10.67 6 11.96M20.66 10.03C19.68 10.19 19 11.12 19 12.12V15H5V12C5 10.9 4.11 10 3 10S1 10.9 1 12V17C1 18.1 1.9 19 3 19V21H5V19H19V21H21V19C22.1 19 23 18.1 23 17V12C23 10.79 21.91 9.82 20.66 10.03Z"
+        }
+      ],
+      "tab_names": false
+    }
+  }
+}

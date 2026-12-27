@@ -1,8 +1,7 @@
-import { completeLayout } from "#domain";
 import { DEFAULTS, SHARED_GROUPS, type SharedConfig } from "./protocol.generated";
 
 /** The global settings. The integration fills in most of them. */
-export type Defaults = SharedConfig & Required<Omit<SharedConfig, "layout" | "tts_engine">>;
+export type Defaults = SharedConfig & Required<Omit<SharedConfig, "tts_engine">>;
 
 export type Group = keyof typeof SHARED_GROUPS;
 
@@ -20,7 +19,7 @@ export const effective = (config: SharedConfig, defaults: Defaults, group: Group
 
 /** Starts with what the room looked like before, so nothing changes yet. */
 export function detach<T extends SharedConfig>(config: T, defaults: Defaults, group: Group): T {
-  const all: Defaults = { ...defaults, layout: completeLayout(defaults.layout) };
+  const all = defaults;
   const own = SHARED_GROUPS[group].filter((key) => all[key] !== undefined);
   return { ...config, ...Object.fromEntries(own.map((key) => [key, all[key]])) };
 }

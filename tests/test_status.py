@@ -5,6 +5,7 @@ from datetime import timedelta
 import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
+from custom_components.room_panels.store import migrate_room
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import (
     area_registry as ar,
@@ -161,6 +162,8 @@ async def test_acts_on_the_lights_and_covers_of_all_rooms(
             "cameras": [{"entity": "camera.door"}],
         },
     }
+    for key in ("office", "house"):
+        rooms[key] = migrate_room(rooms[key])
     hass.config_entries.async_update_entry(loaded, data={"rooms": rooms})
     await hass.async_block_till_done()
     await client.send_json_auto_id(
@@ -168,13 +171,18 @@ async def test_acts_on_the_lights_and_covers_of_all_rooms(
     )
     await client.receive_json()
     room = (await client.receive_json())["event"]["room"]
-    assert room["house_actions"] == [
+    actions, status, cameras = room["sections"]
+    assert actions["house_actions"] == [
         {"key": "covers_close", "targets": ["cover.office", "cover.window"]},
         {"key": "lights_off", "targets": ["light.desk", "switch.lamp"]},
     ]
-    assert room["actions"][0]["color"] == "rgb(1, 2, 3)"
-    assert room["cameras"][0]["entity"] == "camera.door"
-    assert room["status"] == {"checks": ["lights"], "battery_below": 20, "ignored": []}
+    assert actions["actions"][0]["color"] == "rgb(1, 2, 3)"
+    assert cameras["cameras"][0]["entity"] == "camera.door"
+    assert status["status"] == {
+        "checks": ["lights"],
+        "battery_below": 20,
+        "ignored": [],
+    }
 
     hass.states.async_set("switch.lamp", "on", {"friendly_name": "Lamp"})
     assert names((await subscribe(client))["lights"]) == ["Lamp"]

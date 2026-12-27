@@ -21,7 +21,9 @@
     "#popup": "./frontend/src/popup/index.ts",
     "#offline": "./frontend/src/offline/index.ts",
     "#pairing": "./frontend/src/pairing/index.ts",
-    "#editor": "./frontend/src/editor/index.ts"
+    "#editor": "./frontend/src/editor/index.ts",
+    "#floorplan": "./frontend/src/floorplan/index.ts",
+    "#areas": "./frontend/src/areas/index.ts"
   },
   "scripts": {
     "dev": "vite",

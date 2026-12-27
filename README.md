@@ -6,13 +6,16 @@ A Home Assistant integration that gives every room its own fast dashboard, made 
 such as the Shelly Wall Display: light scenes, lights, shutters and heating.
 
 - **A page per room for wall displays** at `/wall/<room>`. It does not load the Home Assistant
-  frontend, only about 30 KB of script.
+  frontend, about 43 KiB of compressed script.
 - **Only relevant updates.** The page subscribes to the entities of its room. Home Assistant filters
   on the server, so the display never hears about the rest of the home.
 - **Feels like Home Assistant.** Same animations and the same popups: hold a light for brightness,
   color and color temperature, tap the heating for its dial, or a shutter for its window.
-- **Floor plans.** Draw a garden, a room or a whole floor in the editor, put your lights where they are,
-  and see on the display what they light up. Tap near a light to switch it.
+- **Sections from Better Areas.** Put kitchen and living room shutters together and show each area's
+  heating below them. Changes in Better Areas reach open displays automatically.
+- **Floor plans.** Show a floor, the outdoors or one area from a plan in Better Areas.
+- **Schedules** for heating and shutters, by time and sun, with overrides for winter, guests or holidays
+  that combine.
 - **Notifications.** A window left open in another room, the doorbell with its camera, or whatever an
   automation wants to say, on top of the page and spoken if you like.
 - **Pages for the whole house.** Switch a guest mode, run scripts, turn off all lights, see low
@@ -33,58 +36,54 @@ Needs Home Assistant 2026.10 or newer.
 1. In HACS, add this repository as a custom repository of type _Integration_ and install
    **Room Panels**. Only later updates need a restart of Home Assistant.
 2. **Settings → Devices & services → Add integration → Room Panels.**
-3. Open **Room Panels** in the sidebar and add a room. Choose an area to have its scenes, lights,
-   switches, shutters, thermostat and sensors filled in. What you remove is not filled in again. The
-   preview shows the room as on your display while you edit, and its buttons really work.
+3. In **Better Areas**, choose lights, openings and heating for your areas.
+4. Open **Room Panels** and choose **New room**. Select an area to start with its controls.
+   The preview uses live devices. Its buttons really work.
 
-Rooms can be changed at any time. Open displays update on their own.
+Choose areas or groups for each section with the chips. Add as many sections of a kind as you need.
+Open **Customize** to reorder items, hide one, add individual controls, change a heading or choose
+when the section appears. It can follow occupancy, use of an area, darkness, a time range or an
+entity state. Each condition can be reversed.
 
-**Global settings** apply to all rooms: language, arrangement, spacing, button
-sizes, clock, presets and tabs. Each
-room follows them, or has its own when you choose **This room** there.
+Rooms saved before 0.8 keep their lists and arrangement. Choose an area on an existing list to see
+what would change. **Follow area** keeps matching customizations. **Add to my list** keeps your
+other controls too. Save to update open displays.
 
-| Setting                                   | Use                                                                                                                                             |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Area                                      | Its temperature and humidity sensors are used, also when you change them later in the settings of the area. The fields for sensors replace them |
-| Arrangement                               | Drag the sections within and between two columns. Narrow displays show the left column first, then the right one                                |
-| Spacing                                   | At the very top, between the sections, and above popups that fill the display                                                                   |
-| Button sizes                              | Of the buttons next to headings, such as “All off”, and of the tabs. Text and icons grow with them                                              |
-| Language                                  | Of the displays: German, English, or the one of Home Assistant (**Settings → System → General**). Also applies to tabs                          |
-| Clock                                     | In the top right, in the time zone of Home Assistant                                                                                            |
-| Scenes                                    | Order, name, icon and color can be set for each scene. The one activated last is highlighted, no matter how it was activated                    |
-| Lights                                    | Lights, and switches such as smart plugs with a lamp. A switch looks and works like a light without a dimmer                                    |
-| Light sections                            | Such as one for the ceiling and one for a corner, below each other, with a name and buttons of their own                                        |
-| Shutters                                  | The popup offers the favorite positions chosen in Home Assistant's own popup, or 75%, 50% and 25%                                               |
-| Buttons for all lights                    | “All off” and “All on” next to the heading. Can be left out                                                                                     |
-| Only the heading and buttons              | Hides the lights or the shutters. A tap on the heading shows them in a popup                                                                    |
-| More buttons for all shutters             | Scenes, scripts, automations or buttons that move the shutters to other positions                                                               |
-| Other shutters for open all and close all | Only if these differ from the ones shown, for example slower variants                                                                           |
-| Heating sections                          | For each radiator or floor heating, below each other. Their order and names can be set. The first one uses the sensors of the area              |
-| Thermostat                                | Filling in from an area prefers a Versatile Thermostat to the thermostat that it controls                                                       |
-| Target next to the temperature            | What the thermostat heats to, in the heading of the heating. On unless switched off                                                             |
-| Presets                                   | Which presets to show, and in which order                                                                                                       |
-| Tabs                                      | Buttons at the top that open other rooms. For things outside the room, such as the garden, add a room for them and hide it from the sidebar     |
-| Names on tabs                             | Or only icons. A room can have a shorter name for its tab, in its general settings                                                              |
+Under **Customize the whole panel**, choose **Global** or **This room** for language, spacing, button
+sizes, clock, presets, notifications and tabs. Each panel has its own section order.
+
+| Setting                                   | Use                                                                                                                                         |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Area                                      | The home area of this display determines which open windows count as elsewhere.                                                             |
+| Arrangement                               | Drag the sections within and between two columns. Narrow displays show the left column first, then the right one                            |
+| Spacing                                   | At the very top, between the sections, and above popups that fill the display                                                               |
+| Button sizes                              | Of the buttons next to headings, such as “All off”, and of the tabs. Text and icons grow with them                                          |
+| Language                                  | Of the displays: German, English, or the one of Home Assistant (**Settings → System → General**). Also applies to tabs                      |
+| Clock                                     | In the top right, in the time zone of Home Assistant                                                                                        |
+| Scenes                                    | Order, name, icon and color can be set for each scene. The one activated last is highlighted, no matter how it was activated                |
+| Lights                                    | Lights, and switches such as smart plugs with a lamp. A switch looks and works like a light without a dimmer                                |
+| Light sections                            | Such as one for the ceiling and one for a corner, below each other, with a name and buttons of their own                                    |
+| Shutters                                  | The popup offers the favorite positions chosen in Home Assistant's own popup, or 75%, 50% and 25%                                           |
+| Buttons for all lights                    | “All off” and “All on” next to the heading. Can be left out                                                                                 |
+| Only the heading and buttons              | Hides the lights or the shutters. A tap on the heading shows them in a popup                                                                |
+| More buttons for all shutters             | Scenes, scripts, automations or buttons that move the shutters to other positions                                                           |
+| Other shutters for open all and close all | Only if these differ from the ones shown, for example slower variants                                                                       |
+| Heating sections                          | Each area gets a block with its thermostat and the temperature and humidity sensors set in Home Assistant. You can override the sensors.    |
+| Target next to the temperature            | What the thermostat heats to, in the heading of the heating. On unless switched off                                                         |
+| Presets                                   | Which presets to show, and in which order                                                                                                   |
+| Tabs                                      | Buttons at the top that open other rooms. For things outside the room, such as the garden, add a room for them and hide it from the sidebar |
+| Names on tabs                             | Or only icons. A room can have a shorter name for its tab, in its general settings                                                          |
 
 ### Floor plan
 
-**Draw a floor plan** in a room or page shows it from above, as a section like all others. It begins with
-one room and the first lights that are there already.
-
-| Setting         | Use                                                                                                                                                            |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Drawing         | Drag shapes and lights to move them, and the round handles to change their size, or how far, how wide and where to a light shines                              |
-| Rooms           | Have walls, which end the light                                                                                                                                |
-| Areas           | Such as a lawn or a terrace, which light passes                                                                                                                |
-| Buildings       | Keep the light out, such as the house in the middle of a garden. One without a name is a plain wall                                                            |
-| Lights          | Shine all around or in one direction. On the display, their light has their color and brightness                                                               |
-| A tap switches  | One light, which can be missed by a finger's breadth and more, or the whole room, for a floor with several. Holding opens the light, or the lights of the room |
-| Runs with a tap | A scene, script or automation that a room or area starts instead of switching its lights                                                                       |
+Add a **Floor plan** section, select a plan from Better Areas and choose a view. Tap a light to
+switch it, or set taps to switch all the lights in its room. Hold to open the light controls or the
+list of lights in that room. Tap a shutter symbol for its controls.
 
 ### Pages
 
 **New page** adds one that belongs to no room. To open it from a display, choose it under **Tabs** in the
-global settings or in a room. Rooms can have the same things, under **More**.
+global settings or in a room. Rooms can have the same things, through **Add section**.
 
 | Setting             | Use                                                                                                                                                                 |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -126,6 +125,42 @@ actions:
 ```
 
 A notification cannot wake up a display whose screen is off.
+
+## Better Areas
+
+The second entry in the sidebar holds what is where in your home. Panels, schedules and automations
+build on it. Name, icon, floor, temperature and humidity of an area stay in Home Assistant itself.
+
+**Start with my areas** lays out your floors and areas and fills in lights, thermostats, motion sensors,
+windows and shutters. Drag the rooms to where they are, then save. Outdoors belongs to the ground floor,
+so house, garage and garden line up.
+
+- **Windows and doors** have a width, one or two sashes, and a side to which they open. Give them their
+  contact and their shutter. The ring around a shutter shows how far it is closed.
+- **Combine areas** that belong together, such as a guest room and its bathroom. Schedules, panels and
+  automations can use them like one.
+- **Each area gets a device** with entities for automations: occupied, lights on, open windows, in use.
+- **To sort out** lists what is missing, such as a window without a contact.
+- **Plugins** switch parts on and off. **Alarm** shows which windows are secured and whether it is armed,
+  **In use** knows when an area is used at all.
+
+### Schedules
+
+Heating, shutters and “in use” have one normal week. Set it once for all areas, and give only those a row
+of their own that differ.
+
+**Overrides** hold nothing but what is different: _Winter_ closes the shutters at sunset, _Guests_ heats the
+guest room. They apply between dates, in a season, by a calendar, by a switch, or depending on your home.
+Several can apply at once. Where they contradict each other, the upper one wins. **What happens** shows the
+result and where it comes from.
+
+- Shutters only move when something changes, never because you saved or restarted.
+- A shutter does not close while the contact of its door says that it is open.
+- Heating that you change by hand stays for two hours, or until you end that on the page.
+- While an area is not in use, it can have a preset and a shutter position of its own.
+
+If you use [Chauffage](https://github.com/armellarcier/ha-chauffage), the page offers to take over its weeks.
+Pause it for these thermostats before you save, or both will work against each other.
 
 ## Setting up a Shelly Wall Display
 
