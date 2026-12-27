@@ -297,6 +297,28 @@ class Client:
                 },
             ),
             (
+                "Attic",
+                {
+                    "show_in_sidebar": False,
+                    "sections": [
+                        {
+                            "id": "lights",
+                            "kind": "lights",
+                            "column": "left",
+                            "items": [{"entity": "light.desk"}],
+                        },
+                        {
+                            "id": "plan",
+                            "kind": "plan",
+                            "column": "right",
+                            "plan": "downstairs",
+                            "areas": ["living_room"],
+                            "when": "wide",
+                        },
+                    ],
+                },
+            ),
+            (
                 "Hallway",
                 {
                     "show_in_sidebar": False,

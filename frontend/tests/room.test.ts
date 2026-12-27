@@ -386,3 +386,40 @@ test("removing the last left-hand section preserves the right-hand section eleme
   const rightAfter = content()?.querySelector("rp-climate");
   expect(rightAfter).toBe(rightBefore);
 });
+
+test("a section for wide displays is neither shown nor followed on a narrow one", async () => {
+  const { connection, content, element, sendRoom, sendStates } = await open();
+  const host = element.shadowRoot?.querySelector("rp-room-content");
+  if (!host) throw new Error("Missing content");
+  let width = 480;
+  Object.defineProperty(host, "clientWidth", { get: () => width });
+  const resize = async (to: number) => {
+    width = to;
+    host.measure();
+    await new Promise((resolve) => setTimeout(resolve));
+  };
+  const watched = () =>
+    active(connection, "subscribe_entities").flatMap(({ message }) => message["entity_ids"]);
+  const lamps = (name: string, only?: "wide" | "narrow") => ({
+    ...{ id: name, kind: "lights", column: "left", ...(only && { only }) },
+    ...lighting({ lights: [{ entity: `light.${name}`, name, icon: null }] }),
+  });
+  await resize(480);
+  const sections = [lamps("always"), lamps("big", "wide"), lamps("small", "narrow")];
+  await sendRoom({ ...room({}), sections });
+  await sendStates();
+  expect(watched()).toEqual(["light.always", "light.small"]);
+  expect(content()?.querySelectorAll("rp-lights")).toHaveLength(2);
+
+  await resize(900);
+  await sendStates();
+  expect(watched()).toEqual(["light.always", "light.big"]);
+  // A scroll bar that appears because of it does not hide it again.
+  await resize(845);
+  expect(watched()).toEqual(["light.always", "light.big"]);
+  // What is hidden for a moment has no width.
+  await resize(0);
+  expect(watched()).toEqual(["light.always", "light.big"]);
+  await resize(700);
+  expect(watched()).toEqual(["light.always", "light.small"]);
+});

@@ -134,9 +134,15 @@ class StatusRequest(TypedDict):
     """Entities nobody wants to hear about."""
 
 
+type Width = Literal["wide", "narrow"]
+"""Whether a display has space for two columns."""
+
+
 class _Block(TypedDict):
     id: str
     column: Column
+    only: NotRequired[Width]
+    """Displays of another width leave it out."""
 
 
 class SceneBlock(_Block, _Named):
@@ -208,6 +214,8 @@ class PlanContent(TypedDict):
     house: PlanHouse
     areas: list[AreaInfo]
     outdoors: bool
+    is_whole: bool
+    """Or only some of its areas, which are looked at closely then."""
 
 
 class PlanBlock(_Block, _Named):

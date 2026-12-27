@@ -76,6 +76,7 @@ test("a light changes its own plan button without redrawing the floor or its nei
     covers: [],
     content: {
       outdoors: false,
+      is_whole: true,
       areas: [
         {
           id: "a",
@@ -190,6 +191,7 @@ test("outdoor-only plan excludes area occupancy from watchedEntityIds", () => {
     covers: [],
     content: {
       outdoors: true,
+      is_whole: true,
       areas: [
         {
           id: "yard",
@@ -226,6 +228,7 @@ test("removing and restoring a selected shutter on rp-area-plan does not reopen 
     covers: withShutter ? [{ entity: "cover.win", name: "Win", icon: null, positions: null }] : [],
     content: {
       outdoors: false,
+      is_whole: true,
       areas: [
         {
           id: "a",
@@ -359,4 +362,39 @@ test("climate section uses thermostat sensor labels when no area or sensor_area 
   );
   expect(withSensorArea.find((f) => f.name === "temperature")?.label).toBeUndefined();
   expect(withSensorArea.find((f) => f.name === "humidity")?.label).toBeUndefined();
+});
+
+test("a plan of some areas only is looked at closely", async () => {
+  await loadPlan();
+  const plan = floorOf("a");
+  const [first] = plan.rooms;
+  if (!first) throw new Error("Missing room");
+  const second = { ...first, id: "second", area: "b" };
+  const info = { icon: null, floor: null, temperature: null, humidity: null, occupancy: null };
+  const viewOf = async (rooms: Plan["rooms"], isWhole: boolean) => {
+    const block: PlanBlock = {
+      ...{ id: "map", kind: "plan", column: "left", name: null, tap: "light" },
+      ...{ lights: [], covers: [] },
+      content: {
+        outdoors: false,
+        is_whole: isWhole,
+        areas: [{ ...info, id: "a", name: "Attic" }],
+        house: {
+          ...{ plugins: [], areas: {}, alarm: null, buildings: [], trackers: [], openings: [] },
+          plans: [{ ...plan, rooms }],
+        },
+      },
+    };
+    const host = document.createElement("rp-area-plan") as LitElement;
+    Object.assign(host, { session: session({ sections: [block] }, {}), section: block });
+    document.body.append(host);
+    await host.updateComplete;
+    const view = host.shadowRoot?.querySelector("rp-floorplan")?.view;
+    const heading = host.shadowRoot?.querySelector("rp-section")?.heading;
+    host.remove();
+    return [view?.kind, heading];
+  };
+  expect(await viewOf([first], true)).toEqual(["floor", plan.name]);
+  expect(await viewOf([first], false)).toEqual(["area", "Attic"]);
+  expect(await viewOf([first, second], false)).toEqual(["group", plan.name]);
 });

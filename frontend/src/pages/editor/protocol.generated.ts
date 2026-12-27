@@ -72,10 +72,12 @@ export interface DraftDoorbell extends _Item {
   readonly camera?: string;
 }
 
-export type Visibility = "always" | "occupied" | "dark" | "time" | "state";
+/** `wide` is where there is space for two columns, which only the display knows. */
+export type Visibility = "always" | "wide" | "occupied" | "dark" | "time" | "state";
 
 export const VISIBILITIES = [
   "always",
+  "wide",
   "occupied",
   "dark",
   "time",

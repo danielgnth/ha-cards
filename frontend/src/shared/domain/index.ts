@@ -115,6 +115,6 @@ export {
   type StatusItem,
   type StatusRequest,
 } from "./protocol.generated";
-export { heatingEntityIds, planEntityIds, watchedEntityIds } from "./room";
+export { heatingEntityIds, planEntityIds, roomFor, watchedEntityIds } from "./room";
 export { activeSceneId } from "./scene";
 export type { ThermostatHoldDetail } from "./thermostat";

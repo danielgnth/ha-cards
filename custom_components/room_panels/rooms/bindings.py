@@ -102,6 +102,7 @@ def _plan(
         content={
             "areas": areas,
             "outdoors": outdoors,
+            "is_whole": not s.areas,
             "house": {
                 "plugins": plugins,
                 "areas": settings,
@@ -231,7 +232,8 @@ def shown(
     hass: HomeAssistant, s: SectionConfig, can_read: Callable[[str], bool]
 ) -> bool:
     """Use Home Assistant local time, including intervals over midnight."""
-    if s.when == "always":
+    # How wide a display is only turns out there.
+    if s.when in ("always", "wide"):
         return True
     if s.when == "time":
         if not s.start or not s.end:

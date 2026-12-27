@@ -8,6 +8,11 @@ import { LiveElement, type RoomSession } from "#shared/session";
 import { loadPlan } from "./features";
 import { RoomController } from "./room-controller";
 
+/** What two columns and the gap between them need, as the grid below lays them out. */
+const TWO_COLUMNS_PX = 2 * 420 + 16;
+/** Or a scroll bar that comes and goes with a section would show and hide it forever. */
+const SCROLL_BAR_PX = 20;
+
 /** Short, because it starts only once the room is there. */
 const SLIDE_MS = 200;
 const SLIDE_PX = 32;
@@ -91,6 +96,28 @@ export class RoomContent extends LiveElement {
   private shown?: { readonly entities: RoomSession["entities"]; readonly place: number };
 
   private readonly controller = new RoomController(this, (room) => this.announce(room));
+
+  private isWide = true;
+  private readonly sizes = new ResizeObserver(() => this.measure());
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.sizes.observe(this);
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.sizes.disconnect();
+  }
+
+  /** Whether there is space for two columns. Called whenever the size changes. */
+  measure(): void {
+    const { clientWidth: width } = this;
+    // Something that is hidden has no width at all.
+    if (width === 0) return;
+    this.isWide = width >= TWO_COLUMNS_PX - (this.isWide ? SCROLL_BAR_PX : 0);
+    this.controller.fit(this.isWide);
+  }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);

@@ -72,7 +72,8 @@ class DraftDoorbell(_Item, total=False):
     """Without it, the one of the same device."""
 
 
-type Visibility = Literal["always", "occupied", "dark", "time", "state"]
+type Visibility = Literal["always", "wide", "occupied", "dark", "time", "state"]
+"""`wide` is where there is space for two columns, which only the display knows."""
 VISIBILITIES: Final[tuple[Visibility, ...]] = get_args(Visibility.__value__)
 
 

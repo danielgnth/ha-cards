@@ -335,6 +335,32 @@ async def test_conditions_and_inversion(hass, house):
             check(replace(base, when="time", start="22:00", end="06:00"), expected)
 
 
+async def test_displays_decide_about_their_width(hass, house, loaded, hass_ws_client):
+    lamp = {"items": [{"entity": "light.one"}], "when": "wide"}
+    config = {
+        "name": "Test",
+        "sections": [
+            section("lights", id="big", **lamp),
+            section("lights", id="small", inverted=True, **lamp),
+            section("lights", id="any", items=lamp["items"]),
+        ],
+    }
+    hass.config_entries.async_update_entry(loaded, data={"rooms": {"test": config}})
+    await hass.async_block_till_done()
+    sent = (await subscribe(await hass_ws_client(hass), "test"))["sections"]
+    assert [s.get("only") for s in sent] == ["wide", "narrow", None]
+
+
+async def test_a_plan_says_whether_it_is_whole(hass, house):
+    plans = [
+        section("plan", id="all", plan="floor"),
+        section("plan", id="one", plan="floor", areas=["study"]),
+    ]
+    room = RoomConfig.from_config("test", "Test", clean_config({"sections": plans}))
+    contents = [s.content["is_whole"] for s in Bindings(hass).bind(room).sections]
+    assert contents == [True, False]
+
+
 def test_unreleased_plan_does_not_prevent_migration():
     migrated = migrate_room({"plan": {}, "scenes": [{"entity": "scene.a"}]})
     assert clean_config(migrated)["sections"] == [

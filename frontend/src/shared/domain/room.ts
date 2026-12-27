@@ -58,6 +58,13 @@ export function planEntityIds({ content: { areas, house }, lights, covers }: Pla
 
 const id = (item: RoomEntity) => item.entity;
 
+/** The room without what a display of this width leaves out. */
+export function roomFor(room: Room, isWide: boolean): Room {
+  const other = isWide ? "narrow" : "wide";
+  if (!room.sections.some(({ only }) => only === other)) return room;
+  return { ...room, sections: room.sections.filter(({ only }) => only !== other) };
+}
+
 /** The complete subscription filter. Targets of collective commands need no state. */
 export function watchedEntityIds(room: Room): string[] {
   const ids = room.sections.flatMap(sectionIds);

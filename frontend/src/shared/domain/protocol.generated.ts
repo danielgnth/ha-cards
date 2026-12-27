@@ -124,9 +124,14 @@ export interface StatusRequest {
   readonly ignored: readonly string[];
 }
 
+/** Whether a display has space for two columns. */
+export type Width = "wide" | "narrow";
+
 interface _Block {
   readonly id: string;
   readonly column: Column;
+  /** Displays of another width leave it out. */
+  readonly only?: Width;
 }
 
 /** Scene buttons. */
@@ -189,6 +194,8 @@ export interface PlanContent {
   readonly house: PlanHouse;
   readonly areas: readonly AreaInfo[];
   readonly outdoors: boolean;
+  /** Or only some of its areas, which are looked at closely then. */
+  readonly is_whole: boolean;
 }
 
 /** A floor, outdoors or one area. */

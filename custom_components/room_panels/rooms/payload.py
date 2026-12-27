@@ -17,6 +17,7 @@ from .protocol import (
     RoomEntity,
     RoomScene,
     RoomSection,
+    Width,
     _Block,
 )
 
@@ -117,6 +118,13 @@ async def async_room_payload(
     }
 
 
+def _base(s: SectionConfig) -> _Block:
+    if s.when == "wide":
+        only: Width = "narrow" if s.inverted else "wide"
+        return {"id": s.id, "column": s.column, "only": only}
+    return {"id": s.id, "column": s.column}
+
+
 def _block(
     s: SectionConfig,
     room: RoomConfig,
@@ -127,7 +135,7 @@ def _block(
     def button(item: RoomItem) -> RoomScene:
         return {**item_payload(item), "color": css_color(item.color)}
 
-    base: _Block = {"id": s.id, "column": s.column}
+    base = _base(s)
     if s.kind == "lights" and s.items:
         return {
             **base,

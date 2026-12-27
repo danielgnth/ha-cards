@@ -1,5 +1,5 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
-import { type Room, watchedEntityIds } from "#shared/domain";
+import { type Room, roomFor, watchedEntityIds } from "#shared/domain";
 import { createRoomActions, type HomeAssistantGateway, type Unsubscribe } from "#shared/gateway";
 import { localizerFor } from "#shared/i18n";
 import { EntityStore, type RoomActions, type RoomSession } from "#shared/session";
@@ -28,6 +28,9 @@ export class RoomController implements ReactiveController {
   readonly #onRoom: (room: Room) => void;
   #source: { readonly gateway: HomeAssistantGateway; readonly slug: string } | undefined;
   #language: string | undefined;
+  /** As it arrived, with what only displays of another width show. */
+  #received: Room | null = null;
+  #isWide = true;
   #actions: RoomActions | undefined;
   #subscriptions: Unsubscribe[] = [];
   #entities: { readonly key: string; readonly stop: Unsubscribe } | undefined;
@@ -75,6 +78,15 @@ export class RoomController implements ReactiveController {
     this.#start();
   }
 
+  /** Says whether there is space for two columns. */
+  fit(isWide: boolean): void {
+    if (isWide === this.#isWide) return;
+    this.#isWide = isWide;
+    const received = this.#received;
+    if (this.#source && received?.sections.some(({ only }) => only))
+      this.#setRoom(this.#source.gateway, received);
+  }
+
   /** Until there is a room again. */
   close(): void {
     if (!this.#source) return;
@@ -110,6 +122,7 @@ export class RoomController implements ReactiveController {
   #stop(): void {
     for (const unsubscribe of this.#subscriptions) unsubscribe();
     this.#subscriptions = [];
+    this.#received = null;
     this.#entities?.stop();
     this.#entities = undefined;
     this.#pending = undefined;
@@ -119,7 +132,9 @@ export class RoomController implements ReactiveController {
     this.actionFailed = false;
   }
 
-  #setRoom(gateway: HomeAssistantGateway, room: Room | null): void {
+  #setRoom(gateway: HomeAssistantGateway, received: Room | null): void {
+    this.#received = received;
+    const room = received && roomFor(received, this.#isWide);
     if (room && this.#actions) {
       this.#pending = this.#createSession(room, this.#actions);
       const ids = watchedEntityIds(room);

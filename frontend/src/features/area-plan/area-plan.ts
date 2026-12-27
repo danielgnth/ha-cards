@@ -5,6 +5,7 @@ import {
   type CoverCommand,
   type EntityState,
   lightView,
+  type Plan,
   type PlanBlock,
   planEntityIds,
   type RoomEntity,
@@ -40,14 +41,23 @@ export class AreaPlan extends RoomElement {
   protected override willUpdate(changed: PropertyValues<this>): void {
     super.willUpdate(changed);
     if (changed.has("section")) {
-      this.view = {
-        kind: this.section.content.outdoors || isOutdoorsPlan(this.plan) ? "outdoors" : "floor",
-        planId: this.plan.id,
-      };
+      this.view = this.viewOf(this.plan);
       if (this.shutter && !this.section.covers.some((i) => i.entity === this.shutter)) {
         this.shutter = undefined;
       }
     }
+  }
+  /** Close up if only some areas are shown. After an update, their number may not be known yet. */
+  private viewOf(plan: Plan): PlanViewTarget {
+    const { content } = this.section;
+    const planId = plan.id;
+    const areas = [...new Set(plan.rooms.flatMap(({ area }) => area ?? []))];
+    const [areaId] = areas;
+    if (content.is_whole === false && areaId) {
+      if (areas.length === 1) return { kind: "area", planId, areaId };
+      return { kind: "group", planId, group: { id: "", name: "", icon: null, areas } };
+    }
+    return { kind: content.outdoors || isOutdoorsPlan(plan) ? "outdoors" : "floor", planId };
   }
   protected override entityIds(): readonly string[] {
     const lights = new Set(this.section.lights.map((i) => i.entity));
@@ -60,7 +70,9 @@ export class AreaPlan extends RoomElement {
   protected override render(): TemplateResult {
     const { section, session } = this;
     const { areas, house } = section.content;
-    const title = section.name ?? this.plan.name;
+    const { view } = this;
+    const room = view.kind === "area" && areas.find(({ id }) => id === view.areaId);
+    const title = section.name ?? (room ? room.name : this.plan.name);
     const states = new Map<string, EntityState>();
     for (const id of this.entityIds()) {
       const value = this.entity(id);

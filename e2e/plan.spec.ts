@@ -49,7 +49,9 @@ test("a floor switches one room and opens its lights and shutter", async ({ page
   await expect(page.locator("rp-cover-dialog").getByRole("dialog")).toBeVisible();
 });
 
-test("a single area receives only its view and switches a single light", async ({ page }) => {
+test("a single area receives only its view and switches a single light", async ({
+  page,
+}, testInfo) => {
   const received: string[] = [];
   page.on("websocket", (socket) => {
     socket.on("framereceived", ({ payload }) => received.push(String(payload)));
@@ -58,6 +60,8 @@ test("a single area receives only its view and switches a single light", async (
   const plan = page.locator("rp-floorplan");
   await expect(plan.locator(".room-hit")).toHaveCount(1);
   await expect(plan.locator(".light-btn")).toHaveCount(2);
+  await expect(page.locator("rp-area-plan rp-section header")).toContainText("Living Room");
+  await page.screenshot({ path: testInfo.outputPath("room.png") });
   const frames = received.join("\n");
   expect(frames).toContain("light.ceiling");
   expect(frames).not.toContain("switch.wall_lamp");
@@ -72,4 +76,15 @@ test("a single area receives only its view and switches a single light", async (
   await ceiling.click({ delay: 650 });
   await expect(page.getByRole("dialog", { name: "Ceiling" })).toBeVisible();
   await expect(ceiling).toHaveAttribute("aria-pressed", "false");
+});
+
+test("a plan for wide displays only is there once two columns fit", async ({ page }, testInfo) => {
+  await openDisplay(page, "/wall/attic");
+  await expect(page.locator("rp-lights")).toBeVisible();
+  await expect(page.locator("rp-area-plan")).toHaveCount(0);
+  await page.setViewportSize({ width: 960, height: 480 });
+  await expect(page.locator("rp-area-plan rp-floorplan")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("wide.png") });
+  await page.setViewportSize({ width: 480, height: 960 });
+  await expect(page.locator("rp-area-plan")).toHaveCount(0);
 });
