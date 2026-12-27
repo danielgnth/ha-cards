@@ -10,7 +10,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .areas.entity import AreaEntity, setup_entities
 from .areas.manager import DATA_AREAS
-from .areas.runner import Runner
+from .areas.schedules.runner import Runner
 from .const import DOMAIN
 
 _DEVICE = (DOMAIN, "schedules")

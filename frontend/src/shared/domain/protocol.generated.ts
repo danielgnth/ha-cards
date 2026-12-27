@@ -1,4 +1,4 @@
-/** Generated from `custom_components/room_panels/protocol.py`. Run `pnpm generate`. */
+/** Generated from `custom_components/room_panels/rooms/protocol.py`. Run `pnpm generate`. */
 
 import type { AreaInfo, AreaSettings, Building, Opening, Plan, PluginKey, Tracker } from "./house.generated";
 

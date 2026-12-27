@@ -13,13 +13,13 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import STORAGE_DIR
 
-from .chauffage import convert, load
-from .house import ScheduleKind
+from .drawing_import.reading import async_read_plan
+from .house.model import ScheduleKind
+from .house.store import checked_house
 from .manager import DATA_AREAS, ConflictError
-from .maps import NothingFoundError, async_survey
-from .places import Middle
-from .reading import async_read_plan
-from .store import checked_house
+from .map_import.places import Middle
+from .map_import.survey import NothingFoundError, async_survey
+from .schedules.chauffage import convert, load
 
 
 @callback

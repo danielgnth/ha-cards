@@ -89,7 +89,7 @@ Styles and templates lose their comments and indentation in the build (`frontend
 that outgrows its budget in `vite.config.ts` fails it.
 
 A display opens other rooms through tabs, but keeps the language of its own (`rp-room` passes it on).
-`gateway/older-room.ts` converts released payloads while the scripts are newer than the Python code.
+`shared/gateway/older-room.ts` converts released payloads while the scripts are newer than the Python code.
 
 The display stays subscribed to its own room while another tab is open, because that decides about the
 tabs, the language and the notifications. `shareRooms()` in the gateway subscribes to each room once,
@@ -125,7 +125,7 @@ layers with `transform`: Home Assistant's own redraws its SVG for each frame, wh
 Shutters differ in what they report. Some never say that they move, or report no position on the way.
 Radio motors behind a cloud, such as Somfy's, start seconds late, claim to be there already for a
 moment, and stop a little off. So the reports are not shown while a command is carried out:
-`domain/cover-move.ts` decides from them whether it still is, and card and popup share the result
+`shared/domain/cover-move.ts` decides from them whether it still is, and card and popup share the result
 through `CoverMoves`. The terrace shutter of the development home behaves like the worst of them. A
 browser test compares every frame after the finger lets go.
 
@@ -140,7 +140,7 @@ main thread nothing, unlike keeping the room before to move it out.
 A page is a room with `is_page`, which only matters to the editor. Everything it can show is a section
 that rooms have as well, so tabs, layout and permissions need nothing special.
 
-What needs attention in the house is worked out by `status.py`, and only the result is sent. Do not
+What needs attention in the house is worked out by `rooms/status.py`, and only the result is sent. Do not
 subscribe a display to batteries or windows instead: that would be hundreds of entities.
 
 Live video follows Home Assistant's own player: `live-stream.ts` exchanges WebRTC offers over the
@@ -149,9 +149,9 @@ WebSocket connection. If that fails or takes too long, the popup shows the pictu
 
 ### Floor plans
 
-The plan is a view of a floor in Better Areas. `bindings.py` projects the rooms, placed lights,
+The plan is a view of a floor in Better Areas. `rooms/bindings.py` projects the rooms, placed lights,
 openings and area metadata before `visible_to()` filters nested references. A plan never carries
-schedules or the rest of the house. The display loads `rp-area-plan` and `#floorplan` dynamically.
+schedules or the rest of the house. The display loads `#features/area-plan` dynamically.
 Each light binding watches its own entity, so only its glow and button update with its state.
 
 ### Sections
@@ -161,7 +161,7 @@ materializes the effective layout, including inherited and missing sections. The
 `tests/rooms-v07.json` were recorded before the conversion. `test_migration.py` compares the actual
 blocks in display order and all remaining payload fields.
 
-`RoomRegistry` rebinds saved selections when Better Areas or the registries change. `suggestions.py`
+`RoomRegistry` rebinds saved selections when Better Areas or the registries change. `rooms/suggestions.py`
 provides the same sources to the editor. Explicit items come first, followed by unplaced area items
 except those in `hidden`. A heating selection expands into individual blocks. `RoomSubscription`
 evaluates conditions and permissions on the server before building the payload. Condition inputs
@@ -169,14 +169,14 @@ never enter `watchedEntityIds()`.
 
 ### Notifications
 
-`notifications.py` holds what each display shows, so that a display that connects later or reloads shows
+`notifications/center.py` holds what each display shows, so that a display that connects later or reloads shows
 the same. `reminders.py` adds windows and the doorbell, `services.py` what automations send. The display
 gets the whole list with `room_panels/subscribe_notifications`, and only subscribes to the state of a
 camera while its notification is there.
 
 `rp-notification-center` belongs to the room of the display, whatever tab is open. It is an open
 `<dialog>` above the page. A popup makes everything else inert, so if one is open when a notification
-arrives, it opens as a modal of its own on top of that. `ui/modals.ts` counts the popups.
+arrives, it opens as a modal of its own on top of that. `shared/ui/modals.ts` counts the popups.
 
 Home Assistant cannot play anything on a Shelly's speaker: its media player only takes numbers of files
 stored there. So `speech.py` sends the address of the speech, and `Speaker` plays it on the wall page.
@@ -186,7 +186,7 @@ WebViews only allow that for an element that a touch has started once.
 ### Losing the connection
 
 The library reconnects by itself, but does not say how that goes. `openSocket()` in
-`gateway/standalone.ts` wraps its attempts and tells the `ConnectionMonitor`, which `offline` shows. The
+`shared/gateway/standalone.ts` wraps its attempts and tells the `ConnectionMonitor`, which `offline` shows. The
 module is loaded with the page, as it cannot be loaded once it is needed. A display without a network
 gets no close event, so it also sends a ping every 30 seconds. What the browser says about the network
 only decides about the text: some WebViews are wrong about it, so the attempts never wait for it.
@@ -198,7 +198,7 @@ Inside Home Assistant's frontend the connection is not ours. There, rooms only s
 A display without a login posts to `/api/room_panels/pairing` and gets a code to show and a secret to
 keep. It then asks `/claim` with the secret every two seconds. Once an administrator entered the code
 in the editor, the answer contains a refresh token, which the page stores where Home Assistant's
-frontend would. `pairing.py` holds the codes in memory, so a restart makes displays show new ones.
+frontend would. `displays/pairing.py` holds the codes in memory, so a restart makes displays show new ones.
 
 Both addresses work without a login, so they must never tell anything about the home.
 
@@ -209,8 +209,8 @@ networks, and Home Assistant only logs in automatically there while there is a s
 
 ### The editor
 
-Rooms are stored in the config entry (`store.py`), so saving one reloads the integration. The
-editor talks to it through the commands in `editor.py`, which are for administrators only.
+Rooms are stored in the config entry (`rooms/store.py`), so saving one reloads the integration. The
+editor talks to it through the commands in `editor/websocket.py`, which are for administrators only.
 
 The global settings are stored next to the rooms. `load_rooms()` puts them below the configuration of
 each room, so everything after it only knows complete rooms. A field that a room does not have
@@ -234,48 +234,80 @@ there is nothing to keep in sync when the look of a room changes.
 
 ## Modules
 
-Each directory in `frontend/src` is a module. Its `index.ts` is the facade and the only file others
-may import, as `#name`. `.dependency-cruiser.mjs` defines who may use whom and enforces it.
+### In the frontend
 
-| Module       | Role                                                                 | May use                                                 |
-| ------------ | -------------------------------------------------------------------- | ------------------------------------------------------- |
-| `domain`     | Room and entity logic, plain functions                               |                                                         |
-| `i18n`       | Texts and number formats                                             |                                                         |
-| `ui`         | Design tokens, icon, section, ripple                                 |                                                         |
-| `popup`      | Dialog or bottom sheet, like Home Assistant's                        | ui                                                      |
-| `session`    | What features get: states, actions, texts. `RoomElement` base class  | domain, i18n                                            |
-| `gateway`    | The only code that talks to Home Assistant                           | domain, session                                         |
-| `features/*` | Scenes, lights, covers, climate, tabs, clock. Do not know each other | domain, i18n, session, ui, popup, floorplan, thermostat |
-| `room`       | Puts the features together, and notifications on top                 | all of the above but popup                              |
-| `pairing`    | Shows the code that logs in a display                                | domain, gateway, ui                                     |
-| `offline`    | Covers a wall display while Home Assistant is out of reach           | gateway, ui                                             |
-| `editor`     | The page in the sidebar: form, preview, and its own commands         | domain, gateway, room, ui                               |
-| `floorplan`  | Floor plan drawing (`rp-floorplan`) from `House` and live states     | domain, ui                                              |
-| `thermostat` | Thermostat schedule block (`rp-thermostat-schedule`) and scale       | domain, ui                                              |
-| `house3d`    | The house in three dimensions (`rp-house-3d`), drawn with WebGL      | domain, floorplan, ui                                   |
-| `areas`      | The Better Areas sidebar page: plan and its editor, schedules        | domain, floorplan, house3d, thermostat, ui              |
-| `lovelace`   | Adapters for the Home Assistant frontend                             | domain, gateway, room, ui                               |
-| `entries`    | What browsers load                                                   | all of the above                                        |
+`frontend/src` has four layers, and each folder in them is a module. Its `index.ts` is the facade and the
+only file others may import, as `#layer/name`. `.dependency-cruiser.mjs` says who may use whom and enforces it.
 
-The Python modules have layers too, defined in `pyproject.toml` and enforced by import-linter.
+```
+entries/   what browsers load. Only starts something
+pages/     put features together: room, editor, areas, lovelace
+features/  one folder for everything one can see and use
+shared/    what several of them need
+```
+
+| In `shared`  | Role                                                                                  | May use             |
+| ------------ | ------------------------------------------------------------------------------------- | ------------------- |
+| `domain`     | Rooms, lights, shutters and so on, plain functions                                    |                     |
+| `house`      | Walls, rooms, roofs and ground of a house, and changes to them, plain functions       | domain              |
+| `i18n`       | Texts and number formats                                                              |                     |
+| `ui`         | Design tokens, icon, section, ripple                                                  |                     |
+| `popup`      | Dialog or bottom sheet, like Home Assistant's                                         | ui                  |
+| `session`    | What features of a display get: states, actions, texts. `RoomElement` base class      | domain, i18n        |
+| `gateway`    | The only code of displays that talks to Home Assistant                                | domain, session     |
+| `areas-kit`  | What features of Better Areas get: its connection, texts, styles and choice of entity | domain, house, ui   |
+
+| In `features`                                                                                   | Role                                                              |
+| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `actions`, `cameras`, `climate`, `clock`, `covers`, `lights`, `notifications`, `scenes`, `status`, `tabs` | What a room shows                                       |
+| `area-plan`                                                                                     | The plan of a floor in a room                                     |
+| `pairing`, `offline`                                                                            | Log in a display, and tell when Home Assistant is out of reach    |
+| `plan-editor`                                                                                   | Draws a house: walls, rooms, openings, objects, roofs, ground     |
+| `map-import`, `drawing-import`                                                                  | Draw it from maps, or from the drawing of an architect            |
+| `house-overview`, `house3d`                                                                     | The house and its areas, flat and in three dimensions             |
+| `schedules`, `plugins`                                                                          | The other tabs of Better Areas                                    |
+| `thermostat-more-info`                                                                          | The schedule in Home Assistant's own dialog of a thermostat       |
+| `floorplan`, `thermostat`                                                                       | Building blocks: the drawing of a floor, the schedule of a thermostat |
+
+Features do not know each other. The exceptions are the two building blocks, `plan-editor`, which shows the
+house in three dimensions, and `area-plan`, which has the buttons of `lights`.
+
+### In Python
+
+Home Assistant wants the entity platforms, `config_flow.py` and `const.py` at the top. Everything else is in a
+package. import-linter enforces that each one only uses those below it (`pyproject.toml`).
+
+```
+editor/          commands of the editor
+displays/        pages, dashboards, login and commands of displays
+notifications/   what displays tell, and what causes it
+rooms/           how rooms are stored, what they show, what displays get of them
+areas/           Better Areas
+  schedules/       what applies when, and carrying it out
+  heating/         thermostats and their presets
+  plugins/         what each plugin contributes
+  map_import/      buildings and ground from maps
+  drawing_import/  names of rooms from a drawing
+  house/           the model of the house, its storage and its checks
+```
 
 ### One description for both sides
 
-`protocol.py` describes what displays receive, and `drafts.py` what the editor changes and the config
+`rooms/protocol.py` describes what displays receive, and `rooms/drafts.py` what the editor changes and the config
 entry stores. Python builds and checks everything against these types, and
 `scripts/generate_protocol.py` translates them to TypeScript. A test fails when the generated files are
 outdated, or when a setting is missing in the model or in the checks of `store.py`.
 
 ### Adding a feature
 
-1. Add its fields to `drafts.py`, `store.py` and `models.py`, and what displays need of it to
+1. In `rooms`, add its fields to `drafts.py`, `store.py` and `models.py`, and what displays need of it to
    `protocol.py` and `payload.py`. Run `pnpm generate`. Add its entities to `watchedEntityIds()`, or
    the page will not receive them.
 2. Create `features/<name>/` with an element extending `RoomElement`. Return the entities it shows
    from `entityIds()`: it renders again only when one of those changes.
-3. Import it in `features/index.ts`. If it is a section, add it to `Section` in `protocol.py`, and to
-   `room/room-content.ts`.
-4. Add its options to `editor/section-fields.ts`, `editor/section.ts` and `editor/texts.ts`.
+3. Add it to `.dependency-cruiser.mjs` and import it in `pages/room/features.ts`. If it is a section, add it to `Section` in `protocol.py`, and to
+   `pages/room/room-content.ts`.
+4. Add its options to `section-fields.ts`, `section.ts` and `texts.ts` in `pages/editor`.
 
 ## Lint rules
 
@@ -289,7 +321,7 @@ Besides Biome's own rules, `lint/rules` contains GritQL rules for this project:
 | `use-element-prefix`           | All elements of a page share one registry                                                                                                                                               |
 | `no-unsupported-css`           | Old WebViews                                                                                                                                                                            |
 | `no-expensive-css`             | Slow processors: shadows, blur, animated layout                                                                                                                                         |
-| `no-frontend-internals`        | Not an API, slow, and missing on the wall page (narrowly exempted for `entries/thermostat-more-info.ts`, which injects `<rp-thermostat-schedule>` into Home Assistant's climate dialog) |
+| `no-frontend-internals`        | Not an API, slow, and missing on the wall page (narrowly exempted for `features/thermostat-more-info`, which injects `<rp-thermostat-schedule>` into Home Assistant's climate dialog) |
 
 A GritQL pattern that does not match fails silently, so each rule needs a file of the same name in
 `lint/fixtures`. Lines ending with `// expect` must be reported, all others must not.

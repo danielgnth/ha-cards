@@ -11,11 +11,11 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
+from custom_components.room_panels.areas.house.store import empty_house
 from custom_components.room_panels.areas.manager import (
     AreaManager,
     ConflictError,
 )
-from custom_components.room_panels.areas.store import empty_house
 from custom_components.room_panels.const import DOMAIN
 from homeassistant.core import Context
 from homeassistant.helpers import area_registry as ar, entity_registry as er
@@ -424,7 +424,7 @@ async def test_sun_and_limits(hass, manager, freezer):
     dusk = {"at": 650, "sun": "sunset", "offset": 15, "not_after": 720}
     house["schedules"][0]["rows"] = {"shutters": [row(None, part(dusk, 24, "0"))]}
     with patch(
-        "custom_components.room_panels.areas.timetable.get_astral_event_date",
+        "custom_components.room_panels.areas.schedules.timetable.get_astral_event_date",
         return_value=datetime(2026, 12, 25, 15, tzinfo=UTC),
     ):
         manager.save(house, manager.revision)
@@ -540,7 +540,7 @@ async def test_bridge_and_service_error(hass, manager, freezer, caplog):
     house = setup_house()
     house["openings"][1]["shutter"] = "cover.second"
     manager.save(house, manager.revision)
-    with patch("custom_components.room_panels.areas.commands.sleep") as pause:
+    with patch("custom_components.room_panels.areas.schedules.commands.sleep") as pause:
         await advance(hass, freezer, 1)
     assert seen == [COVER, "cover.second"]
     assert caplog.text.count("Schedule failed to call") == 1
@@ -695,7 +695,7 @@ async def test_a_reload_does_not_lose_queued_shutters(hass, manager, loaded, fre
         await asyncio.sleep(0)
     assert len(moved) == 1
     release.set()
-    with patch("custom_components.room_panels.areas.commands.sleep"):
+    with patch("custom_components.room_panels.areas.schedules.commands.sleep"):
         assert await hass.config_entries.async_reload(loaded.entry_id)
         await hass.async_block_till_done()
     assert sorted(moved) == [COVER, "cover.second"]

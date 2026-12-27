@@ -13,16 +13,20 @@ from PIL import Image, TiffImagePlugin
 import probatio
 import pytest
 
-from custom_components.room_panels.areas import maps
-from custom_components.room_panels.areas.buildings import mapped, surveyed, triangles
-from custom_components.room_panels.areas.elevation import (
+from custom_components.room_panels.areas.map_import import survey as maps
+from custom_components.room_panels.areas.map_import.buildings import (
+    mapped,
+    surveyed,
+    triangles,
+)
+from custom_components.room_panels.areas.map_import.elevation import (
     Extent,
     GeoTiff,
     fitted,
     grid,
 )
-from custom_components.room_panels.areas.places import Middle, utm
-from custom_components.room_panels.areas.surroundings import (
+from custom_components.room_panels.areas.map_import.places import Middle, utm
+from custom_components.room_panels.areas.map_import.surroundings import (
     KEY,
     SurroundingsStore,
     checked_surroundings,

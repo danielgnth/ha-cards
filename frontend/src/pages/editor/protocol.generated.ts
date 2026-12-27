@@ -1,4 +1,4 @@
-/** Generated from `custom_components/room_panels/drafts.py`. Run `pnpm generate`. */
+/** Generated from `custom_components/room_panels/rooms/drafts.py`. Run `pnpm generate`. */
 
 import type { Column, HouseActionKey, PlanTap, Section, StatusCheck } from "#shared/domain";
 

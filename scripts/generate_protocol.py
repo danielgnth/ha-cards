@@ -1,6 +1,6 @@
 """Write the TypeScript types for what Python and the frontend tell each other.
 
-Understands just what `protocol.py`, `drafts.py` and `areas/house.py` use, and refuses
+Understands just what `protocol.py`, `drafts.py` and `model.py` use, and refuses
 everything else.
 """
 
@@ -12,10 +12,11 @@ from typing import Final
 ROOT: Final = Path(__file__).parent.parent
 PYTHON: Final = ROOT / "custom_components" / "room_panels"
 FRONTEND: Final = ROOT / "frontend" / "src"
+DOMAIN: Final = FRONTEND / "shared" / "domain"
 TARGETS: Final = {
-    PYTHON / "protocol.py": FRONTEND / "shared" / "domain" / "protocol.generated.ts",
-    PYTHON / "drafts.py": FRONTEND / "pages" / "editor" / "protocol.generated.ts",
-    PYTHON / "areas" / "house.py": FRONTEND / "shared" / "domain" / "house.generated.ts",
+    PYTHON / "rooms" / "protocol.py": DOMAIN / "protocol.generated.ts",
+    PYTHON / "rooms" / "drafts.py": FRONTEND / "pages/editor/protocol.generated.ts",
+    PYTHON / "areas" / "house" / "model.py": DOMAIN / "house.generated.ts",
 }
 
 # The drafts with defaults, and what they are called in `models.py`.
@@ -163,8 +164,8 @@ LITERALS: dict[str, list[str]] = {}
 
 def defaults() -> list[str]:
     """Return what the models take for a missing setting, if a form can show it."""
-    drafts = classes(PYTHON / "drafts.py")
-    models = classes(PYTHON / "models.py")
+    drafts = classes(PYTHON / "rooms" / "drafts.py")
+    models = classes(PYTHON / "rooms" / "models.py")
     lines = ["/** What a missing setting means. Only to show it, never to store it. */"]
     lines += ["export const DEFAULTS = {"]
     for draft, model in MODELS.items():
@@ -206,10 +207,14 @@ def convert(source: Path) -> str:
             case ast.ImportFrom(module="protocol", names=names):
                 imported = ", ".join(sorted(name.name for name in names))
                 lines += [f'import type {{ {imported} }} from "#shared/domain";', ""]
-            case ast.ImportFrom(module="areas.house", names=names):
+            case ast.ImportFrom(
+                module="custom_components.room_panels.areas.house.model", names=names
+            ):
                 imported = ", ".join(sorted(name.name for name in names))
                 lines += [f'import type {{ {imported} }} from "./house.generated";', ""]
-            case ast.ImportFrom():
+            case ast.ImportFrom(module=module, level=0) if not str(module).startswith(
+                "custom_components"
+            ):
                 continue
             case ast.TypeAlias(name=ast.Name(id=name), value=value):
                 if isinstance(value, ast.Subscript):

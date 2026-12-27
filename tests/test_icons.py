@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from custom_components.room_panels.icons import IconLibrary
+from custom_components.room_panels.rooms.icons import IconLibrary
 from homeassistant.core import HomeAssistant
 
 

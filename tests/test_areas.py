@@ -12,18 +12,14 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_load_restore_state_from_storage,
 )
 
-from custom_components.room_panels.areas.geometry import (
+from custom_components.room_panels.areas.house.geometry import (
     blank_plan,
     borders,
     host,
     outdoors,
 )
-from custom_components.room_panels.areas.house import House
-from custom_components.room_panels.areas.manager import DATA_AREAS
-from custom_components.room_panels.areas.plugin.lights import Lights
-from custom_components.room_panels.areas.plugin.presence import Presence
-from custom_components.room_panels.areas.plugins import Plugin, Plugins, Summary, Target
-from custom_components.room_panels.areas.store import (
+from custom_components.room_panels.areas.house.model import House
+from custom_components.room_panels.areas.house.store import (
     INVALID,
     KEY,
     SCHEMAS,
@@ -31,6 +27,15 @@ from custom_components.room_panels.areas.store import (
     checked_house,
     empty_house,
 )
+from custom_components.room_panels.areas.manager import DATA_AREAS
+from custom_components.room_panels.areas.plugins.base import (
+    Plugin,
+    Plugins,
+    Summary,
+    Target,
+)
+from custom_components.room_panels.areas.plugins.lights import Lights
+from custom_components.room_panels.areas.plugins.presence import Presence
 from custom_components.room_panels.const import DOMAIN
 from homeassistant.helpers import (
     area_registry as ar,

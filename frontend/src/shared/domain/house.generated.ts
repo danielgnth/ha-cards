@@ -1,4 +1,4 @@
-/** Generated from `custom_components/room_panels/areas/house.py`. Run `pnpm generate`. */
+/** Generated from `custom_components/room_panels/areas/house/model.py`. Run `pnpm generate`. */
 
 export type PluginKey = "lights" | "heating" | "openings" | "presence" | "schedules" | "alarm";
 

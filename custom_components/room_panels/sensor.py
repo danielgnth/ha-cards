@@ -16,7 +16,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util.unit_conversion import TemperatureConverter
 
 from .areas.entity import AreaEntity, setup_entities
-from .areas.plugins import Summary, Target
+from .areas.plugins.base import Summary, Target
 
 
 async def async_setup_entry(

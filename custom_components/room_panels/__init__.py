@@ -15,22 +15,22 @@ from .areas.manager import DATA_AREAS, AreaManager
 from .areas.websocket import async_register_areas
 from .assets import ASSET_DIRECTORY, Assets, AssetsMissingError
 from .const import CONF_DEV_SERVER, DOMAIN, STATIC_URL
-from .editor import async_register_editor
-from .notifications import DATA_NOTIFICATIONS, NotificationCenter
-from .pairing import DATA_PAIRING, DisplayPairing
-from .registry import DATA_REGISTRY, RoomRegistry
-from .reminders import Reminders
-from .services import async_register_services
-from .sidebar import async_add_dashboard, async_add_pages
-from .store import (
+from .displays.pairing import DATA_PAIRING, DisplayPairing
+from .displays.sidebar import async_add_dashboard, async_add_pages
+from .displays.views import PairingClaimView, PairingView, PreviewView, WallView
+from .displays.websocket import async_register_commands
+from .editor.websocket import async_register_editor
+from .notifications.center import DATA_NOTIFICATIONS, NotificationCenter
+from .notifications.reminders import Reminders
+from .notifications.services import async_register_services
+from .rooms.registry import DATA_REGISTRY, RoomRegistry
+from .rooms.store import (
     async_migrate_layout,
     async_migrate_sections,
     async_migrate_subentries,
     load_rooms,
     stored_defaults,
 )
-from .views import PairingClaimView, PairingView, PreviewView, WallView
-from .websocket import async_register_commands
 
 LAYOUT_VERSION = 2
 PLATFORMS = (Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH)

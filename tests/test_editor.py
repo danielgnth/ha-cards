@@ -3,7 +3,7 @@
 import pytest
 
 from custom_components.room_panels.areas.manager import DATA_AREAS
-from custom_components.room_panels.registry import DATA_REGISTRY
+from custom_components.room_panels.rooms.registry import DATA_REGISTRY
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar, entity_registry as er
 

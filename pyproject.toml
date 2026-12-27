@@ -74,61 +74,118 @@ root_package = "custom_components"
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "Modules only depend on the layers below them"
+name = "Packages only depend on those below them"
 type = "layers"
 exhaustive = true
 containers = ["custom_components.room_panels"]
 layers = [
-    "binary_sensor | sensor | switch | config_flow | websocket | editor | views | sidebar | services",
-    "reminders",
-    "payload : pairing : registry : bindings : status : store : notifications",
-    "suggestions | icons | assets | speech | places | texts",
-    "models",
-    "drafts",
-    "protocol",
+    "binary_sensor | sensor | switch | config_flow | editor",
+    "displays",
+    "notifications",
+    "rooms",
     "areas",
+    "assets",
     "const",
 ]
 
 [[tool.importlinter.contracts]]
-name = "The room model stays free of Home Assistant"
-type = "forbidden"
-source_modules = [
-    "custom_components.room_panels.models",
-    "custom_components.room_panels.drafts",
-    "custom_components.room_panels.protocol",
-    "custom_components.room_panels.assets",
-    "custom_components.room_panels.areas.house",
-    "custom_components.room_panels.areas.schedule",
+name = "Rooms: from their fields to what displays receive"
+type = "layers"
+exhaustive = true
+containers = ["custom_components.room_panels.rooms"]
+layers = [
+    "payload | status",
+    "registry",
+    "bindings | store",
+    "suggestions | icons | entities",
+    "models",
+    "drafts",
+    "protocol",
 ]
-forbidden_modules = ["homeassistant"]
-allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "Better Areas builds on the house and the schedule"
+name = "Displays: pages and commands on top of their login"
+type = "layers"
+exhaustive = true
+containers = ["custom_components.room_panels.displays"]
+layers = ["websocket | views | sidebar", "pairing"]
+
+[[tool.importlinter.contracts]]
+name = "Notifications: what causes them on top of what holds them"
+type = "layers"
+exhaustive = true
+containers = ["custom_components.room_panels.notifications"]
+layers = ["services | reminders", "center", "speech | texts"]
+
+[[tool.importlinter.contracts]]
+name = "Better Areas: its features only build on the house"
 type = "layers"
 exhaustive = true
 containers = ["custom_components.room_panels.areas"]
 layers = [
     "entity | websocket",
     "manager",
-    "draft | runner",
-    "forecast",
-    "chauffage | commands | timetable",
-    "heating",
-    "presets",
-    "thermostat",
-    "plugin | references | store | suggestions",
-    "plugins | migration | surroundings | maps | reading",
-    "elevation : buildings",
-    "geometry | places",
-    "schedule",
+    "schedules",
+    "heating | plugins | map_import | drawing_import",
     "house",
 ]
+
+[[tool.importlinter.contracts]]
+name = "House: checks and suggestions on top of the model"
+type = "layers"
+exhaustive = true
+containers = ["custom_components.room_panels.areas.house"]
+layers = [
+    "draft",
+    "store | suggestions | references",
+    "migration",
+    "geometry",
+    "model",
+]
+
+[[tool.importlinter.contracts]]
+name = "Heating: one way from the thermostat to what is kept"
+type = "layers"
+exhaustive = true
+containers = ["custom_components.room_panels.areas.heating"]
+layers = ["state", "presets", "thermostat"]
+
+[[tool.importlinter.contracts]]
+name = "Schedules: the runner on top of the calculation"
+type = "layers"
+exhaustive = true
+containers = ["custom_components.room_panels.areas.schedules"]
+layers = [
+    "runner",
+    "forecast",
+    "chauffage | commands | timetable",
+    "schedule",
+]
+
+[[tool.importlinter.contracts]]
+name = "Map import: the survey on top of its sources"
+type = "layers"
+exhaustive = true
+containers = ["custom_components.room_panels.areas.map_import"]
+layers = ["survey | surroundings", "elevation | buildings", "places"]
 
 [[tool.importlinter.contracts]]
 name = "Area plugins are independent"
 type = "layers"
 exhaustive = true
-containers = ["custom_components.room_panels.areas.plugin"]
-layers = ["lights | openings | presence | schedules | heating"]
+containers = ["custom_components.room_panels.areas.plugins"]
+layers = ["lights | openings | presence | schedules | heating", "base"]
+
+[[tool.importlinter.contracts]]
+name = "The models stay free of Home Assistant"
+type = "forbidden"
+source_modules = [
+    "custom_components.room_panels.assets",
+    "custom_components.room_panels.rooms.models",
+    "custom_components.room_panels.rooms.drafts",
+    "custom_components.room_panels.rooms.protocol",
+    "custom_components.room_panels.areas.house.model",
+    "custom_components.room_panels.areas.schedules.schedule",
+]
+forbidden_modules = ["homeassistant"]
+allow_indirect_imports = true

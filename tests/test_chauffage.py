@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from custom_components.room_panels.areas.chauffage import convert, load
-from custom_components.room_panels.areas.schedule import Subject, day_of
-from custom_components.room_panels.areas.store import checked_house, empty_house
+from custom_components.room_panels.areas.house.store import checked_house, empty_house
+from custom_components.room_panels.areas.schedules.chauffage import convert, load
+from custom_components.room_panels.areas.schedules.schedule import Subject, day_of
 
 DAYS = [date(2026, 12, 21 + weekday) for weekday in range(7)]
 USUAL = [["00:00", "eco"], ["06:30", "comfort"], ["22:00", "eco"]]

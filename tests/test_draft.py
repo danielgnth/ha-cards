@@ -2,8 +2,8 @@
 
 import pytest
 
-from custom_components.room_panels.areas.draft import async_draft_house
-from custom_components.room_panels.areas.store import checked_house
+from custom_components.room_panels.areas.house.draft import async_draft_house
+from custom_components.room_panels.areas.house.store import checked_house
 from homeassistant.helpers import (
     area_registry as ar,
     entity_registry as er,

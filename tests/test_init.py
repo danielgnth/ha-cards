@@ -1,6 +1,6 @@
 """Tests for setup, dashboards and the wall page."""
 
-from custom_components.room_panels.registry import DATA_REGISTRY
+from custom_components.room_panels.rooms.registry import DATA_REGISTRY
 from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL, DATA_PANELS
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant

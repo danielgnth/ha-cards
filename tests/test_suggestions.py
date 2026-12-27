@@ -1,6 +1,6 @@
 """Tests for the suggestions."""
 
-from custom_components.room_panels.areas.suggestions import async_suggest_area
+from custom_components.room_panels.areas.house.suggestions import async_suggest_area
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import (
     area_registry as ar,

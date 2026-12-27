@@ -18,19 +18,19 @@ from homeassistant.helpers import (
 )
 from homeassistant.util.hass_dict import HassKey
 
-from .draft import async_draft_house
-from .house import AreaInfo, AreaSettings, House, HouseSnapshot
-from .plugin.heating import HeatingSchedule
-from .plugin.lights import Lights
-from .plugin.openings import Openings
-from .plugin.presence import Presence, with_trackers
-from .plugin.schedules import Schedules
-from .plugins import Plugins, Summary, Target
-from .references import hints, renamed
-from .runner import Runner
-from .store import HouseStore, checked_house
-from .suggestions import async_suggest_area
-from .surroundings import SurroundingsStore
+from .house.draft import async_draft_house
+from .house.model import AreaInfo, AreaSettings, House, HouseSnapshot
+from .house.references import hints, renamed
+from .house.store import HouseStore, checked_house
+from .house.suggestions import async_suggest_area
+from .map_import.surroundings import SurroundingsStore
+from .plugins.base import Plugins, Summary, Target
+from .plugins.heating import HeatingSchedule
+from .plugins.lights import Lights
+from .plugins.openings import Openings
+from .plugins.presence import Presence, with_trackers
+from .plugins.schedules import Schedules
+from .schedules.runner import Runner
 
 
 class ConflictError(Exception):

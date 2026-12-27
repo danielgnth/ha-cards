@@ -11,7 +11,7 @@ This describes the design.
 1. **Home Assistant stays the owner of what it knows.** Name, icon, floor, temperature, humidity and,
    once it stores that, occupancy of an area are read from and written to its registry. The same goes
    for the area of an entity. We never keep a copy.
-2. **One description for both sides.** `areas/house.py` types what is stored and sent. TypeScript gets
+2. **One description for both sides.** `areas/house/model.py` types what is stored and sent. TypeScript gets
    it from `pnpm generate`. Do not describe the same thing twice.
 3. **Features are plugins.** The core knows areas, groups, plans and layers of schedules. Everything
    else, such as lights or the alarm, registers itself. A plugin that is switched off disappears
@@ -20,14 +20,14 @@ This describes the design.
 
 ## Storage
 
-`areas/store.py` keeps a `House` in `.storage/room_panels.areas`, apart from the config entry, so that
+`areas/house/store.py` keeps a `House` in `.storage/room_panels.areas`, apart from the config entry, so that
 Better Areas could become an integration of its own. Saving it does not reload the integration.
 
 Unknown areas and entities stay stored: they may come back. They only produce a hint.
 
 ## Plugins
 
-`areas/plugins.py` has the base class, and `areas/plugin/<key>.py` one module per plugin, which knows no
+`areas/plugins/base.py` has the base class, and `areas/plugins/<key>.py` one module per plugin, which knows no
 other plugin. There are three kinds of hooks:
 
 | Kind       | What it does                                        | Examples                                                             |
@@ -67,7 +67,7 @@ A plan consists of:
 - **Things that do nothing:** furniture, trees, cars, and small roofs, such as above a door or for a car.
 - **The roof of a building** is shown like another floor on top, but it only has a look: its shape, pitch and direction
   (`Building.roof`), with solar panels, chimneys and roof windows on it. Where it is follows from the walls below
-  (`domain/plan-roof.ts`): the largest rectangle gets the main roof, and each part that sticks out a wing that leads into
+  (`shared/house/roof.ts`): the largest rectangle gets the main roof, and each part that sticks out a wing that leads into
   it. What a smaller floor above leaves free gets a flat one. Only a flat in a larger building has none.
 - **Buildings can be turned** on the plot. Their own plans are always drawn straight, and `onLot()` turns them for
   outdoors and 3D.
@@ -110,7 +110,7 @@ are cut away for whoever looks still cast their shadow, and so does the ceiling,
 
 ### The ground, and what is around
 
-The ground outdoors is level until somebody shapes it (`domain/plan-ground.ts`). There are two ways, which add up:
+The ground outdoors is level until somebody shapes it (`shared/house/ground.ts`). There are two ways, which add up:
 
 - **Height points** (`Plan.ground`) say how high it is at a place, and how far that reaches. Between several, it rises
   and falls evenly.
@@ -121,11 +121,11 @@ The ground outdoors is level until somebody shapes it (`domain/plan-ground.ts`).
 the ground, walls go down to it, and cellars look out where it is low enough.
 
 Seen from outside, the house stands in a **studio**, on **plain** ground that fades away, or under a **sky**. Each browser
-remembers that. The sun can be moved through any day of the year (`house3d/sun.ts`).
+remembers that. The sun can be moved through any day of the year (`features/house3d/sun.ts`).
 
 ### From a map
 
-`areas/maps.py` asks maps about a place, and only when somebody presses the button, because it tells their owners where the
+`areas/map_import/survey.py` asks maps about a place, and only when somebody presses the button, because it tells their owners where the
 house is. The page says to whom it goes. Nothing but the place is sent.
 
 |           | In Germany                                                                           | Elsewhere, or if that fails           |
@@ -136,17 +136,17 @@ house is. The page says to whom it goes. Nothing but the place is sent.
 
 Do not use basemap.de 3D for this. Its license only allows to show the buildings, not to store them.
 
-Somebody's own buildings are drawn as if by hand (`areas/plan-survey.ts`): straight outer walls, floors, and of all roofs that
+Somebody's own buildings are drawn as if by hand (`features/map-import/survey.ts`): straight outer walls, floors, and of all roofs that
 we can draw, the one that is closest to the real one. Rooms are on no map. Everything else around the house is stored on its
 own in `.storage/room_panels.surroundings`, with its sources, and can be removed or asked for again.
 
 ### From a drawing
 
-`areas/plan-scan.ts` finds walls, windows and doors in the picture of a floor plan, in the browser and without help from
+`features/drawing-import/scan.ts` finds walls, windows and doors in the picture of a floor plan, in the browser and without help from
 elsewhere. Walls are bars that are thicker than all other lines and go straight across or down, filled or with an outline.
 Slanted and round walls are not found, so the picture stays below the plan in the editor, to trace what is missing.
 
-If somebody chooses an AI Task of Home Assistant, it reads the names of the rooms (`areas/reading.py`). It is never asked
+If somebody chooses an AI Task of Home Assistant, it reads the names of the rooms (`areas/drawing_import/reading.py`). It is never asked
 about walls, because its measures are not exact enough. Its answer is checked like any other input.
 
 ### What is stored stays readable
@@ -164,7 +164,7 @@ There is one **normal** schedule, and **overrides** that only say what differs. 
 condition: dates, a season, a calendar, a switch, or something that a plugin provides, such as "somebody is in
 an area" and later "the sun shines on a window". Parts of a schedule have no conditions of their own.
 
-Two rules decide what applies (`areas/schedule.py`):
+Two rules decide what applies (`areas/schedules/schedule.py`):
 
 1. **The upper layer wins, but only at the times for which it has a value.** So several overrides can apply
    at once: "Winter" heats up earlier while "Guests" keeps the guest toilet warm for longer.
@@ -182,7 +182,7 @@ A part has a preset, a temperature, or turns the heating off. A preset is used i
 Otherwise its temperature is set: that of the area, or else that of the house.
 
 A [Versatile Thermostat](https://github.com/jmcollin78/versatile_thermostat) has a number for the temperature of each
-preset, of its own or in its central configuration. **That number is the only one** (`areas/presets.py`): the page shows
+preset, of its own or in its central configuration. **That number is the only one** (`areas/heating/presets.py`): the page shows
 it, and changing it here changes it there, at once. Central numbers count for the whole house. An override can give
 presets other temperatures. While it applies, the numbers are changed, and put back afterwards. Whoever changes one
 meanwhile in Versatile Thermostat keeps it. What it was before is written down before it is changed.

@@ -8,15 +8,15 @@ from unittest.mock import patch
 
 import pytest
 
+from custom_components.room_panels.areas.house.migration import migrate
+from custom_components.room_panels.areas.house.store import empty_house
 from custom_components.room_panels.areas.manager import DATA_AREAS
-from custom_components.room_panels.areas.migration import migrate
-from custom_components.room_panels.areas.store import empty_house
-from custom_components.room_panels.bindings import Bindings, shown
-from custom_components.room_panels.models import RoomConfig, SectionConfig
-from custom_components.room_panels.payload import House, async_room_payload
-from custom_components.room_panels.registry import DATA_REGISTRY
-from custom_components.room_panels.store import clean_config, migrate_room
-from custom_components.room_panels.suggestions import async_suggest_room, sources
+from custom_components.room_panels.rooms.bindings import Bindings, shown
+from custom_components.room_panels.rooms.models import RoomConfig, SectionConfig
+from custom_components.room_panels.rooms.payload import House, async_room_payload
+from custom_components.room_panels.rooms.registry import DATA_REGISTRY
+from custom_components.room_panels.rooms.store import clean_config, migrate_room
+from custom_components.room_panels.rooms.suggestions import async_suggest_room, sources
 from homeassistant.helpers import area_registry as ar, entity_registry as er
 from homeassistant.util import dt as dt_util
 

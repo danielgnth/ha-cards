@@ -6,8 +6,12 @@ import sys
 
 import pytest
 
-from custom_components.room_panels import drafts, models, store
-from custom_components.room_panels.drafts import SHARED_GROUPS, RoomConfig, SharedConfig
+from custom_components.room_panels.rooms import drafts, models, store
+from custom_components.room_panels.rooms.drafts import (
+    SHARED_GROUPS,
+    RoomConfig,
+    SharedConfig,
+)
 
 
 def keys(schema) -> set[str]:

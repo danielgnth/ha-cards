@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import pytest
 
-from custom_components.room_panels.pairing import (
+from custom_components.room_panels.displays.pairing import (
     DATA_PAIRING,
     MAX_CODES_PER_ADDRESS,
     PairingFailedError,
@@ -189,7 +189,8 @@ async def test_refuses_displays_outside_and_nonsense(
 ) -> None:
     client = await hass_client_no_auth()
     with patch(
-        "custom_components.room_panels.views.is_local", return_value=status != 403
+        "custom_components.room_panels.displays.views.is_local",
+        return_value=status != 403,
     ):
         assert (await client.post(URL, json=data)).status == status
 

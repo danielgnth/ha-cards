@@ -15,7 +15,7 @@ from homeassistant.util import dt as dt_util
 
 from .areas.entity import AreaEntity, setup_entities
 from .areas.manager import DATA_AREAS
-from .areas.plugin.presence import Activity, activity_sources
+from .areas.plugins.presence import Activity, activity_sources
 
 
 async def async_setup_entry(

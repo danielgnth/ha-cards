@@ -18,7 +18,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import slugify
 
 from .manager import DATA_AREAS
-from .plugins import Summary, Target
+from .plugins.base import Summary, Target
 
 
 def _identifier(target: Target) -> tuple[str, str]:

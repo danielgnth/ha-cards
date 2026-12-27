@@ -2,7 +2,7 @@
 
 import pytest
 
-from custom_components.room_panels.areas.reading import understood
+from custom_components.room_panels.areas.drawing_import.reading import understood
 from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import HomeAssistantError
 

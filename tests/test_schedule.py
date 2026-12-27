@@ -4,14 +4,14 @@ from datetime import date
 
 import pytest
 
-from custom_components.room_panels.areas.schedule import (
-    DAY,
+from custom_components.room_panels.areas.schedules.schedule import (
     Segment,
     Subject,
     day_of,
     minute_of,
     value_at,
 )
+from custom_components.room_panels.const import DAY
 
 FRIDAY = date(2026, 12, 25)
 SATURDAY = date(2026, 12, 26)

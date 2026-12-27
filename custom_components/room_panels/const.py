@@ -4,6 +4,9 @@ from typing import Final
 
 DOMAIN: Final = "room_panels"
 
+# In minutes, like all times in a schedule.
+DAY: Final = 24 * 60
+
 # Keys of the config entry. Those of a room are typed in `drafts.py`.
 CONF_DEFAULTS: Final = "defaults"
 CONF_DEV_SERVER: Final = "dev_server"

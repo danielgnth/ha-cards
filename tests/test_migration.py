@@ -6,10 +6,10 @@ from pathlib import Path
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.room_panels.const import DOMAIN
-from custom_components.room_panels.models import RoomConfig
-from custom_components.room_panels.payload import House, async_room_payload
-from custom_components.room_panels.registry import DATA_REGISTRY
-from custom_components.room_panels.store import clean_config
+from custom_components.room_panels.rooms.models import RoomConfig
+from custom_components.room_panels.rooms.payload import House, async_room_payload
+from custom_components.room_panels.rooms.registry import DATA_REGISTRY
+from custom_components.room_panels.rooms.store import clean_config
 from homeassistant.helpers import area_registry as ar
 
 

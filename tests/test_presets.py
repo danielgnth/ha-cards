@@ -6,7 +6,7 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
-from custom_components.room_panels.areas.presets import changes
+from custom_components.room_panels.areas.heating.presets import changes
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
 from .test_heating import configure, plain

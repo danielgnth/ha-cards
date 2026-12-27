@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from custom_components.room_panels.store import migrate_room
+from custom_components.room_panels.rooms.store import migrate_room
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import (
     area_registry as ar,

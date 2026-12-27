@@ -10,8 +10,8 @@ from pytest_homeassistant_custom_component.common import (
     async_mock_service,
 )
 
-from custom_components.room_panels.notifications import DATA_NOTIFICATIONS
-from custom_components.room_panels.registry import DATA_REGISTRY
+from custom_components.room_panels.notifications.center import DATA_NOTIFICATIONS
+from custom_components.room_panels.rooms.registry import DATA_REGISTRY
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import (
