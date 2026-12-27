@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { Frame, Shapes } from "../src/features/house3d/shapes";
 import { dayOfSun, sunAt } from "../src/features/house3d/sun";
 import { buildTerrain, cutsOf } from "../src/features/house3d/terrain";
 import type { GroundPoint, House, PlanRoom, Surroundings } from "../src/shared/domain";
@@ -96,6 +97,14 @@ describe("the ground", () => {
       for (const [{ x, y }] of lines) expect(ground.at(x, y)).toBeCloseTo(height, 1);
     }
   });
+});
+
+test("walls are only darker where they meet the ground, however low that is", () => {
+  const shapes = new Shapes();
+  shapes.box(new Frame(0, 0), [0, -5, 0], [1, -2, 1], [1, 1, 1]);
+  const { footing, position } = shapes.geometry((x) => -5 + x).attributes;
+  if (!footing || !position) throw new Error("Nothing built");
+  for (let i = 0; i < position.count; i++) expect(footing.getX(i)).toBe(-5 + position.getX(i));
 });
 
 test("the ground is cut out where a building stands, but covers a cellar below it", () => {

@@ -10,15 +10,26 @@ import type { Plan } from "#shared/domain";
 import type { Parts } from "./building";
 import { drawLightMap, type Lit, type MapArea } from "./light-map";
 import { type Look, materialOf, painted } from "./materials";
-import type { Shapes } from "./shapes";
+import type { Footing, Shapes } from "./shapes";
 import { free } from "./world";
 
 /** What stands in the light and casts a shadow, and what one sees through. */
-export function meshOf(shapes: Shapes, material: MeshStandardMaterial, isSolid = true): Mesh {
-  const mesh = new Mesh(shapes.geometry(), material);
+export function meshOf(
+  shapes: Shapes,
+  material: MeshStandardMaterial,
+  isSolid = true,
+  footing?: Footing,
+): Mesh {
+  const mesh = new Mesh(shapes.geometry(footing), material);
   mesh.castShadow = isSolid;
   mesh.receiveShadow = true;
   return mesh;
+}
+
+/** How high a plan is, and the ground around it. */
+interface Stand {
+  readonly elevation: number;
+  readonly ground: Footing;
 }
 
 /** One plan of the house: what stands still, what moves, and the light of its lamps. */
@@ -29,15 +40,18 @@ export class Layer {
   private readonly glass: MeshStandardMaterial;
   private readonly canvas = document.createElement("canvas");
   private readonly area: MapArea;
+  /** How high the ground is, seen from the floor of the plan. */
+  private readonly footing: Footing;
   private readonly lamps: CanvasTexture;
   private moving: Object3D = new Group();
   private position = "";
   private light = "";
 
-  constructor(plan: Plan, elevation: number, area: MapArea, look: Look, fixed: Parts) {
+  constructor(plan: Plan, { elevation, ground }: Stand, area: MapArea, look: Look, fixed: Parts) {
     this.plan = plan;
     this.area = area;
     this.group.position.y = elevation;
+    this.footing = (x, z) => ground(x, z) - elevation;
     drawLightMap(this.canvas, area, []);
     this.lamps = painted(new CanvasTexture(this.canvas));
     this.lamps.generateMipmaps = false;
@@ -85,6 +99,9 @@ export class Layer {
   }
 
   private objectOf({ solid, clear }: Parts): Object3D {
-    return new Group().add(meshOf(solid, this.solid), meshOf(clear, this.glass, false));
+    return new Group().add(
+      meshOf(solid, this.solid, true, this.footing),
+      meshOf(clear, this.glass, false, this.footing),
+    );
   }
 }

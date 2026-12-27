@@ -39,6 +39,8 @@ import { type Backdrop, buildNeighbours, buildTerrain, cutsOf, drawGround } from
 import { free } from "./world";
 
 const USUAL_REACH = 3.5;
+/** So far down that nothing is dark because of it. */
+const DEEP = 1000;
 /** How much of the plot has to be free, seen from the camera. */
 const IN_THE_WAY = 0.6;
 
@@ -117,7 +119,8 @@ export class Model {
         { ground, hasTerrain, foot: opened ? 0 : this.footOf(plan) },
       );
       const elevation = opened ? 0 : elevationOf(house, plan);
-      const layer = new Layer(plan, elevation, lampAreaOf(plan), this.look, fixed);
+      const stand = { elevation, ground: opened ? () => 0 : ground.at };
+      const layer = new Layer(plan, stand, lampAreaOf(plan), this.look, fixed);
       if (opened) layer.shade(buildCeiling(plan, footprint), this.look);
       this.group.add(layer.group);
       return layer;
@@ -179,7 +182,10 @@ export class Model {
       isPlain ? radius * 1.5 : 1e8,
       isPlain ? radius * 9 : 2e8,
     );
-    const group = new Group().add(terrain, meshOf(sides, materialOf(look, dark)));
+    const group = new Group().add(
+      terrain,
+      meshOf(sides, materialOf(look, dark), true, () => -DEEP),
+    );
     if (surroundings && hasHorizon) {
       const material = materialOf(look, dark);
       // One sees through it, and still where its shadow comes from.
@@ -188,7 +194,7 @@ export class Model {
       pale.opacity = 0.26;
       pale.depthWrite = false;
       this.neighbours = buildNeighbours(surroundings, house.north).flatMap((shapes) => {
-        const mesh = meshOf(shapes, material);
+        const mesh = meshOf(shapes, material, true, ground.at);
         mesh.geometry.computeBoundingSphere();
         const sphere = mesh.geometry.boundingSphere;
         return sphere ? [{ mesh, sphere, material, pale }] : [];

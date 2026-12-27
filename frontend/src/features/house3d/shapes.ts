@@ -55,6 +55,8 @@ export interface Place {
   at(x: number, y: number, z: number): Vec3;
 }
 
+export type Footing = (x: number, z: number) => number;
+
 /** Triangles in the making. */
 export class Shapes {
   private readonly positions: number[] = [];
@@ -78,15 +80,23 @@ export class Shapes {
     return this.positions;
   }
 
-  /** For the graphics card. `litFrom` and `yields` are for our own materials. */
-  geometry(): BufferGeometry {
+  /**
+   * For the graphics card. All but the first three are for our own materials. `footing` is how high
+   * the ground is somewhere, as it is darker where walls meet it.
+   */
+  geometry(footing: Footing = () => 0): BufferGeometry {
     const geometry = new BufferGeometry();
+    const { positions } = this;
+    const grounds = Array.from({ length: this.count }, (_, i) =>
+      footing(positions[i * 3] ?? 0, positions[i * 3 + 2] ?? 0),
+    );
     const attributes = {
       position: new Float32BufferAttribute(this.positions, 3),
       normal: new Float32BufferAttribute(this.normals, 3),
       color: new Float32BufferAttribute(this.paints, 4),
       litFrom: new Float32BufferAttribute(this.lights, 2),
       yields: new Float32BufferAttribute(this.yields, 2),
+      footing: new Float32BufferAttribute(grounds, 1),
     };
     for (const [name, attribute] of Object.entries(attributes)) {
       geometry.setAttribute(name, attribute);

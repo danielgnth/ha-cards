@@ -72,7 +72,7 @@ if (heights.x > 0.0 && yields != vec2(0.0)) {
 transformed.y = min(position.y, limit);
 vAt = (modelMatrix * vec4(transformed, 1.0)).xyz;
 vUp = normal.y;
-vCorner = modelMatrix[3].y > 0.0 ? 1.0 : vAt.y;
+vAbove = transformed.y - footing;
 vLamps = (litFrom - lampsArea.xy) / lampsArea.zw;
 vGarden = (litFrom - gardenArea.xy) / gardenArea.zw;
 `;
@@ -88,11 +88,11 @@ if (normal.y > 0.9 && position.y > limit) worldPosition = modelMatrix * vec4(pos
 const LAMPS = /* glsl */ `
 #include <aomap_fragment>
 // Less light from the sky gets to where a wall meets the ground.
-if (vUp < 0.5) reflectedLight.indirectDiffuse *= mix(0.7, 1.0, smoothstep(0.0, 0.7, vCorner));
+if (vUp < 0.5) reflectedLight.indirectDiffuse *= mix(0.7, 1.0, smoothstep(0.0, 0.7, vAbove));
 float reaches = 1.0;
 #ifndef IS_GROUND
 // The lamps outdoors do not shine up to the roof.
-reaches -= smoothstep(1.2, 4.5, vAt.y);
+reaches -= smoothstep(1.2, 4.5, vAbove);
 #endif
 vec3 lamp = texture2D(lamps, vLamps).rgb + texture2D(garden, vGarden).rgb * reaches;
 reflectedLight.indirectDiffuse += diffuseColor.rgb * lamp * glow * (vUp < -0.5 ? 0.35 : 1.0);
@@ -110,6 +110,7 @@ const VERTEX = /* glsl */ `
 #include <common>
 attribute vec2 litFrom;
 attribute vec2 yields;
+attribute float footing;
 uniform vec2 eye;
 uniform vec3 heights;
 uniform vec4 lampsArea;
@@ -118,7 +119,7 @@ varying vec3 vAt;
 varying vec2 vLamps;
 varying vec2 vGarden;
 varying float vUp;
-varying float vCorner;
+varying float vAbove;
 `;
 
 const FRAGMENT = /* glsl */ `
@@ -131,7 +132,7 @@ varying vec3 vAt;
 varying vec2 vLamps;
 varying vec2 vGarden;
 varying float vUp;
-varying float vCorner;
+varying float vAbove;
 `;
 
 type Kind = "solid" | "glass" | "ground";
