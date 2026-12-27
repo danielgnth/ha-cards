@@ -16,7 +16,7 @@ from .areas.websocket import async_register_areas
 from .assets import ASSET_DIRECTORY, Assets, AssetsMissingError
 from .const import CONF_DEV_SERVER, DOMAIN, STATIC_URL
 from .displays.pairing import DATA_PAIRING, DisplayPairing
-from .displays.sidebar import async_add_dashboard, async_add_pages
+from .displays.sidebar import DATA_SIDEBAR, Sidebar
 from .displays.views import PairingClaimView, PairingView, PreviewView, WallView
 from .displays.websocket import async_register_commands
 from .editor.websocket import async_register_editor
@@ -45,6 +45,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.data[DATA_AREAS] = manager
     async_register_areas(hass)
     hass.data[DATA_REGISTRY] = RoomRegistry(hass)
+    hass.data[DATA_SIDEBAR] = Sidebar(hass)
     hass.data[DATA_PAIRING] = DisplayPairing(hass)
     hass.data[DATA_SCREENS] = ScreenKeeper(hass)
     hass.data[DATA_NOTIFICATIONS] = NotificationCenter(hass)
@@ -79,10 +80,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     add_extra_js_url(hass, assets.dashboards_module)
     entry.async_on_unload(lambda: remove_extra_js_url(hass, assets.dashboards_module))
 
-    await async_add_pages(hass, entry, assets)
-    for room in rooms:
-        if room.show_in_sidebar:
-            await async_add_dashboard(hass, entry, room, assets)
+    sidebar = hass.data[DATA_SIDEBAR]
+    await sidebar.async_show(rooms, assets)
+    entry.async_on_unload(sidebar.async_unload)
 
     registry = hass.data[DATA_REGISTRY]
     registry.async_load(rooms, assets, stored_defaults(entry)["language"])
@@ -128,8 +128,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Log out the displays."""
+    """Log out the displays, and leave the sidebar."""
     # Missing if the integration was disabled since Home Assistant started.
+    if sidebar := hass.data.get(DATA_SIDEBAR):
+        sidebar.async_clear()
     pairing = hass.data.get(DATA_PAIRING) or DisplayPairing(hass)
     await pairing.async_remove_user(entry)
 
