@@ -24,6 +24,9 @@ const SHADOWS = { studio: 1.1, landscape: 2 } as const;
 /** What needs everything to be built again. */
 const BUILT = ["house", "planId", "chosenPart", "backdrop", "surroundings"] as const;
 
+/** What the marks on top depend on, apart from the house. */
+const MARKED = ["states", "planId", "areas", "roofId", "temperatureUnit"] as const;
+
 /** Everything that needs a canvas, and is gone with it. */
 interface Picture {
   readonly world: World;
@@ -192,7 +195,7 @@ export class House3d extends LitElement {
   protected override willUpdate(changed: PropertyValues<this>): void {
     const isMoved = changed.has("house") || changed.has("surroundings");
     if (isMoved) this.ground = groundOf(this.house, this.surroundings);
-    if (isMoved || changed.has("states") || changed.has("planId")) {
+    if (isMoved || MARKED.some((name) => changed.has(name))) {
       const { opened, areas, states, temperatureUnit, ground } = this;
       this.badges = this.roofId
         ? []
@@ -272,7 +275,8 @@ export class House3d extends LitElement {
   /** Returns what of it has to be in the picture. */
   private drawSunDay({ world, model }: Picture): Vector3[] {
     if (!model?.hasHorizon || this.backdrop !== "sky") return [];
-    return world.followSun(this.sunDay, this.house.north, model.subject.sphere);
+    const way = world.followSun(this.sunDay, this.house.north, model.subject.sphere);
+    return this.hasSunPath ? way : [];
   }
 
   private light(world: World, model: Model): void {

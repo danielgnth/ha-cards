@@ -624,6 +624,11 @@ test("turns the grid so that a house lies straight on it", async ({ page }, test
   await expect(areas(page).getByText("Unsaved changes")).toHaveCount(0);
   const back = (await snapshot(page)).house as { north: number; buildings: { angle?: number }[] };
   expect([back.north, back.buildings[0]?.angle]).toEqual([0, 336]);
+  // What is no number leaves everything as it is.
+  await direction.fill("");
+  await direction.press("Enter");
+  await expect(direction).toHaveValue("0");
+  await expect(areas(page).getByText("Unsaved changes")).toHaveCount(0);
 });
 
 /** Two rooms of 5 by 4 metres, 100 to a metre, with a door between them. */

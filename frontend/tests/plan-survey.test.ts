@@ -183,6 +183,22 @@ describe("drawing from a map", () => {
     },
   );
 
+  test("a garden without a house keeps its direction to north", () => {
+    const tree = { ...{ id: "tree", kind: "tree" as const, width: 2, depth: 2 }, angle: 0 };
+    const garden = { ...gardenOf(sampleHouse), objects: [{ ...tree, x: 0, y: -10 }] };
+    const real = gable(30);
+    for (const north of [0, 90]) {
+      // Straight north of the middle, or in the west.
+      const yard = { ...empty, plans: [garden], north };
+      const result = drawFromMap(yard, surveyOf(real), [choice(real)], names, [])?.house;
+      const [plant] = result ? gardenOf(result).objects : [];
+      if (!result || !plant) throw new Error("Gone");
+      const seen = turner(-result.north, middleOf(result))(plant);
+      const expected = north === 0 ? [0, -10] : [-10, 0];
+      expect([seen.x, seen.y]).toEqual(expected.map((value) => expect.closeTo(value, 1)));
+    }
+  });
+
   test("a garage lower down stays lower", () => {
     const low = gable(0, 30);
     const garage = { ...low, base: 98 };

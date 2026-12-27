@@ -240,7 +240,7 @@ export class AreasHouseView extends LitElement {
         .surroundings=${this.surroundings}
         .sun=${this.sun}
         .sunDay=${this.sunDay}
-        .hasSunPath=${this.hasSunPath}
+        .hasSunPath=${this.hasSunPath && this.place !== undefined}
         .temperatureUnit=${haTemperatureUnit(this.source)}
         .unavailableText=${texts.ed_3d_unavailable}
       ></rp-house-3d>
@@ -288,7 +288,7 @@ export class AreasHouseView extends LitElement {
   private renderTime(): TemplateResult {
     const { texts, minutes, isPlaying } = this;
     const { now } = this;
-    const shown = Math.round(minutes ?? now.minutes);
+    const shown = Math.round(minutes ?? now.minutes) % DAY;
     const clock = `${pad(Math.floor(shown / 60))}:${pad(shown % 60)}`;
     return html`
       <span class="time">

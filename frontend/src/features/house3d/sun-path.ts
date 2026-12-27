@@ -104,6 +104,7 @@ export class SunPath extends Group {
       const tube = new TubeGeometry(curve, part.length * 2, LINE * reach, 6);
       this.way.add(new Mesh(fadeOut(tube, FADE * reach), this.line));
     }
+    if (day.length === 0) return [];
     // As high as in summer, so that it still fits when somebody chooses another day.
     const highest = new Vector3(0, reach * SUMMER, 0);
     return [...places.filter(({ y }) => y > 0), highest].map((at) =>

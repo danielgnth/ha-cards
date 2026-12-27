@@ -8,25 +8,30 @@ import { buildingCenter, moveBuildingPlans, turnBuilding } from "./walls";
 export const offGrid = (degrees: number): number => ((((degrees + 45) % 90) + 90) % 90) - 45;
 
 /** The direction that most of an outline has, in whole degrees from -45 to 44. */
-export function turnOfOutline(outline: readonly PlanPoint[]): number {
+export const turnOfOutline = (outline: readonly PlanPoint[]): number =>
+  turnOfLines(outline.map((a, i) => [a, outline[(i + 1) % outline.length] ?? a]));
+
+function turnOfLines(lines: readonly (readonly [PlanPoint, PlanPoint])[]): number {
   let [sin, cos] = [0, 0];
-  outline.forEach((a, i) => {
-    const b = outline[(i + 1) % outline.length] ?? a;
+  for (const [a, b] of lines) {
     const [dx, dy] = [b.x - a.x, b.y - a.y];
     const angle = 4 * Math.atan2(dy, dx);
     sin += Math.sin(angle) * Math.hypot(dx, dy);
     cos += Math.cos(angle) * Math.hypot(dx, dy);
-  });
+  }
   return offGrid(Math.round((Math.atan2(sin, cos) * 45) / Math.PI));
 }
 
 /** How far the walls of a building are off the grid on the plot, if it has any. */
 export function turnOfBuilding(house: House, id: string): number | undefined {
-  const [lowest] = onLot(house)
+  const plans = onLot(house)
     .plans.filter(({ building, walls }) => building === id && walls.length > 0)
     .sort((a, b) => Math.abs(a.level) - Math.abs(b.level));
-  const [outline] = lowest ? footprintOf(lowest) : [];
-  return outline && turnOfOutline(outline);
+  const outline = plans.flatMap(footprintOf)[0];
+  if (outline) return turnOfOutline(outline);
+  // Its walls may not be closed yet.
+  const lines = plans.flatMap(({ walls }) => walls.map(({ begin, end }) => [begin, end] as const));
+  return lines.length > 0 ? turnOfLines(lines) : undefined;
 }
 
 interface Plot {

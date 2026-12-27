@@ -10,6 +10,7 @@ import {
 } from "@mdi/js";
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import { live } from "lit/directives/live.js";
 import type {
   AreaInfo,
   Building,
@@ -505,7 +506,7 @@ export class AreasEditorInspector extends LitElement {
     return html`
       <div class="row">
         <div class="grow">${texts.ed_grid_deg}</div>
-        <input class="field num" type="number" min="-45" max="45" step="1" aria-label=${texts.ed_grid_deg} .value=${String(-offGrid(house.north) || 0)} @change=${this.onGrid} />
+        <input class="field num" type="number" min="-44" max="45" step="1" aria-label=${texts.ed_grid_deg} .value=${live(String(-offGrid(house.north) || 0))} @change=${this.onGrid} />
       </div>
       ${[...turns.values()].map(
         ({ id, name }) => html`
@@ -519,7 +520,11 @@ export class AreasEditorInspector extends LitElement {
 
   private onGrid(event: Event): void {
     const degrees = Math.round((event.currentTarget as HTMLInputElement).valueAsNumber);
-    if (Number.isFinite(degrees)) this.turnPlot(-offGrid(this.house.north) - degrees);
+    // After a quarter turn, a grid looks the same, so it never has to turn further than half of that.
+    const by = offGrid(-offGrid(this.house.north) - degrees);
+    if (by) this.turnPlot(by);
+    // Shows again what it was if that was no number.
+    else this.requestUpdate();
   }
 
   private alignGrid(event: Event): void {

@@ -574,11 +574,16 @@ export class RoomPanelsAreas extends LitElement {
   }
 
   /** Said where one has just pressed the button, so that nothing on the page moves. */
-  private renderState(): TemplateResult | typeof nothing {
+  private renderState(): TemplateResult {
     const { notice, store, texts } = this;
-    if (notice?.kind === "ok" || (notice?.kind === "saved" && !store?.hasChanges))
-      return html`<span class="done" role="status"><rp-icon .path=${mdiCheck}></rp-icon>${notice.text}</span>`;
-    return store?.hasChanges ? html`<span class="unsaved-dot">${texts.unsaved}</span>` : nothing;
+    const isDone = notice?.kind === "ok" || (notice?.kind === "saved" && !store?.hasChanges);
+    // It is always there, as screen readers only read out what changes in it.
+    return html`
+      <span class="done" role="status">
+        ${isDone ? html`<rp-icon .path=${mdiCheck}></rp-icon>${notice.text}` : nothing}
+      </span>
+      ${store?.hasChanges && !isDone ? html`<span class="unsaved-dot">${texts.unsaved}</span>` : nothing}
+    `;
   }
 
   private renderHistory(): TemplateResult | typeof nothing {

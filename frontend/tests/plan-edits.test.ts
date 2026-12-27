@@ -535,6 +535,13 @@ describe("the direction of the grid", () => {
     expect(turnOfBuilding(sampleHouse, id) || 0).toBe(0);
     const off = turnBuilding(sampleHouse, id, 336);
     expect(turnOfBuilding(off, id)).toBe(-24);
+    const open = {
+      ...off,
+      plans: off.plans.map((p) => (p.level === 0 ? { ...p, walls: p.walls.slice(0, 2) } : p)),
+    };
+    expect(turnOfBuilding(open, id)).toBe(-24);
+    const lines = { ...open, plans: open.plans.filter((p) => p.level === 0) };
+    expect(turnOfBuilding(lines, id)).toBe(-24);
     const { house } = alignPlot({ house: off, surroundings: null }, id);
     expect(house.north).toBe((sampleHouse.north + 24) % 360);
     expect(turnOfBuilding(house, id) || 0).toBe(0);

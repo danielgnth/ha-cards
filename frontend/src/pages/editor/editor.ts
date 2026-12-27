@@ -92,7 +92,6 @@ export class RoomPanelsEditor extends LitElement {
       }
       .saved {
         align-self: center;
-        padding: 0 8px;
         color: var(--success-color);
         font-weight: 500;
       }
@@ -322,10 +321,9 @@ export class RoomPanelsEditor extends LitElement {
               ? html`<ha-button class="discard" appearance="plain" @click=${this.discard}>
                   ${texts.discard}
                 </ha-button>`
-              : notice?.type === "saved"
-                ? html`<span class="saved" role="status">${notice.text}</span>`
-                : nothing
+              : nothing
           }
+          <span class="saved" role="status">${notice?.type === "saved" ? notice.text : nothing}</span>
           ${
             draft.slug
               ? html`<ha-button
