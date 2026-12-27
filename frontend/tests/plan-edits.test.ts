@@ -1,10 +1,13 @@
 import { describe, expect, test } from "vitest";
-import type { House, OpeningKind, Plan, Wall } from "#shared/domain";
+import type { House, OpeningKind, Plan, PlanPoint, Wall } from "#shared/domain";
 import {
+  alignPlot,
   findOpeningPlacement,
   moveBuildingPlans,
   moveOutlineCorner,
   moveOutlineEdge,
+  offGrid,
+  onLot,
   type Point,
   polygonArea,
   railingsOf,
@@ -13,6 +16,9 @@ import {
   snapPorchRoof,
   snapWallPoint,
   turnBuilding,
+  turner,
+  turnOfBuilding,
+  turnPlot,
   unassignedRoomFaces,
   wallLength,
 } from "#shared/house";
@@ -464,4 +470,39 @@ test("whatever one draws, the result makes sense and can be stored", async () =>
     return ids.get(id) ?? id;
   });
   await expect(`${text}\n`).toMatchFileSnapshot("../../tests/drawn-houses.json");
+});
+
+describe("the direction of the grid", () => {
+  test("turning the plot moves everything with it, and turning it back changes nothing", () => {
+    const center = { x: 3, y: 2 };
+    const plot = { house: sampleHouse, surroundings: null };
+    const turned = turnPlot(plot, 30, center).house;
+    expect(turned.north).toBe((sampleHouse.north + 30) % 360);
+    // Floors stay as they are drawn, only their building stands differently.
+    expect(turned.buildings.map(({ angle }) => angle)).toEqual([30, 30]);
+    const move = turner(30, center);
+    const corner = (house: House): PlanPoint => must(must(onLot(house).plans[0]).walls[0]).begin;
+    const { x, y } = move(corner(sampleHouse));
+    expect(corner(turned).x).toBeCloseTo(x, 2);
+    expect(corner(turned).y).toBeCloseTo(y, 2);
+    const back = turnPlot({ house: turned, surroundings: null }, -30, center).house;
+    expect(back.north).toBe(sampleHouse.north);
+    expect(corner(back).x).toBeCloseTo(corner(sampleHouse).x, 2);
+    const trees = (house: House) => must(house.plans.find((p) => p.building === null)).objects;
+    trees(back).forEach((tree, i) => {
+      expect(tree.x).toBeCloseTo(must(trees(sampleHouse)[i]).x, 2);
+      expect(tree.angle).toBe(must(trees(sampleHouse)[i]).angle);
+    });
+  });
+
+  test("knows how far a building is off, and puts it straight", () => {
+    const id = must(sampleHouse.buildings[0]).id;
+    expect(turnOfBuilding(sampleHouse, id) || 0).toBe(0);
+    const off = turnBuilding(sampleHouse, id, 336);
+    expect(turnOfBuilding(off, id)).toBe(-24);
+    const { house } = alignPlot({ house: off, surroundings: null }, id);
+    expect(house.north).toBe((sampleHouse.north + 24) % 360);
+    expect(turnOfBuilding(house, id) || 0).toBe(0);
+    expect([offGrid(0), offGrid(336), offGrid(89), offGrid(-30)]).toEqual([0, -24, -1, -30]);
+  });
 });

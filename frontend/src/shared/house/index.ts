@@ -85,6 +85,13 @@ export {
   updateRoomInPlan,
   updateWallInPlan,
 } from "./edits-plan";
+export {
+  alignPlot,
+  offGrid,
+  turnOfBuilding,
+  turnOfOutline,
+  turnPlot,
+} from "./edits-plot";
 export { findRoomFaces, type RoomFace, syncRooms, unassignedRoomFaces } from "./faces";
 export {
   type Box,

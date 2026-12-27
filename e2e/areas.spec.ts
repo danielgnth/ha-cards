@@ -589,6 +589,37 @@ test("shapes the ground, and shows it with a sky and the sun of another time", a
   await expect(view.getByRole("button", { name: "Now" })).toHaveAttribute("aria-pressed", "true");
 });
 
+test("turns the grid so that a house lies straight on it", async ({ page }, testInfo) => {
+  await open(page);
+  const { house } = await snapshot(page);
+  const [first, ...others] = house["buildings"] as { id: string }[];
+  const pivot = { x: 5, y: 4 };
+  await store(page, { buildings: [{ ...first, angle: 336, pivot }, ...others], north: 0 });
+  await button(page, "Outdoors").first().click();
+  await button(page, "Edit").click();
+  await page.screenshot({ path: testInfo.outputPath("before.png") });
+  await areas(page)
+    .getByRole("button", { name: /^Align the grid with/ })
+    .first()
+    .click();
+  await expect(areas(page).getByLabel("Direction of the grid (°)")).toHaveValue("-24");
+  await page.screenshot({ path: testInfo.outputPath("after.png") });
+  await button(page, "Save").click();
+  await expect(areas(page).getByText("Unsaved changes")).toHaveCount(0);
+  const saved = (await snapshot(page)).house as { north: number; buildings: { angle?: number }[] };
+  expect(saved.north).toBe(24);
+  expect(saved.buildings[0]?.angle).toBeUndefined();
+
+  // By hand, the same way back.
+  const direction = areas(page).getByLabel("Direction of the grid (°)");
+  await direction.fill("0");
+  await direction.press("Enter");
+  await button(page, "Save").click();
+  await expect(areas(page).getByText("Unsaved changes")).toHaveCount(0);
+  const back = (await snapshot(page)).house as { north: number; buildings: { angle?: number }[] };
+  expect([back.north, back.buildings[0]?.angle]).toEqual([0, 336]);
+});
+
 /** Two rooms of 5 by 4 metres, 100 to a metre, with a door between them. */
 const DRAWING = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="700">
   <rect width="1200" height="700" fill="#fff"/>

@@ -3,6 +3,7 @@ import {
   mdiContentCopy,
   mdiFileUploadOutline,
   mdiFloorPlan,
+  mdiGrid,
   mdiMapSearchOutline,
   mdiRotateRight,
   mdiTrashCanOutline,
@@ -11,6 +12,7 @@ import { css, html, LitElement, nothing, type PropertyValues, type TemplateResul
 import { customElement, property, state } from "lit/decorators.js";
 import type {
   AreaInfo,
+  Building,
   BuildingKind,
   FloorInfo,
   FloorKind,
@@ -33,9 +35,11 @@ import type {
 import {
   isIndoorRoom,
   isOutdoorsPlan,
+  offGrid,
   polygonArea,
   railingOf,
   turnBuilding,
+  turnOfBuilding,
   USUAL_SLOPE,
   unassignedRoomFaces,
   updateGroundPoint,
@@ -83,7 +87,7 @@ import {
   updateRoomInPlan,
   updateWallInPlan,
 } from "#shared/house";
-import type { EditorSelection, GroundKind } from "./types";
+import type { EditorSelection, GroundKind, PlotTurn } from "./types";
 import "#shared/areas-kit";
 
 const WALL_KINDS: readonly WallKind[] = [
@@ -480,6 +484,7 @@ export class AreasEditorInspector extends LitElement {
                   <div class="grow">${texts.ed_north_deg}</div>
                   <input class="field num" type="number" min="0" max="359" step="5" aria-label=${texts.ed_north_deg} .value=${String(this.house.north)} @change=${this.onNorth} />
                 </div>
+                ${this.renderGrid()}
                 <button class="lnk" @click=${this.openMap}>
                   <rp-icon .path=${mdiMapSearchOutline}></rp-icon>${texts.map_open}
                 </button>
@@ -487,6 +492,47 @@ export class AreasEditorInspector extends LitElement {
         }
       </div>
     `;
+  }
+
+  /** The same plot can lie differently on the grid, whichever makes it easier to draw. */
+  private renderGrid(): TemplateResult {
+    const { house, texts } = this;
+    const turns = new Map<number, Building>();
+    for (const building of house.buildings) {
+      const off = turnOfBuilding(house, building.id);
+      if (off && !turns.has(off)) turns.set(off, building);
+    }
+    return html`
+      <div class="row">
+        <div class="grow">${texts.ed_grid_deg}</div>
+        <input class="field num" type="number" min="-45" max="45" step="1" aria-label=${texts.ed_grid_deg} .value=${String(-offGrid(house.north) || 0)} @change=${this.onGrid} />
+      </div>
+      ${[...turns.values()].map(
+        ({ id, name }) => html`
+          <button class="lnk" data-building=${id} @click=${this.alignGrid}>
+            <rp-icon .path=${mdiGrid}></rp-icon>${formatText(texts.ed_grid_align, { name })}
+          </button>
+        `,
+      )}
+    `;
+  }
+
+  private onGrid(event: Event): void {
+    const degrees = Math.round((event.currentTarget as HTMLInputElement).valueAsNumber);
+    if (Number.isFinite(degrees)) this.turnPlot(-offGrid(this.house.north) - degrees);
+  }
+
+  private alignGrid(event: Event): void {
+    const { building } = (event.currentTarget as HTMLElement).dataset;
+    this.turnPlot(-(turnOfBuilding(this.house, building ?? "") ?? 0), building);
+  }
+
+  /** What maps know has to turn as well, which only the page has. */
+  private turnPlot(degrees: number, building?: string): void {
+    const detail: PlotTurn = { degrees, building };
+    this.dispatchEvent(
+      new CustomEvent<PlotTurn>("plot-turn", { detail, bubbles: true, composed: true }),
+    );
   }
 
   private openDrawing(): void {

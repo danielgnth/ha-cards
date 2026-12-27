@@ -7,6 +7,7 @@ import type {
   SurveyedBuilding,
 } from "#shared/domain";
 import {
+  alignPlot,
   buildingCenter,
   ensureOutdoorsPlan,
   makeId,
@@ -43,7 +44,10 @@ export const drawnBuilding = (house: House): Building | undefined =>
     house.plans.some(({ building, walls }) => building === id && walls.length > 0),
   );
 
-/** Draws the chosen buildings in place of those that are there. The first one is at height 0. */
+/**
+ * Draws the chosen buildings in place of those that are there. The first one is at height 0, and
+ * stands along the grid. North is turned instead.
+ */
 export function drawFromMap(
   house: House,
   survey: Survey,
@@ -54,8 +58,10 @@ export function drawFromMap(
   const [main] = choices;
   if (!main) return undefined;
   const before = drawnBuilding(house);
-  const target = before && buildingCenter(house, before.id);
-  let next = house.buildings.reduce((rest, { id }) => removeBuilding(rest, id), house);
+  // The garden stays where it is around the house, and that will stand along the grid.
+  const straight = before ? alignPlot({ house, surroundings: null }, before.id).house : house;
+  const target = before && buildingCenter(straight, before.id);
+  let next = straight.buildings.reduce((rest, { id }) => removeBuilding(rest, id), straight);
   next = { ...next, plans: next.plans.filter(({ building }) => building === null), north: 0 };
   const zero = groundAt(main.surveyed, survey.grids);
   for (const choice of choices) {
@@ -92,7 +98,9 @@ export function drawFromMap(
   for (const { id } of next.buildings) next = moveBuildingPlans(next, id, place.x, place.y);
   next = ensureOutdoorsPlan(next, names.outdoors).house;
   const own = choices.map(({ surveyed }) => surveyed);
-  return { house: next, surroundings: surroundingsFrom(survey, own, zero, place) };
+  const surroundings = surroundingsFrom(survey, own, zero, place);
+  const plot = first ? alignPlot({ house: next, surroundings }, first.id, false) : undefined;
+  return { house: plot?.house ?? next, surroundings: plot?.surroundings ?? surroundings };
 }
 
 /** Leaves everything as it is drawn, and puts the ground and the neighbours around it. */

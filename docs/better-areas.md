@@ -145,6 +145,9 @@ really is.
 
 Houses next door that stand between the camera and the plot are see-through, and keep their shadow.
 
+The grid is always straight on the screen. To turn it against the plot, everything on the plot turns instead, and north with
+it (`shared/house/edits-plot.ts`). A house from a map stands along the grid from the start.
+
 ### From a map
 
 `areas/map_import/survey.py` asks maps about a place, and only when somebody presses the button, because it tells their owners where the

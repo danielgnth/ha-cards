@@ -13,7 +13,7 @@ import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { ALL_LAYERS, type FloorplanLayers, type FloorplanSelection } from "#features/floorplan";
 import type { MapResult } from "#features/map-import";
-import { type EditorTool, roofBuilding, roofPlanId } from "#features/plan-editor";
+import { type EditorTool, type PlotTurn, roofBuilding, roofPlanId } from "#features/plan-editor";
 import {
   type AreaRegistryUpdate,
   type AreasHass,
@@ -45,12 +45,14 @@ import {
   addAreaGroup,
   addPlan,
   applyDraftHouse,
+  buildingCenter,
   ensureOutdoorsPlan,
   isOutdoorsPlan,
   type PlanViewTarget,
   roofOf,
   setAlarmEntity,
   togglePlugin,
+  turnPlot,
 } from "#shared/house";
 import { buttonReset, tokens } from "#shared/ui";
 import { type HouseStore, sessionHouseStore } from "./house-store";
@@ -669,6 +671,7 @@ export class RoomPanelsAreas extends LitElement {
           @editor-redo=${this.redo}
           @editor-done=${this.onEditorDone}
           @map-open=${this.openMap}
+          @plot-turn=${this.turnPlot}
           @drawing-open=${this.openDrawing}
         ></rp-plan-editor>
       `;
@@ -828,6 +831,17 @@ export class RoomPanelsAreas extends LitElement {
   private openMap(): void {
     this.isMapOpen = true;
     this.notice = undefined;
+  }
+
+  private turnPlot({ detail }: CustomEvent<PlotTurn>): void {
+    const { store } = this;
+    const house = store?.house;
+    if (!store || !house) return;
+    const building = detail.building ?? house.buildings[0]?.id ?? "";
+    const center = buildingCenter(house, building) ?? { x: 0, y: 0 };
+    const plot = turnPlot({ house, surroundings: store.surroundings }, detail.degrees, center);
+    // Without anything from a map, there is nothing to store about it either.
+    store.edit(plot.house, plot.surroundings ?? undefined);
   }
 
   private closeMap(): void {

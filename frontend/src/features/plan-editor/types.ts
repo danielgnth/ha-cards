@@ -7,6 +7,12 @@ import type {
   WallKind,
 } from "#shared/domain";
 
+/** Turns everything on the plot against the grid, around a building if there is one. */
+export interface PlotTurn {
+  readonly degrees: number;
+  readonly building?: string | undefined;
+}
+
 export type EditorTool =
   "select" | "wall" | "door" | "window" | "room" | "device" | "furniture" | "outdoors" | "roof";
 

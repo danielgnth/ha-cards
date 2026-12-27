@@ -11,6 +11,7 @@ import {
   groundOf,
   onLot,
   turner,
+  turnPlot,
 } from "../src/shared/house";
 import { sampleHouse } from "./sample-house";
 
@@ -61,14 +62,14 @@ describe("drawing from a map", () => {
     expect(size.wallHeight).toBeCloseTo(5.5);
   });
 
-  test("draws straight walls, a turned building and its real roof", () => {
+  test("draws straight walls, a building along the grid and its real roof", () => {
     const real = gable(30);
     const result = drawFromMap(empty, surveyOf(real), [choice(real)], names, [
       { id: "eg", name: "Erdgeschoss", level: 0 },
     ]);
     const { house } = result ?? { house: empty };
     const [building] = house.buildings;
-    expect(building).toMatchObject({ name: "Home", angle: 30, roof: { kind: "gable", pitch: 45 } });
+    expect(building).toMatchObject({ name: "Home", roof: { kind: "gable", pitch: 45 } });
     expect(house.plans.map(({ name, level }) => [name, level])).toEqual([
       ["Cellar", -1],
       ["Erdgeschoss", 0],
@@ -85,13 +86,62 @@ describe("drawing from a map", () => {
       const length = Math.hypot(begin.x - end.x, begin.y - end.y);
       expect(Math.min(Math.abs(length - 9.7), Math.abs(length - 7.7))).toBeLessThan(0.02);
     }
-    // On the plot, it stands as on the map.
+    // It stands along the grid of the plot, and north is turned instead.
+    expect(building?.angle).toBeUndefined();
+    expect(house.north).toBe(330);
     const [outline = []] = footprintOf(onLot(house).plans[1] ?? blank);
     const wide = Math.max(...outline.map(({ x }) => x)) - Math.min(...outline.map(({ x }) => x));
-    expect(wide).toBeCloseTo(9.7 * Math.cos(Math.PI / 6) + 7.7 * Math.sin(Math.PI / 6), 1);
+    expect(wide).toBeCloseTo(9.7, 1);
     expect(buildingRoofs(house, true).size).toBeGreaterThan(0);
     expect(result?.surroundings.neighbours).toEqual([]);
     expect(groundOf(house, result?.surroundings).at(0, 0)).toBeCloseTo(0);
+  });
+
+  test("everything else on the map keeps its place around the house", () => {
+    const [real, garage, other] = [gable(-24), gable(-24, 14, 2), gable(10, -20, 5)];
+    const survey = surveyOf(real, garage, other);
+    const result = drawFromMap(empty, survey, [choice(real), choice(garage)], names, []);
+    if (!result) throw new Error("Nothing drawn");
+    const { house, surroundings } = result;
+    expect(house.north).toBe(24);
+    expect(house.buildings.map(({ angle }) => angle)).toEqual([undefined, undefined]);
+    const [a, b] = house.buildings.map(({ id }) => buildingCenter(house, id));
+    if (!a || !b) throw new Error("Nowhere");
+    const back = turner(-24, a);
+    const { x, y } = back(b);
+    expect([x - a.x, y - a.y]).toEqual([expect.closeTo(14, 1), expect.closeTo(2, 1)]);
+    const corners = buildNeighbours(surroundings, house.north)[0]?.corners ?? [];
+    const middle = (at: number): number => {
+      const values = corners.filter((_, i) => i % 3 === at);
+      return (Math.min(...values) + Math.max(...values)) / 2;
+    };
+    const next = back({ x: middle(0), y: middle(2) });
+    expect(next.x - a.x).toBeCloseTo(-20, 0);
+    expect(next.y - a.y).toBeCloseTo(5, 0);
+  });
+
+  test("a garden that is drawn already stays around the house", () => {
+    const real = gable(0);
+    const first = drawFromMap(empty, surveyOf(real), [choice(real)], names, [])?.house;
+    const yard = first?.plans.find(({ building }) => building === null);
+    if (!first || !yard) throw new Error("Nothing drawn");
+    const tree = {
+      ...{ id: "tree", kind: "tree" as const, width: 2, depth: 2 },
+      x: 9,
+      y: 0,
+      angle: 0,
+    };
+    const planted = {
+      ...first,
+      plans: first.plans.map((plan) => (plan === yard ? { ...plan, objects: [tree] } : plan)),
+    };
+    // Somebody has turned the plot since, so the house is no longer along the grid.
+    const { house: turned } = turnPlot({ house: planted, surroundings: null }, 20, { x: 0, y: 0 });
+    const again = drawFromMap(turned, surveyOf(real), [choice(real)], names, [])?.house;
+    const [plant] = again?.plans.find(({ building }) => building === null)?.objects ?? [];
+    const center = again && buildingCenter(again, again.buildings[0]?.id ?? "");
+    expect((plant?.x ?? 0) - (center?.x ?? 0)).toBeCloseTo(9, 1);
+    expect((plant?.y ?? 0) - (center?.y ?? 0)).toBeCloseTo(0, 1);
   });
 
   test("a garage lower down stays lower", () => {

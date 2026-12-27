@@ -145,6 +145,7 @@ outdoors is a plan of its own around all of them.
 - **Every building has a roof**, which follows its walls. Choose its shape, color, pitch and overhang, and place solar
   panels, chimneys and roof windows on it. Turn whole buildings on the plot.
 - **Set where north is**, and the sun shines through your windows as it does right now.
+- **Turn the grid** if your house does not stand along it. One click lines it up with a building.
 - **New floors** begin with the walls of the one below. Basements work as well.
 - **2D or 3D**, with the lights as they are right now. A tap switches one. From outside, choose what is around the house:
   a studio, plain ground or a sky, and let the sun move through any day. **Sun path** shows its way over your house.

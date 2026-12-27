@@ -1,4 +1,4 @@
 import "./plan-editor";
 import "./plan-start";
 
-export { type EditorTool, roofBuilding, roofPlanId } from "./types";
+export { type EditorTool, type PlotTurn, roofBuilding, roofPlanId } from "./types";

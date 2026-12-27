@@ -24,6 +24,7 @@ import {
   roofAt,
   roundMm,
   turner,
+  turnOfOutline,
   WALL_SIZES,
 } from "#shared/house";
 
@@ -90,17 +91,6 @@ function chained(edges: (readonly [PlanPoint, PlanPoint])[]): Outline[] {
     if (outline.length >= 3 && signedArea(outline) > 0.5) result.push(outline);
   }
   return result.sort((a, b) => polygonArea(b) - polygonArea(a));
-}
-
-/** How far a building is turned, in whole degrees from -44 to 45. */
-export function turnOfOutline(outline: Outline): number {
-  let [sin, cos] = [0, 0];
-  for (const [a, b] of edgesOf(outline)) {
-    const angle = 4 * Math.atan2(b.y - a.y, b.x - a.x);
-    sin += Math.sin(angle) * lengthOf(a, b);
-    cos += Math.cos(angle) * lengthOf(a, b);
-  }
-  return Math.round((Math.atan2(sin, cos) * 45) / Math.PI);
 }
 
 /** Makes nearly straight walls straight, and leaves out what nobody would draw. */

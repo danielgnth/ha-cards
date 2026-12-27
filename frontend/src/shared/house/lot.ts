@@ -43,11 +43,12 @@ export function onLot<T extends PlanHouse>(house: T): T {
   return lot;
 }
 
-function turnPlan(plan: Plan, degrees: number, move: Move): Plan {
+/** Everything on a plan, turned clockwise. `move` does it for a point. */
+export function turnPlan(plan: Plan, degrees: number, move: Move): Plan {
   const box = <T extends PlanPoint & { readonly angle: number }>(part: T): T => ({
     ...part,
     ...move(part),
-    angle: (part.angle + degrees) % 360,
+    angle: (((part.angle + degrees) % 360) + 360) % 360,
   });
   return {
     ...plan,
