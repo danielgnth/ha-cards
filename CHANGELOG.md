@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.10.0](https://github.com/danielgnth/ha-cards/compare/v0.9.0...v0.10.0) (2026-12-27)
+
+### Features
+
+* **areas:** activate manual schedule overrides directly and separate trial preview ([c58a08e](https://github.com/danielgnth/ha-cards/commit/c58a08e7ad87e5b88117fc799b8aca399cbbf1e5))
+* **areas:** open shutters with their window, two contacts per window, and more entities per room ([e38bad3](https://github.com/danielgnth/ha-cards/commit/e38bad3c5e0708e5a957976875e8f89c04e30ee1))
+* **areas:** show Today bar, active overrides, preset overrides and manual switches on room pages ([250e46f](https://github.com/danielgnth/ha-cards/commit/250e46fad9bf06e7a49bb1f31a77ce89082bfc3c))
+* **editor:** look closely at one building on the plan of the outdoors ([259b128](https://github.com/danielgnth/ha-cards/commit/259b128405c55a040c66a58d3dbbf5d1b7ecc12e))
+* **offline:** use growing reconnect waits, immediate wake-up and a retry button ([327e193](https://github.com/danielgnth/ha-cards/commit/327e1935e7434fcf97343a7407823fe929bf0f5b))
+
+### Bug Fixes
+
+* **areas:** give a thermostat that heats several areas only to its own ([acbdac2](https://github.com/danielgnth/ha-cards/commit/acbdac23b1ce12ee776fdd7d0c3303c6bde5471c))
+* **editor:** offer all areas, and take over from Home Assistant at any time ([3f00bd7](https://github.com/danielgnth/ha-cards/commit/3f00bd7177ffe8aed6926cc3870d79a656876fc7))
+
 ## [0.9.0](https://github.com/danielgnth/ha-cards/compare/v0.8.0...v0.9.0) (2026-12-27)
 
 ### Features
