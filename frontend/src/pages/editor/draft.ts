@@ -49,6 +49,26 @@ export function withSuggestion(
   };
 }
 
+/** Whether nothing has been chosen for a section yet. */
+export const isNewSection = (section: DraftSection): boolean =>
+  Object.entries(section).every(
+    ([key, value]) =>
+      ["id", "kind", "column"].includes(key) || value === undefined || value.length === 0,
+  );
+
+/** Where the content of a section comes from: its areas, or the part of a plan. */
+export function originOf(
+  { areas = [], items, outdoors, plan, kind }: DraftSection,
+  sources: Sources,
+  texts: { readonly outdoors: string; readonly own_choice: string },
+): string {
+  const names = areas.map((id) => sources.areas.find((area) => area.id === id)?.name ?? id);
+  if (kind !== "plan")
+    return names.join(", ") || (items?.length && kind !== "actions" ? texts.own_choice : "");
+  const floor = sources.plans.find(({ id }) => id === plan)?.name;
+  return [floor, outdoors ? texts.outdoors : names.join(", ")].filter(Boolean).join(" · ");
+}
+
 export function inherited(section: DraftSection, sources: Sources): DraftItem[] {
   const rows = new Map<string, DraftItem>();
   for (const id of section.areas ?? []) {

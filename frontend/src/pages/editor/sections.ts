@@ -14,7 +14,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { SECTIONS, type Section } from "#shared/domain";
 import { buttonReset } from "#shared/ui";
 import { arranged, grouped, put, type Slot } from "./arrangement";
-import { editItems, shown } from "./draft";
+import { editItems, originOf, shown } from "./draft";
 import type { Hass } from "./hass";
 import type { DraftItem, DraftSection, Sources } from "./protocol.generated";
 import type { EditorSection } from "./section";
@@ -102,6 +102,7 @@ export class EditorSections extends LitElement {
       key: s.id,
       icon: icons[s.kind],
       title: this.sectionTitle(s.kind) + (s.name ? ` · ${s.name}` : ""),
+      note: originOf(s, this.sources, this.texts),
     }));
     return html`
       <h3>${this.texts[side]}</h3>

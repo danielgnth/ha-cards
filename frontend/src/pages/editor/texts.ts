@@ -40,6 +40,8 @@ const en = {
   added: "Added",
   removed: "Removed",
   unchanged: "No changes to the list",
+  areas: "Areas",
+  own_choice: "Chosen one by one",
   outdoors: "Outdoors",
   floor: "Whole floor",
   area_help: "Choose an area to start with its controls. You can add other areas below.",
@@ -265,6 +267,8 @@ const de: EditorTexts = {
   added: "Hinzugefügt",
   removed: "Entfernt",
   unchanged: "Keine Änderungen an der Liste",
+  areas: "Bereiche",
+  own_choice: "Einzeln ausgewählt",
   outdoors: "Draußen",
   floor: "Ganze Etage",
   area_help:

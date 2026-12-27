@@ -2,7 +2,7 @@ import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { buttonReset } from "#shared/ui";
 import type { Slot } from "./arrangement";
-import { editItems, shown } from "./draft";
+import { editItems, isNewSection, shown } from "./draft";
 import { type Field, selectField } from "./fields";
 import type { Hass } from "./hass";
 import {
@@ -55,11 +55,8 @@ export class EditorSection extends LitElement {
       ha-icon {
         --mdc-icon-size: 18px;
       }
-      details {
-        border-top: 1px solid var(--divider-color);
-      }
       summary {
-        padding-top: 10px;
+        padding-top: 2px;
         font-weight: 500;
         color: var(--primary-color);
         cursor: pointer;
@@ -91,12 +88,14 @@ export class EditorSection extends LitElement {
   @property({ attribute: false }) slotted: Slot = "left";
   @state() private proposal?: string | undefined;
   @state() private expanded = false;
+  protected override willUpdate(): void {
+    // There is nothing to look at yet, so it has to be chosen first.
+    if (!this.hasUpdated && isNewSection(this.section)) this.expanded = true;
+  }
   protected override render(): TemplateResult {
-    const { section: s, texts: t } = this;
+    const { texts: t } = this;
     return html`
-      ${s.kind === "plan" ? this.plan() : this.areaChips()}
-      ${this.proposal ? this.previewArea(this.proposal) : nothing}
-      <details @toggle=${this.toggle}>
+      <details ?open=${this.expanded} @toggle=${this.toggle}>
         <summary>${t.customize}</summary>
         ${this.expanded ? this.customized() : nothing}
       </details>
@@ -115,6 +114,7 @@ export class EditorSection extends LitElement {
     const missing = selected.filter((id) => !areas.some((a) => a.id === id));
     if (!areas.length && !missing.length) return nothing;
     return html`
+      <h3>${this.texts.areas}</h3>
       <div class="chips">
         ${areas.map((a) => this.chip(a.id, a.name, selected.includes(a.id), a.icon))}
         ${missing.map((id) => this.chip(id, id, true, null))}
@@ -130,6 +130,8 @@ export class EditorSection extends LitElement {
     const { section: s, texts: t } = this;
     return html`
       <div class="settings">
+        ${s.kind === "plan" ? this.plan() : this.areaChips()}
+        ${this.proposal ? this.previewArea(this.proposal) : nothing}
         ${s.kind === "plan" || s.kind === "status" ? nothing : this.contents()}
         <h3>${t.settings}</h3>
         ${this.fields(settings(s, t))}

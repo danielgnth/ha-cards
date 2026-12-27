@@ -1,7 +1,13 @@
 import type { LitElement } from "lit";
 import { expect, test, vi } from "vitest";
 import { type Plan, type PlanBlock, type Wall, watchedEntityIds } from "#shared/domain";
-import { editItems, shown, withSuggestion } from "../src/pages/editor/draft";
+import {
+  editItems,
+  isNewSection,
+  originOf,
+  shown,
+  withSuggestion,
+} from "../src/pages/editor/draft";
 import type { DraftSection, Sources } from "../src/pages/editor/protocol.generated";
 import { loadPlan } from "../src/pages/room/features";
 import "../src/pages/editor/section";
@@ -73,6 +79,7 @@ test("a light changes its own plan button without redrawing the floor or its nei
     name: null,
     tap: "light",
     lights,
+    icons: {},
     covers: [],
     content: {
       outdoors: false,
@@ -166,7 +173,7 @@ test("following an area on a covers section clears old cover_targets", async () 
   });
   document.body.append(el);
   try {
-    await el.updateComplete;
+    await customize(el);
     el.shadowRoot?.querySelector<HTMLButtonElement>('button[data-id="hall"]')?.click();
     await el.updateComplete;
     el.shadowRoot?.querySelector<HTMLButtonElement>("button.confirm")?.click();
@@ -188,6 +195,7 @@ test("outdoor-only plan excludes area occupancy from watchedEntityIds", () => {
     name: null,
     tap: "light",
     lights: [],
+    icons: {},
     covers: [],
     content: {
       outdoors: true,
@@ -225,6 +233,7 @@ test("removing and restoring a selected shutter on rp-area-plan does not reopen 
     name: null,
     tap: "light",
     lights: [],
+    icons: {},
     covers: withShutter ? [{ entity: "cover.win", name: "Win", icon: null, positions: null }] : [],
     content: {
       outdoors: false,
@@ -334,7 +343,7 @@ test("heating group adoption previews member area sensors instead of group summa
   });
   document.body.append(el);
   try {
-    await el.updateComplete;
+    await customize(el);
     el.shadowRoot?.querySelector<HTMLButtonElement>('button[data-id="both"]')?.click();
     await el.updateComplete;
     const proposal = el.shadowRoot?.querySelector(".proposal")?.textContent ?? "";
@@ -374,7 +383,7 @@ test("a plan of some areas only is looked at closely", async () => {
   const viewOf = async (rooms: Plan["rooms"], isWhole: boolean) => {
     const block: PlanBlock = {
       ...{ id: "map", kind: "plan", column: "left", name: null, tap: "light" },
-      ...{ lights: [], covers: [] },
+      ...{ lights: [], covers: [], icons: {} },
       content: {
         outdoors: false,
         is_whole: isWhole,
@@ -397,4 +406,38 @@ test("a plan of some areas only is looked at closely", async () => {
   expect(await viewOf([first], true)).toEqual(["floor", plan.name]);
   expect(await viewOf([first], false)).toEqual(["area", "Attic"]);
   expect(await viewOf([first, second], false)).toEqual(["group", plan.name]);
+});
+
+/** What a section shows is only changed after opening its settings. */
+async function customize(element: LitElement): Promise<void> {
+  await element.updateComplete;
+  expect(element.shadowRoot?.querySelector("button[data-id]")).toBeNull();
+  const details = element.shadowRoot?.querySelector("details");
+  if (!details) throw new Error("Missing settings");
+  details.open = true;
+  details.dispatchEvent(new Event("toggle"));
+  await element.updateComplete;
+}
+
+test("a section says where its content comes from", () => {
+  const texts = textsFor("en");
+  const area = { icon: null, items: {}, temperature: null, humidity: null };
+  const known: Sources = {
+    areas: [
+      { ...area, id: "a", name: "Kitchen" },
+      { ...area, id: "b", name: "Hall" },
+    ],
+    plans: [{ id: "p", name: "Ground floor", areas: ["a"], outdoors: true }],
+  };
+  const origin = (more: Partial<DraftSection>) =>
+    originOf({ id: "x", kind: "lights", column: "left", ...more }, known, texts);
+  expect(origin({ areas: ["a", "b"] })).toBe("Kitchen, Hall");
+  expect(origin({ areas: ["gone"] })).toBe("gone");
+  expect(origin({ items: [{ entity: "light.a" }] })).toBe("Chosen one by one");
+  expect(origin({})).toBe("");
+  expect(origin({ kind: "plan", plan: "p" })).toBe("Ground floor");
+  expect(origin({ kind: "plan", plan: "p", areas: ["a"] })).toBe("Ground floor · Kitchen");
+  expect(origin({ kind: "plan", plan: "p", outdoors: true })).toBe("Ground floor · Outdoors");
+  expect(isNewSection({ id: "x", kind: "lights", column: "left", areas: [] })).toBe(true);
+  expect(isNewSection({ id: "x", kind: "lights", column: "left", name: "A" })).toBe(false);
 });

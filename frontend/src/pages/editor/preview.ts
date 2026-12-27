@@ -22,6 +22,9 @@ const DISPLAYS: readonly Display[] = [
   { name: "Shelly Wall Display X2 (960 × 480)", width: 960, height: 480 },
   { name: "Shelly Wall Display X2 (480 × 960)", width: 480, height: 960, portrait: true },
   { name: "Shelly Wall Display XL (1280 × 800)", width: 1280, height: 800 },
+  // Its 1280 × 800 pixels are 1.33 for each one of a page.
+  { name: "Fire HD 8 (960 × 600)", width: 960, height: 600 },
+  { name: "Fire HD 8 (600 × 960)", width: 600, height: 960, portrait: true },
 ];
 
 /**

@@ -24,8 +24,11 @@ async function drag(page: Page, source: Locator, target: Locator): Promise<void>
 
 const section = (page: Page, kind: string) =>
   editor(page).locator(`rp-editor-section[data-kind="${kind}"]`);
-const customize = (page: Page, kind: string, index = 0) =>
-  section(page, kind).nth(index).locator("summary").click();
+/** A new section is open from the beginning, as there is something to choose first. */
+async function customize(page: Page, kind: string, index = 0): Promise<void> {
+  const details = section(page, kind).nth(index).locator("details");
+  if ((await details.getAttribute("open")) === null) await details.locator("summary").click();
+}
 const layoutField = (page: Page, key: string) =>
   editor(page).locator(`rp-editor-layout [data-field="${key}"]`);
 const preset = (page: Page, name: string) =>
@@ -616,6 +619,10 @@ test("chooses several areas and follows a section after previewing the differenc
   page,
 }, testInfo) => {
   const lights = section(page, "lights");
+  const head = editor(page).locator('li[data-key="lights"] > .row');
+  await expect(head).toContainText("Chosen one by one");
+  await expect(lights.getByRole("button", { name: "Kitchen", exact: true })).toHaveCount(0);
+  await customize(page, "lights");
   await lights.getByRole("button", { name: "Kitchen", exact: true }).click();
   await expect(lights.locator(".proposal")).toContainText("Wall lamp");
   await expect(lights.locator(".proposal")).toContainText("Ceiling");
@@ -627,6 +634,7 @@ test("chooses several areas and follows a section after previewing the differenc
     "Ceiling",
     "LED strip",
   ]);
+  await expect(head).toContainText("Kitchen, Living Room");
   await roomCard(page, "Hallway").click();
   await expect(preview(page).locator("rp-climate")).toHaveCount(2);
   for (const width of [1400, 728]) {

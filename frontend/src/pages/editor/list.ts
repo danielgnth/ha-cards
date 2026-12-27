@@ -21,6 +21,8 @@ export interface ListRow {
   readonly title: string;
   readonly icon?: string;
   readonly subtitle?: string | undefined;
+  /** Next to the title, but less important. */
+  readonly note?: string | undefined;
   /** Any CSS color. */
   readonly color?: string | undefined;
 }
@@ -86,6 +88,9 @@ export class EditorList extends LitElement {
       .handle > rp-icon {
         color: var(--secondary-text-color);
       }
+      .main > span:last-child {
+        min-width: 0;
+      }
       .main {
         flex: 1;
         min-width: 96px;
@@ -112,6 +117,12 @@ export class EditorList extends LitElement {
       }
       .title {
         font-weight: 500;
+      }
+      .note {
+        margin-left: 8px;
+        color: var(--secondary-text-color);
+        font-size: 13px;
+        font-weight: 400;
       }
       .subtitle {
         color: var(--secondary-text-color);
@@ -223,7 +234,7 @@ export class EditorList extends LitElement {
       ${row.icon ? html`<rp-icon class="kind" .path=${row.icon}></rp-icon>` : nothing}
       ${color ? html`<span class="dot" style="background:${color}"></span>` : nothing}
       <span>
-        <span class="title">${title}</span>
+        <span class="title">${title}${row.note ? html`<span class="note">${row.note}</span>` : nothing}</span>
         ${subtitle ? html`<span class="subtitle">${subtitle}</span>` : nothing}
       </span>
     `;
