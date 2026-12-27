@@ -1,11 +1,10 @@
 import { mdiArrowDown, mdiArrowUp, mdiWindowShutter, mdiWindowShutterOpen } from "@mdi/js";
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import type { RoomSection } from "#domain";
-import { type CoverCommand, displayName, type RoomCover } from "#domain";
-import { compactPopup, LazyPopup, RoomElement } from "#session";
-import type { BarButton } from "#ui";
-import "#ui";
+import { type CoverCommand, displayName, type RoomCover, type RoomSection } from "#shared/domain";
+import { compactPopup, LazyPopup, RoomElement } from "#shared/session";
+import type { BarButton } from "#shared/ui";
+import "#shared/ui";
 import { CoverMoves } from "./cover-moves";
 import type { CoverTile } from "./cover-tile";
 import "./cover-tile";
@@ -38,7 +37,7 @@ export class Covers extends RoomElement {
   /** All covers, for a room that shows only the heading. */
   private readonly list = new LazyPopup<true>(
     this,
-    () => import("#popup"),
+    () => import("#shared/popup"),
     () => this.isCollapsed,
   );
 

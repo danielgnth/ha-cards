@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import "#popup";
+import "#shared/popup";
 
 afterEach(() => {
   document.body.replaceChildren();

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { ThermostatSchedule } from "#domain";
-import { type Connection, createGateway } from "#gateway";
+import type { ThermostatSchedule } from "#shared/domain";
+import { type Connection, createGateway } from "#shared/gateway";
 import { entity, FakeConnection, session } from "./helpers";
 import "../src/features/climate/dialog/climate-dialog";
 

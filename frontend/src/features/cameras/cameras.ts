@@ -1,10 +1,10 @@
 import { mdiCctv } from "@mdi/js";
 import { css, html, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import type { RoomSection } from "#domain";
-import { RoomElement } from "#session";
+import type { RoomSection } from "#shared/domain";
+import { RoomElement } from "#shared/session";
 import type { CameraTile } from "./camera-tile";
-import "#ui";
+import "#shared/ui";
 import "./camera-popup";
 import "./camera-tile";
 

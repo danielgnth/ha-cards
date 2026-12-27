@@ -1,9 +1,9 @@
 import { mdiBell, mdiClose } from "@mdi/js";
 import { css, html, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import type { PanelNotification } from "#domain";
-import { RoomElement } from "#session";
-import { buttonReset, cardSurface } from "#ui";
+import type { PanelNotification } from "#shared/domain";
+import { RoomElement } from "#shared/session";
+import { buttonReset, cardSurface } from "#shared/ui";
 
 /**
  * One notification. Fires `notification-closed`, and `notification-opened` after a tap

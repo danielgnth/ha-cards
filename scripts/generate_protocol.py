@@ -13,9 +13,9 @@ ROOT: Final = Path(__file__).parent.parent
 PYTHON: Final = ROOT / "custom_components" / "room_panels"
 FRONTEND: Final = ROOT / "frontend" / "src"
 TARGETS: Final = {
-    PYTHON / "protocol.py": FRONTEND / "domain" / "protocol.generated.ts",
-    PYTHON / "drafts.py": FRONTEND / "editor" / "protocol.generated.ts",
-    PYTHON / "areas" / "house.py": FRONTEND / "domain" / "house.generated.ts",
+    PYTHON / "protocol.py": FRONTEND / "shared" / "domain" / "protocol.generated.ts",
+    PYTHON / "drafts.py": FRONTEND / "pages" / "editor" / "protocol.generated.ts",
+    PYTHON / "areas" / "house.py": FRONTEND / "shared" / "domain" / "house.generated.ts",
 }
 
 # The drafts with defaults, and what they are called in `models.py`.
@@ -205,7 +205,7 @@ def convert(source: Path) -> str:
         match node:
             case ast.ImportFrom(module="protocol", names=names):
                 imported = ", ".join(sorted(name.name for name in names))
-                lines += [f'import type {{ {imported} }} from "#domain";', ""]
+                lines += [f'import type {{ {imported} }} from "#shared/domain";', ""]
             case ast.ImportFrom(module="areas.house", names=names):
                 imported = ", ".join(sorted(name.name for name in names))
                 lines += [f'import type {{ {imported} }} from "./house.generated";', ""]

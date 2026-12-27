@@ -1,8 +1,8 @@
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
-import { displayName, type RoomEntity } from "#domain";
-import { RoomElement } from "#session";
-import "#popup";
+import { displayName, type RoomEntity } from "#shared/domain";
+import { RoomElement } from "#shared/session";
+import "#shared/popup";
 import { cameraOpened } from "../open-cameras";
 import { cameraUrl } from "../url";
 import { startLiveStream } from "./live-stream";

@@ -21,7 +21,7 @@ function onHassMoreInfo(event: Event): void {
   }
   if (!entityId?.startsWith("climate.")) return;
   if (!loading) {
-    loading = import("./thermostat-more-info").then((mod) => {
+    loading = import("#features/thermostat-more-info").then((mod) => {
       loadedHandler = mod.handleMoreInfo;
       return mod.handleMoreInfo;
     });

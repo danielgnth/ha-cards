@@ -1,10 +1,16 @@
 import { expect, test, vi } from "vitest";
-import type { Room } from "#domain";
-import type { HomeAssistantGateway } from "#gateway";
-import { createPreviewGateway, PREVIEW_SLUG } from "../src/editor/preview-gateway";
+import type { Room } from "#shared/domain";
+import type { HomeAssistantGateway } from "#shared/gateway";
+import { createPreviewGateway, PREVIEW_SLUG } from "../src/pages/editor/preview-gateway";
 
-import { type Defaults, detach, effective, follow, isFollowing } from "../src/editor/shared-config";
-import { errorText, textsFor } from "../src/editor/texts";
+import {
+  type Defaults,
+  detach,
+  effective,
+  follow,
+  isFollowing,
+} from "../src/pages/editor/shared-config";
+import { errorText, textsFor } from "../src/pages/editor/texts";
 import { room } from "./helpers";
 
 test("the preview shows the draft, and real rooms behind tabs", () => {

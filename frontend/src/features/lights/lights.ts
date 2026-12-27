@@ -1,9 +1,9 @@
 import { mdiLightbulbGroup } from "@mdi/js";
 import { css, html, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import type { RoomEntity, RoomLighting } from "#domain";
-import { compactPopup, LazyPopup, RoomElement } from "#session";
-import type { BarButton } from "#ui";
+import type { RoomEntity, RoomLighting } from "#shared/domain";
+import { compactPopup, LazyPopup, RoomElement } from "#shared/session";
+import type { BarButton } from "#shared/ui";
 import type { LightTile } from "./light-tile";
 import { lightTiles, powerButtons, renderLightTiles } from "./light-tiles";
 
@@ -29,7 +29,7 @@ export class Lights extends RoomElement {
   /** All lights, for a room that shows only the heading. */
   private readonly list = new LazyPopup<true>(
     this,
-    () => import("#popup"),
+    () => import("#shared/popup"),
     () => this.lighting.lights_collapsed,
   );
 

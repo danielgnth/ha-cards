@@ -1,4 +1,4 @@
-import type { Building, House } from "#domain";
+import type { Building, House } from "#shared/domain";
 
 export const EMPTY_PLAN_HOUSE: House = {
   plugins: [],

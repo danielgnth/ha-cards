@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { House, StreamMessage } from "#session";
+import type { House, StreamMessage } from "#shared/session";
 import { startLiveStream } from "../src/features/cameras/dialog/live-stream";
 
 /** The parts of a WebRTC connection that matter here. */

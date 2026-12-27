@@ -1,21 +1,17 @@
 import { describe, expect, test } from "vitest";
-import { drawFromMap, type MapNames, surroundFromMap } from "../src/areas/house-edits-map";
-import { parsePlace } from "../src/areas/map-import";
-import { joined, sizeOfSurveyed } from "../src/areas/plan-survey";
+import { buildNeighbours } from "../src/features/house3d/terrain";
+import { drawFromMap, type MapNames, surroundFromMap } from "../src/features/map-import/edits";
+import { parsePlace } from "../src/features/map-import/map-import";
+import { joined, sizeOfSurveyed } from "../src/features/map-import/survey";
+import type { House, Plan, PlanPoint, Survey, SurveyedBuilding } from "../src/shared/domain";
 import {
   buildingCenter,
   buildingRoofs,
   footprintOf,
   groundOf,
-  type House,
   onLot,
-  type Plan,
-  type PlanPoint,
-  type Survey,
-  type SurveyedBuilding,
   turner,
-} from "../src/domain";
-import { buildNeighbours } from "../src/house3d/terrain";
+} from "../src/shared/house";
 import { sampleHouse } from "./sample-house";
 
 type Corner = readonly [x: number, y: number, z: number];

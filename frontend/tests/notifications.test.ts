@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { PanelNotification } from "#domain";
-import type { HomeAssistantGateway } from "#gateway";
-import { Speaker } from "#room";
+import { Speaker } from "#pages/room";
+import type { PanelNotification } from "#shared/domain";
+import type { HomeAssistantGateway } from "#shared/gateway";
 import { room, session } from "./helpers";
 
 afterEach(() => {

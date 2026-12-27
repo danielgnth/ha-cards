@@ -1,7 +1,7 @@
 import { mdiLightbulb, mdiLightbulbOutline } from "@mdi/js";
 import { css, html, nothing, type TemplateResult } from "lit";
 import { customElement } from "lit/decorators.js";
-import { bigButton, buttonReset, cardSurface } from "#ui";
+import { bigButton, buttonReset, cardSurface } from "#shared/ui";
 import { LightButton } from "./light-button";
 
 /** A light, or a switch with a lamp. Looks like the button of a scene. */

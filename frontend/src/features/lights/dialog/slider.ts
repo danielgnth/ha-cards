@@ -1,7 +1,7 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { styleMap } from "lit/directives/style-map.js";
-import { type Drag, startDrag } from "#ui";
+import { type Drag, startDrag } from "#shared/ui";
 
 /** Less movement is a tap: the bar then moves there instead of jumping. */
 const DRAG_THRESHOLD_PX = 10;

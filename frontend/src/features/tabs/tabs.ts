@@ -1,9 +1,9 @@
 import { mdiHome, mdiSofa } from "@mdi/js";
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import type { RoomLink } from "#domain";
-import type { Localizer } from "#i18n";
-import { buttonReset } from "#ui";
+import type { RoomLink } from "#shared/domain";
+import type { Localizer } from "#shared/i18n";
+import { buttonReset } from "#shared/ui";
 
 /**
  * The room itself and others that open in its place. Always the same tabs, so that

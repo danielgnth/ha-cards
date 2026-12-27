@@ -10,22 +10,9 @@
     "node": ">=24"
   },
   "imports": {
-    "#domain": "./frontend/src/domain/index.ts",
-    "#i18n": "./frontend/src/i18n/index.ts",
-    "#session": "./frontend/src/session/index.ts",
-    "#gateway": "./frontend/src/gateway/index.ts",
-    "#ui": "./frontend/src/ui/index.ts",
-    "#features": "./frontend/src/features/index.ts",
-    "#room": "./frontend/src/room/index.ts",
-    "#lovelace": "./frontend/src/lovelace/index.ts",
-    "#popup": "./frontend/src/popup/index.ts",
-    "#offline": "./frontend/src/offline/index.ts",
-    "#pairing": "./frontend/src/pairing/index.ts",
-    "#editor": "./frontend/src/editor/index.ts",
-    "#floorplan": "./frontend/src/floorplan/index.ts",
-    "#house3d": "./frontend/src/house3d/index.ts",
-    "#thermostat": "./frontend/src/thermostat/index.ts",
-    "#areas": "./frontend/src/areas/index.ts"
+    "#shared/*": "./frontend/src/shared/*/index.ts",
+    "#features/*": "./frontend/src/features/*/index.ts",
+    "#pages/*": "./frontend/src/pages/*/index.ts"
   },
   "scripts": {
     "dev": "vite",

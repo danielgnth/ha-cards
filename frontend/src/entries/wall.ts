@@ -1,7 +1,8 @@
 /** Standalone page for wall displays: this room, this connection, nothing else. */
-import { ConnectionMonitor, connectStandalone, createGateway } from "#gateway";
-import type { Locale } from "#offline";
-import { Speaker } from "#room";
+
+import type { Locale } from "#features/offline";
+import { Speaker } from "#pages/room";
+import { ConnectionMonitor, connectStandalone, createGateway } from "#shared/gateway";
 
 const RELOADED_FOR_KEY = "room-panels-build";
 
@@ -21,7 +22,7 @@ function reloadWhenOutdated(build: string): void {
 /** Only needed once per display, so it is loaded separately. */
 async function signIn(): Promise<void> {
   if (!view) return;
-  const { showPairing } = await import("#pairing");
+  const { showPairing } = await import("#features/pairing");
   await showPairing(view, view.slug ?? "");
 }
 
@@ -31,7 +32,7 @@ async function prepareForOutages(): Promise<void> {
   view?.addEventListener("room-loaded", ({ detail }) => {
     if (detail.slug === view.slug) locale = detail;
   });
-  const { showOutages } = await import("#offline");
+  const { showOutages } = await import("#features/offline");
   showOutages(monitor, () => locale);
 }
 

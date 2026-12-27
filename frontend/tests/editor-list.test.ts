@@ -1,16 +1,20 @@
 import type { LitElement } from "lit";
 import { afterEach, describe, expect, test } from "vitest";
-import { arranged, grouped, put } from "../src/editor/arrangement";
-import type { Hass } from "../src/editor/hass";
-import type { DraftSection, RoomDraft } from "../src/editor/protocol.generated";
-import { DEFAULTS, SHARED_GROUPS } from "../src/editor/protocol.generated";
-import type { Defaults } from "../src/editor/shared-config";
-import { textsFor } from "../src/editor/texts";
-import "../src/editor/fields";
-import "../src/editor/form";
-import "../src/editor/global-form";
-import "../src/editor/sections";
-import "../src/editor/list";
+import { arranged, grouped, put } from "../src/pages/editor/arrangement";
+import type { Hass } from "../src/pages/editor/hass";
+import {
+  DEFAULTS,
+  type DraftSection,
+  type RoomDraft,
+  SHARED_GROUPS,
+} from "../src/pages/editor/protocol.generated";
+import type { Defaults } from "../src/pages/editor/shared-config";
+import { textsFor } from "../src/pages/editor/texts";
+import "../src/pages/editor/fields";
+import "../src/pages/editor/form";
+import "../src/pages/editor/global-form";
+import "../src/pages/editor/sections";
+import "../src/pages/editor/list";
 
 const texts = textsFor("en");
 const hass = { states: {} } as Hass;

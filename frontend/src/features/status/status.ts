@@ -9,9 +9,9 @@ import {
 } from "@mdi/js";
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import type { HouseStatus, RoomSection, StatusCheck, StatusItem } from "#domain";
-import { compactPopup, type House, LazyPopup, RoomElement } from "#session";
-import { bigButton, buttonReset, cardSurface, evenRows } from "#ui";
+import type { HouseStatus, RoomSection, StatusCheck, StatusItem } from "#shared/domain";
+import { compactPopup, type House, LazyPopup, RoomElement } from "#shared/session";
+import { bigButton, buttonReset, cardSurface, evenRows } from "#shared/ui";
 
 const ICONS: Readonly<Record<StatusCheck, string>> = {
   batteries: mdiBatteryAlertVariantOutline,
@@ -101,7 +101,7 @@ export class Status extends RoomElement {
   @state() private status?: HouseStatus;
   private readonly popup = new LazyPopup<StatusCheck>(
     this,
-    () => import("#popup"),
+    () => import("#shared/popup"),
     (check) => this.section.status.checks.includes(check),
   );
   private subscription?: {

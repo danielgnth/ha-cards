@@ -1,6 +1,6 @@
 import { css, html, LitElement, nothing, type PropertyValues, svg, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { type Drag, startDrag } from "#ui";
+import { type Drag, startDrag } from "#shared/ui";
 
 /** What stays visible of an open cover. Must match `--rolled` in the styles. */
 const ROLLED_PX = 14;

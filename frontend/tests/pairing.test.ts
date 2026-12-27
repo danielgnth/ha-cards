@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { type PairingGateway, pairingGateway } from "#gateway";
-import { showPairing } from "#pairing";
+import { showPairing } from "#features/pairing";
+import { type PairingGateway, pairingGateway } from "#shared/gateway";
 
 type PairingState = Awaited<ReturnType<PairingGateway["claim"]>>;
 

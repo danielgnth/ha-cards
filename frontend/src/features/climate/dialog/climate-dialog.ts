@@ -1,6 +1,7 @@
 import { mdiMinus, mdiPlus, mdiThermometer } from "@mdi/js";
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
+import type { ThermostatHoldDetail } from "#shared/domain";
 import {
   type ClimateView,
   climateView,
@@ -8,13 +9,12 @@ import {
   type RoomClimate,
   steppedTarget,
   type ThermostatSchedule,
-} from "#domain";
-import type { Choice } from "#popup";
-import { type House, OptimisticValue, RoomElement } from "#session";
-import type { ThermostatHoldDetail } from "#thermostat";
-import { buttonReset } from "#ui";
-import "#popup";
-import "#thermostat";
+} from "#shared/domain";
+import type { Choice } from "#shared/popup";
+import { type House, OptimisticValue, RoomElement } from "#shared/session";
+import { buttonReset } from "#shared/ui";
+import "#shared/popup";
+import "#features/thermostat";
 import { presetStyle } from "../presets";
 import "./dial";
 import { TEXTS } from "./texts";

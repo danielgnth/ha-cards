@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { type Connection, createGateway } from "#gateway";
-import "#room";
+import { type Connection, createGateway } from "#shared/gateway";
+import "#pages/room";
 import { FakeConnection, heating, lighting, room } from "./helpers";
 
 afterEach(() => {

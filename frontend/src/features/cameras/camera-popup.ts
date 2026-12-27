@@ -1,8 +1,8 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";
-import type { RoomEntity } from "#domain";
-import { LazyPopup, RoomElement } from "#session";
+import type { RoomEntity } from "#shared/domain";
+import { LazyPopup, RoomElement } from "#shared/session";
 
 /** Shows the live picture of a camera, as long as there is one. Fires `closed`. */
 @customElement("rp-camera-popup")

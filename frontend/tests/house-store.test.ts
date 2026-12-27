@@ -1,22 +1,24 @@
 import { describe, expect, test, vi } from "vitest";
+import type { House, HouseSnapshot, PlanRoom, Surroundings, Wall } from "#shared/domain";
+import { HouseStore } from "../src/pages/areas/house-store";
+import type { HouseGateway } from "../src/shared/areas-kit/gateway";
 import {
   addAreaGroup,
   addBuilding,
-  addItemToPlan,
   addPlan,
   applyDraftHouse,
-  attachExistingOpeningToPlan,
-  type HouseGateway,
-  HouseStore,
   moveLightArea,
-  removeOpening,
   removePlan,
-  removeRoomFromPlan,
   renamePlan,
   togglePlugin,
+} from "../src/shared/house/edits";
+import {
+  addItemToPlan,
+  attachExistingOpeningToPlan,
+  removeOpening,
+  removeRoomFromPlan,
   updateRoomInPlan,
-} from "#areas";
-import type { House, HouseSnapshot, PlanRoom, Surroundings, Wall } from "#domain";
+} from "../src/shared/house/edits-plan";
 
 /** Two rooms next to each other, 4 and 3 metres wide. */
 function sampleHouse(): House {

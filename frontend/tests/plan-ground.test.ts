@@ -1,14 +1,8 @@
 import { describe, expect, test } from "vitest";
-import {
-  contoursOf,
-  type GroundPoint,
-  groundOf,
-  type House,
-  type PlanRoom,
-  type Surroundings,
-} from "../src/domain";
-import { sunAt } from "../src/house3d/sun";
-import { buildTerrain, cutsOf } from "../src/house3d/terrain";
+import { sunAt } from "../src/features/house3d/sun";
+import { buildTerrain, cutsOf } from "../src/features/house3d/terrain";
+import type { GroundPoint, House, PlanRoom, Surroundings } from "../src/shared/domain";
+import { contoursOf, groundOf } from "../src/shared/house";
 import { sampleHouse } from "./sample-house";
 
 const square = (x: number, y: number, size: number) => [

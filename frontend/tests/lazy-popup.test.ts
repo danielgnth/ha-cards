@@ -1,6 +1,6 @@
 import type { ReactiveControllerHost } from "lit";
 import { expect, test, vi } from "vitest";
-import { LazyPopup } from "#session";
+import { LazyPopup } from "#shared/session";
 
 test("only what was asked for last counts, however long the code takes to load", async () => {
   const host = { addController: vi.fn(), requestUpdate: vi.fn() };

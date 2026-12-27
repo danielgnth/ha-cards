@@ -1,18 +1,12 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildingRoofs,
-  type EntityStates,
-  footprintOf,
-  lightReachOutline,
-  type PlanItem,
-  type RoofShape,
-} from "#domain";
-import { badgesOf } from "../src/house3d/badges";
-import { moved, poseOf, turned, viewOf } from "../src/house3d/camera";
-import { FLOATS_PER_VERTEX, type Mesh, triangles } from "../src/house3d/mesh";
-import { buildOpenings, buildPlan, elevationOf, wallShape } from "../src/house3d/scene";
-import { sunOf } from "../src/house3d/sun";
-import { project } from "../src/house3d/vector";
+import type { EntityStates, PlanItem } from "#shared/domain";
+import { buildingRoofs, footprintOf, lightReachOutline, type RoofShape } from "#shared/house";
+import { badgesOf } from "../src/features/house3d/badges";
+import { moved, poseOf, turned, viewOf } from "../src/features/house3d/camera";
+import { FLOATS_PER_VERTEX, type Mesh, triangles } from "../src/features/house3d/mesh";
+import { buildOpenings, buildPlan, elevationOf, wallShape } from "../src/features/house3d/scene";
+import { sunOf } from "../src/features/house3d/sun";
+import { project } from "../src/features/house3d/vector";
 import { sampleHouse } from "./sample-house";
 
 const plan = (id: string) => {

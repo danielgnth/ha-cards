@@ -1,40 +1,10 @@
 import { describe, expect, test } from "vitest";
-import {
-  addBalconyToPlan,
-  addBuilding,
-  addGroundToPlan,
-  addItemToPlan,
-  addObjectToPlan,
-  addPlan,
-  addRoofToPlan,
-  addWallRectToPlan,
-  addWallToPlan,
-  assignFaceToRoom,
-  assignItemEntity,
-  connectWallsInPlan,
-  duplicatePlanItem,
-  ensureOutdoorsPlan,
-  moveWallEndInPlan,
-  moveWallInPlan,
-  placeNewOpeningOnPlan,
-  removeBuilding,
-  removeRoomFromPlan,
-  removeWallFromPlan,
-  resizeWallLengthInPlan,
-  setOutline,
-  updateObjectInPlan,
-  updatePlanItem,
-  updateRoomInPlan,
-  updateWallInPlan,
-} from "#areas";
+import type { House, OpeningKind, Plan, Wall } from "#shared/domain";
 import {
   findOpeningPlacement,
-  type House,
   moveBuildingPlans,
   moveOutlineCorner,
   moveOutlineEdge,
-  type OpeningKind,
-  type Plan,
   type Point,
   polygonArea,
   railingsOf,
@@ -44,9 +14,38 @@ import {
   snapWallPoint,
   turnBuilding,
   unassignedRoomFaces,
-  type Wall,
   wallLength,
-} from "#domain";
+} from "#shared/house";
+import {
+  addBuilding,
+  addPlan,
+  ensureOutdoorsPlan,
+  removeBuilding,
+} from "../src/shared/house/edits";
+import {
+  addBalconyToPlan,
+  addGroundToPlan,
+  addItemToPlan,
+  addObjectToPlan,
+  addRoofToPlan,
+  addWallRectToPlan,
+  addWallToPlan,
+  assignFaceToRoom,
+  assignItemEntity,
+  connectWallsInPlan,
+  duplicatePlanItem,
+  moveWallEndInPlan,
+  moveWallInPlan,
+  placeNewOpeningOnPlan,
+  removeRoomFromPlan,
+  removeWallFromPlan,
+  resizeWallLengthInPlan,
+  setOutline,
+  updateObjectInPlan,
+  updatePlanItem,
+  updateRoomInPlan,
+  updateWallInPlan,
+} from "../src/shared/house/edits-plan";
 import { sampleHouse } from "./sample-house";
 
 const must = <T>(value: T | null | undefined): T => {

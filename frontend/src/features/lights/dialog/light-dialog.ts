@@ -9,11 +9,11 @@ import {
   type LightView,
   lightView,
   type RoomEntity,
-} from "#domain";
-import type { MessageKey } from "#i18n";
-import type { Choice } from "#popup";
-import { OptimisticValue, RoomElement } from "#session";
-import "#popup";
+} from "#shared/domain";
+import type { MessageKey } from "#shared/i18n";
+import type { Choice } from "#shared/popup";
+import { OptimisticValue, RoomElement } from "#shared/session";
+import "#shared/popup";
 import "./color-wheel";
 import "./slider";
 

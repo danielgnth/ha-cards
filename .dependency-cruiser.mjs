@@ -1,95 +1,112 @@
 /**
  * Module boundaries of the frontend.
  *
- * Every directory in `frontend/src` is a module with a facade, its `index.ts`,
- * which others import as `#name`. This table says who may use whom.
+ * `frontend/src` has four layers: `entries` load `pages`, pages put `features` together, and
+ * all of them use what is `shared`. Every directory in a layer is a module with a facade, its
+ * `index.ts`, which others import as `#layer/name`. This table says who may use whom.
  */
+
+/** What a feature of a display gets. */
+const DISPLAY = ["shared/domain", "shared/i18n", "shared/session", "shared/ui", "shared/popup"];
+/** What a feature of Better Areas gets. */
+const AREAS = ["shared/domain", "shared/house", "shared/areas-kit", "shared/ui"];
+
 const ALLOWED = {
-  domain: [],
-  i18n: [],
-  ui: [],
-  popup: ["ui"],
-  session: ["domain", "i18n"],
-  gateway: ["domain", "session"],
-  features: ["floorplan", "thermostat", "domain", "i18n", "session", "ui", "popup"],
-  room: ["domain", "i18n", "session", "gateway", "features", "ui"],
-  pairing: ["domain", "gateway", "ui"],
-  offline: ["gateway", "ui"],
-  lovelace: ["domain", "gateway", "room", "ui"],
-  editor: ["domain", "gateway", "room", "ui"],
-  floorplan: ["domain", "ui"],
-  house3d: ["domain", "floorplan", "ui"],
-  thermostat: ["domain", "ui"],
-  areas: ["domain", "floorplan", "house3d", "thermostat", "ui"],
-  entries: ["gateway", "room", "pairing", "offline", "lovelace", "editor", "areas", "thermostat"],
+  "shared/domain": [],
+  "shared/house": ["shared/domain"],
+  "shared/i18n": [],
+  "shared/ui": [],
+  "shared/popup": ["shared/ui"],
+  "shared/session": ["shared/domain", "shared/i18n"],
+  "shared/gateway": ["shared/domain", "shared/session"],
+  "shared/areas-kit": ["shared/domain", "shared/house", "shared/ui"],
+
+  "features/actions": DISPLAY,
+  "features/cameras": DISPLAY,
+  "features/climate": [...DISPLAY, "features/thermostat"],
+  "features/clock": DISPLAY,
+  "features/covers": DISPLAY,
+  "features/lights": DISPLAY,
+  "features/notifications": DISPLAY,
+  "features/scenes": DISPLAY,
+  "features/status": DISPLAY,
+  "features/tabs": DISPLAY,
+  "features/area-plan": [...DISPLAY, "shared/house", "features/floorplan", "features/lights"],
+  "features/pairing": ["shared/domain", "shared/gateway", "shared/ui"],
+  "features/offline": ["shared/gateway", "shared/ui"],
+
+  "features/floorplan": ["shared/domain", "shared/house", "shared/ui"],
+  "features/thermostat": ["shared/domain", "shared/ui"],
+  "features/thermostat-more-info": ["shared/domain", "features/thermostat"],
+
+  "features/house3d": [...AREAS, "features/floorplan"],
+  "features/house-overview": [...AREAS, "features/floorplan"],
+  "features/plan-editor": [...AREAS, "features/floorplan", "features/house3d"],
+  "features/map-import": AREAS,
+  "features/drawing-import": AREAS,
+  "features/schedules": [...AREAS, "features/floorplan", "features/thermostat"],
+  "features/plugins": AREAS,
+
+  "pages/room": ["shared/", "features/"],
+  "pages/areas": ["shared/", "features/"],
+  "pages/editor": ["shared/", "pages/room"],
+  "pages/lovelace": ["shared/", "pages/room"],
 };
 
 /** npm packages that only some modules may use. */
 const PACKAGES = {
-  "home-assistant-js-websocket": ["gateway"],
-  lit: [
-    "session",
-    "ui",
-    "popup",
-    "features",
-    "room",
-    "pairing",
-    "offline",
-    "lovelace",
-    "editor",
-    "floorplan",
-    "house3d",
-    "thermostat",
-    "areas",
-  ],
-  "@mdi/js": [
-    "features",
-    "popup",
-    "offline",
-    "editor",
-    "floorplan",
-    "house3d",
-    "thermostat",
-    "areas",
-  ],
+  "home-assistant-js-websocket": ["shared/gateway"],
+  "pdfjs-dist": ["features/drawing-import"],
+  three: ["features/house3d"],
 };
 
 const SRC = "^frontend/src";
+const MODULE = `${SRC}/([^/]+/[^/]+)/`;
 
-const layers = Object.entries(ALLOWED).map(([module, allowed]) => ({
-  name: `${module}-dependencies`,
+const modules = Object.entries(ALLOWED).map(([module, allowed]) => ({
+  name: `${module.replace("/", "-")}-dependencies`,
   comment: `${module} may only use: ${allowed.join(", ") || "nothing"}. See .dependency-cruiser.mjs.`,
   severity: "error",
   from: { path: `${SRC}/${module}/` },
-  to: { path: `${SRC}/`, pathNot: `${SRC}/(${[module, ...allowed].join("|")})/` },
+  to: {
+    path: `${SRC}/`,
+    pathNot: `${SRC}/(${[module, ...allowed].map((name) => (name.endsWith("/") ? name : `${name}/`)).join("|")})`,
+  },
 }));
 
-const packages = Object.entries(PACKAGES).map(([name, modules]) => ({
-  name: `${name.replaceAll(/\W+/g, "-").replace(/^-/, "")}-package`,
-  comment: `Only ${modules.join(", ")} may use ${name}. See .dependency-cruiser.mjs.`,
+const packages = Object.entries(PACKAGES).map(([name, users]) => ({
+  name: `${name.replaceAll(/\W+/g, "-")}-package`,
+  comment: `Only ${users.join(", ")} may use ${name}. See .dependency-cruiser.mjs.`,
   severity: "error",
-  from: { path: `${SRC}/`, pathNot: `${SRC}/(${modules.join("|")})/` },
-  to: { path: `node_modules/${name}/` },
+  from: { path: `${SRC}/`, pathNot: `${SRC}/(${users.join("|")})/` },
+  to: { path: `node_modules/(@types/)?${name}/` },
 }));
 
 /** @type {import("dependency-cruiser").IConfiguration} */
 export default {
   forbidden: [
-    ...layers,
+    ...modules,
     ...packages,
     {
       name: "facade-only",
-      comment: "Import other modules through their facade, as `#name`.",
+      comment: "Import other modules through their facade, as `#layer/name`.",
       severity: "error",
-      from: { path: `${SRC}/([^/]+)/` },
-      to: { path: `${SRC}/[^/]+/.+`, pathNot: [`${SRC}/$1/`, `${SRC}/[^/]+/index\\.ts$`] },
+      from: { path: MODULE },
+      to: { path: MODULE, pathNot: [`${SRC}/$1/`, `${SRC}/[^/]+/[^/]+/index\\.ts$`] },
     },
     {
-      name: "features-are-independent",
-      comment: "A feature must not know other features. Share code through ui, session or domain.",
+      name: "thin-entries",
+      comment: "Entries only load pages and features, through their facades.",
       severity: "error",
-      from: { path: `${SRC}/features/([^/]+)/` },
-      to: { path: `${SRC}/features/`, pathNot: `${SRC}/features/$1/` },
+      from: { path: `${SRC}/entries/` },
+      to: { path: MODULE, pathNot: `${SRC}/[^/]+/[^/]+/index\\.ts$` },
+    },
+    {
+      name: "no-entry-imports",
+      comment: "Nothing may use an entry but another one.",
+      severity: "error",
+      from: { path: `${SRC}/`, pathNot: `${SRC}/entries/` },
+      to: { path: `${SRC}/entries/` },
     },
     {
       name: "no-circular",
@@ -103,7 +120,7 @@ export default {
       comment: "New directories need an entry in ALLOWED in .dependency-cruiser.mjs.",
       severity: "error",
       from: {},
-      to: { path: `${SRC}/`, pathNot: `${SRC}/(${Object.keys(ALLOWED).join("|")})/` },
+      to: { path: `${SRC}/`, pathNot: `${SRC}/(entries|${Object.keys(ALLOWED).join("|")})/` },
     },
     {
       name: "no-unresolvable",

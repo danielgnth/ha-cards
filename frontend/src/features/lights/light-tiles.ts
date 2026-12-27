@@ -1,9 +1,9 @@
 import { mdiLightbulb, mdiLightbulbOutline } from "@mdi/js";
 import { css, html, type TemplateResult } from "lit";
-import type { RoomEntity } from "#domain";
-import type { Localizer } from "#i18n";
-import type { RoomSession } from "#session";
-import { type BarButton, evenRows } from "#ui";
+import type { RoomEntity } from "#shared/domain";
+import type { Localizer } from "#shared/i18n";
+import type { RoomSession } from "#shared/session";
+import { type BarButton, evenRows } from "#shared/ui";
 import "./light-tile";
 
 export const lightTiles = css`

@@ -17,9 +17,9 @@ import {
   isAvailable,
   isToggle,
   type RoomScene,
-} from "#domain";
-import { OptimisticValue, RoomElement } from "#session";
-import { bigButton, buttonReset, cardSurface } from "#ui";
+} from "#shared/domain";
+import { OptimisticValue, RoomElement } from "#shared/session";
+import { bigButton, buttonReset, cardSurface } from "#shared/ui";
 
 /** Most actions have no visible result here, so the button says that it worked. */
 const DONE_MS = 1_500;

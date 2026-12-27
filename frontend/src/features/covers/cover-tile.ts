@@ -8,9 +8,9 @@ import {
   displayName,
   type RoomCover,
   withMove,
-} from "#domain";
-import { RoomElement } from "#session";
-import { buttonReset, cardSurface } from "#ui";
+} from "#shared/domain";
+import { RoomElement } from "#shared/session";
+import { buttonReset, cardSurface } from "#shared/ui";
 import { isPartial, STATUS_TEXT } from "./status";
 
 /**

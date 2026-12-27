@@ -1,5 +1,5 @@
 import { property } from "lit/decorators.js";
-import { displayName, type LightView, lightView, type RoomEntity } from "#domain";
+import { displayName, type LightView, lightView, type RoomEntity } from "#shared/domain";
 import { PowerButton } from "./power-button";
 
 export interface LightLook {

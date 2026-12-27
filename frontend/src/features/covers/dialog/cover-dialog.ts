@@ -10,10 +10,10 @@ import {
   displayName,
   type RoomCover,
   withMove,
-} from "#domain";
-import { RoomElement } from "#session";
-import { buttonReset } from "#ui";
-import "#popup";
+} from "#shared/domain";
+import { RoomElement } from "#shared/session";
+import { buttonReset } from "#shared/ui";
+import "#shared/popup";
 import { isPartial, positionText, STATUS_TEXT } from "../status";
 import "./window";
 

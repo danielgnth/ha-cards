@@ -1,5 +1,5 @@
-import type { CoverStatus } from "#domain";
-import type { Localizer, MessageKey } from "#i18n";
+import type { CoverStatus } from "#shared/domain";
+import type { Localizer, MessageKey } from "#shared/i18n";
 
 export const STATUS_TEXT: Record<CoverStatus, MessageKey> = {
   open: "cover.state_open",

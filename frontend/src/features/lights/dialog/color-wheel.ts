@@ -1,7 +1,7 @@
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import type { HueSaturation } from "#domain";
-import { type Drag, startDrag } from "#ui";
+import type { HueSaturation } from "#shared/domain";
+import { type Drag, startDrag } from "#shared/ui";
 
 const DEGREES = 180 / Math.PI;
 

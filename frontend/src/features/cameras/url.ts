@@ -1,4 +1,4 @@
-import { type EntityState, stringAttribute } from "#domain";
+import { type EntityState, stringAttribute } from "#shared/domain";
 
 /**
  * Where to load the picture of a camera from. The token is part of its state and

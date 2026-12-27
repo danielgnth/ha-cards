@@ -1,12 +1,12 @@
 import type { LitElement } from "lit";
 import { expect, test, vi } from "vitest";
-import { type Plan, type PlanBlock, type Wall, watchedEntityIds } from "#domain";
-import { loadPlan } from "#features";
-import { editItems, shown, withSuggestion } from "../src/editor/draft";
-import type { DraftSection, Sources } from "../src/editor/protocol.generated";
-import "../src/editor/section";
-import { settings } from "../src/editor/section-fields";
-import { textsFor } from "../src/editor/texts";
+import { type Plan, type PlanBlock, type Wall, watchedEntityIds } from "#shared/domain";
+import { editItems, shown, withSuggestion } from "../src/pages/editor/draft";
+import type { DraftSection, Sources } from "../src/pages/editor/protocol.generated";
+import { loadPlan } from "../src/pages/room/features";
+import "../src/pages/editor/section";
+import { settings } from "../src/pages/editor/section-fields";
+import { textsFor } from "../src/pages/editor/texts";
 import { entity, session } from "./helpers";
 
 const one = { entity: "light.one" };

@@ -1,6 +1,6 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
-import { type CoverMove, coverView, followMove, startMove } from "#domain";
-import type { EntityReader } from "#session";
+import { type CoverMove, coverView, followMove, startMove } from "#shared/domain";
+import type { EntityReader } from "#shared/session";
 
 interface Entry {
   move: CoverMove;

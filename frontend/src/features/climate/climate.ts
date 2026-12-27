@@ -9,9 +9,9 @@ import {
   type RoomClimate,
   type RoomHeating,
   stringAttribute,
-} from "#domain";
-import { LazyPopup, OptimisticValue, RoomElement } from "#session";
-import { buttonReset, cardSurface } from "#ui";
+} from "#shared/domain";
+import { LazyPopup, OptimisticValue, RoomElement } from "#shared/session";
+import { buttonReset, cardSurface } from "#shared/ui";
 import { presetStyle } from "./presets";
 
 /** One section for heating: the readings, the presets, and a popup for the rest. */

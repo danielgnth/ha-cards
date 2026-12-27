@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { localizerFor } from "#i18n";
+import { localizerFor } from "#shared/i18n";
 
 test("tells how long ago something was", () => {
   const { ago } = localizerFor("en");

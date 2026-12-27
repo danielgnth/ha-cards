@@ -1,9 +1,9 @@
 import { mdiCctvOff } from "@mdi/js";
 import { css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { displayName, type RoomEntity } from "#domain";
-import { RoomElement } from "#session";
-import { buttonReset, cardSurface } from "#ui";
+import { displayName, type RoomEntity } from "#shared/domain";
+import { RoomElement } from "#shared/session";
+import { buttonReset, cardSurface } from "#shared/ui";
 import { cameraUrl } from "./url";
 
 /** Decoding pictures is hard work for a wall display, so not more often than useful. */

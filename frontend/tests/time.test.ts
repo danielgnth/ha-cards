@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { formatTime } from "#ui";
+import { formatTime } from "#shared/ui";
 
 test("formats the time of a zone, and copes with one it does not know", () => {
   const date = new Date("2026-07-01T22:05:09Z");

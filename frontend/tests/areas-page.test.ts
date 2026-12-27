@@ -1,11 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import {
-  type AreasHass,
-  type HouseGateway,
-  openingDisplayName,
-  type RoomPanelsAreas,
-  textsFor,
-} from "#areas";
+import type { FloorplanElement } from "#features/floorplan";
 import type {
   EntityState,
   House,
@@ -16,9 +10,12 @@ import type {
   RoomKind,
   Wall,
   WallKind,
-} from "#domain";
-import type { FloorplanElement } from "#floorplan";
-import "#areas";
+} from "#shared/domain";
+import type { RoomPanelsAreas } from "../src/pages/areas/areas-page";
+import type { HouseGateway } from "../src/shared/areas-kit/gateway";
+import type { AreasHass } from "../src/shared/areas-kit/hass";
+import { openingDisplayName, textsFor } from "../src/shared/areas-kit/texts";
+import "#pages/areas";
 
 const EMPTY: House = {
   ...{ plugins: ["lights"], areas: {}, groups: [], openings: [], buildings: [], plans: [] },

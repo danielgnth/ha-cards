@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { ThermostatSchedule } from "#domain";
-import { ThermostatMoreInfoController } from "../src/entries/thermostat-more-info";
+import type { ThermostatSchedule } from "#shared/domain";
+import { ThermostatMoreInfoController } from "../src/features/thermostat-more-info/more-info";
 
 function must<T>(value: T | null | undefined): T {
   if (value === null || value === undefined) throw new Error("Expected value");

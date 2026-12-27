@@ -11,7 +11,7 @@ import {
   steppedTarget,
   watchedEntityIds,
   withMove,
-} from "#domain";
+} from "#shared/domain";
 import { entity, heating, lighting, room } from "./helpers";
 
 const scene = (name: string, entityId: string) => ({

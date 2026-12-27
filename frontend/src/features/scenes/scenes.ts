@@ -1,10 +1,9 @@
 import { mdiLamps, mdiPalette } from "@mdi/js";
 import { css, html, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import type { RoomSection } from "#domain";
-import { activeSceneId, displayName, type RoomScene } from "#domain";
-import { OptimisticValue, RoomElement } from "#session";
-import { bigButton, buttonReset, cardSurface, evenRows } from "#ui";
+import { activeSceneId, displayName, type RoomScene, type RoomSection } from "#shared/domain";
+import { OptimisticValue, RoomElement } from "#shared/session";
+import { bigButton, buttonReset, cardSurface, evenRows } from "#shared/ui";
 
 @customElement("rp-scenes")
 export class Scenes extends RoomElement {

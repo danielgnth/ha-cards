@@ -10,7 +10,7 @@ import {
   mdiSnowflake,
   mdiSofa,
 } from "@mdi/js";
-import type { CLIMATE_PRESETS } from "#domain";
+import type { CLIMATE_PRESETS } from "#shared/domain";
 
 interface PresetStyle {
   readonly icon: string;

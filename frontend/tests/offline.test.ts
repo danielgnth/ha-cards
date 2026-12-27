@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { ConnectionMonitor } from "#gateway";
-import { showOutages } from "#offline";
+import { showOutages } from "#features/offline";
+import { ConnectionMonitor } from "#shared/gateway";
 
 const start = Date.UTC(2026, 11, 24, 13, 52);
 const screen = () => document.querySelector("rp-offline");

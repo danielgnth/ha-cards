@@ -1,7 +1,7 @@
 import { css, html, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import { LiveElement } from "#session";
-import { formatTime } from "#ui";
+import { LiveElement } from "#shared/session";
+import { formatTime } from "#shared/ui";
 
 const MINUTE_MS = 60_000;
 

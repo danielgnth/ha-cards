@@ -72,7 +72,7 @@
   "plugins": [
     {
       "path": "./lint/rules/no-unfiltered-states.grit",
-      "includes": ["frontend/src/**/*.ts", "!frontend/src/editor/**"]
+      "includes": ["frontend/src/**/*.ts", "!frontend/src/pages/editor/**"]
     },
     {
       "path": "./lint/rules/no-hot-reload-breakers.grit",
@@ -88,7 +88,7 @@
     },
     {
       "path": "./lint/rules/no-unsupported-css.grit",
-      "includes": ["frontend/src/**/*.ts", "!frontend/src/editor/**"]
+      "includes": ["frontend/src/**/*.ts", "!frontend/src/pages/editor/**"]
     },
     {
       "path": "./lint/rules/no-expensive-css.grit",
@@ -96,7 +96,10 @@
     },
     {
       "path": "./lint/rules/no-frontend-internals.grit",
-      "includes": ["frontend/src/**/*.ts", "!frontend/src/entries/thermostat-more-info.ts"]
+      "includes": [
+        "frontend/src/**/*.ts",
+        "!frontend/src/features/thermostat-more-info/more-info.ts"
+      ]
     }
   ]
 }

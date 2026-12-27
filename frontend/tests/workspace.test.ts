@@ -1,8 +1,8 @@
 import { describe, expect, test, vi } from "vitest";
-import type { EditorGateway } from "../src/editor/editor-gateway";
-import type { EditorSnapshot, RoomDraft, SavedRoom } from "../src/editor/protocol.generated";
-import type { Defaults } from "../src/editor/shared-config";
-import { GLOBAL_KEY, NEW_ROOM_KEY, Workspace } from "../src/editor/workspace";
+import type { EditorGateway } from "../src/pages/editor/editor-gateway";
+import type { EditorSnapshot, RoomDraft, SavedRoom } from "../src/pages/editor/protocol.generated";
+import type { Defaults } from "../src/pages/editor/shared-config";
+import { GLOBAL_KEY, NEW_ROOM_KEY, Workspace } from "../src/pages/editor/workspace";
 
 const room = (slug: string | null, name: string, config = {}): RoomDraft => ({
   slug,

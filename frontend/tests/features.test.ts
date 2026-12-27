@@ -1,11 +1,17 @@
 import { mdiPalette } from "@mdi/js";
 import type { LitElement } from "lit";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { EntityState, HouseStatus, RoomHeating, RoomLighting, StatusRequest } from "#domain";
-import { createRoomActions } from "#gateway";
-import type { RoomSession } from "#session";
-import { evenRows } from "#ui";
-import "#features";
+import type {
+  EntityState,
+  HouseStatus,
+  RoomHeating,
+  RoomLighting,
+  StatusRequest,
+} from "#shared/domain";
+import { createRoomActions } from "#shared/gateway";
+import type { RoomSession } from "#shared/session";
+import { evenRows } from "#shared/ui";
+import "#pages/room";
 import { type Example, entity, heating, lighting, session } from "./helpers";
 
 type Feature = LitElement & { session: RoomSession };

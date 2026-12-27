@@ -1,5 +1,5 @@
 import { html, nothing, type TemplateResult } from "lit";
-import { OptimisticValue, RoomElement } from "#session";
+import { OptimisticValue, RoomElement } from "#shared/session";
 
 /** As long as in Home Assistant. */
 const HOLD_MS = 500;

@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import type { ThermostatSchedule } from "#domain";
 import {
   buildWeekRows,
   clampStepTemperature,
@@ -16,13 +15,13 @@ import {
   parseTemperatureString,
   resolveNextChangeTarget,
   resolveStatus,
-  type ThermostatHoldDetail,
   type ThermostatPauseDetail,
   type ThermostatScheduleBlock,
   temperatureColor,
   thermostatTextsFor,
-} from "#thermostat";
-import "#thermostat";
+} from "#features/thermostat";
+import type { ThermostatHoldDetail, ThermostatSchedule } from "#shared/domain";
+import "#features/thermostat";
 
 function must<T>(value: T | null | undefined): T {
   if (value === null || value === undefined) throw new Error("Expected value");

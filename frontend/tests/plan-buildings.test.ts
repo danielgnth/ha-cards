@@ -1,22 +1,18 @@
 import { describe, expect, test } from "vitest";
+import type { Building, BuildingRoof, House, PlanPoint, Roof } from "#shared/domain";
 import {
-  type Building,
-  type BuildingRoof,
   buildingRoofs,
   fromLot,
-  type House,
   moveBuildingPlans,
   newRoofPart,
   onLot,
-  type PlanPoint,
-  type Roof,
   roofAt,
   roofPartAt,
   spotOfPart,
   turnBuilding,
-} from "#domain";
-import { touchRoof } from "../src/house3d/roof-touch";
-import { normalize, subtract, type Vec3 } from "../src/house3d/vector";
+} from "#shared/house";
+import { touchRoof } from "../src/features/house3d/roof-touch";
+import { normalize, subtract, type Vec3 } from "../src/features/house3d/vector";
 import { addPlan, EMPTY_PLAN_HOUSE } from "./sample-buildings";
 
 /** A building with one floor and these corners. */

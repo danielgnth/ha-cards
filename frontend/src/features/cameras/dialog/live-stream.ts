@@ -1,4 +1,4 @@
-import type { House } from "#session";
+import type { House } from "#shared/session";
 
 /** Long enough for a camera that has to wake up first. */
 const START_TIMEOUT_MS = 10_000;

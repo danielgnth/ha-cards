@@ -8,7 +8,7 @@ import {
   getAuth,
 } from "home-assistant-js-websocket";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { ConnectionMonitor, connectStandalone, type Outage } from "#gateway";
+import { ConnectionMonitor, connectStandalone, type Outage } from "#shared/gateway";
 import { FakeConnection } from "./helpers";
 
 vi.mock("home-assistant-js-websocket", async (original) => ({

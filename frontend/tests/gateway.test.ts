@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { type Connection, createGateway, createRoomActions } from "#gateway";
+import { type Connection, createGateway, createRoomActions } from "#shared/gateway";
 import { FakeConnection } from "./helpers";
 
 let connection: FakeConnection;

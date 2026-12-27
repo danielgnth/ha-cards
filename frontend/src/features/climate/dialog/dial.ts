@@ -8,7 +8,7 @@ import {
   type TemplateResult,
 } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { type Drag, startDrag } from "#ui";
+import { type Drag, startDrag } from "#shared/ui";
 
 /** The dial covers 270 degrees and is open at the bottom, as in Home Assistant. */
 const SWEEP = 270;

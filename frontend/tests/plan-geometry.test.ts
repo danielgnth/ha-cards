@@ -1,14 +1,12 @@
 import { describe, expect, test } from "vitest";
+import type { Opening, Plan, PlanItem, Wall, WallKind } from "#shared/domain";
 import {
   buildRectangleWalls,
   detectorConeOutline,
   findRoomFaces,
   houseLightOutline,
-  type Opening,
   openingGeometry,
   openingIconPlacements,
-  type Plan,
-  type PlanItem,
   type Point,
   planWalls,
   pointInPolygon,
@@ -20,10 +18,8 @@ import {
   sashGeometry,
   syncRooms,
   viewBounds,
-  type Wall,
-  type WallKind,
   type WallSegment,
-} from "#domain";
+} from "#shared/house";
 import { sampleHouse } from "./sample-house";
 
 const wall = (x0: number, y0: number, x1: number, y1: number, kind: WallKind = "inner"): Wall => ({

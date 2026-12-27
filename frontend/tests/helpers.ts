@@ -1,6 +1,6 @@
-import type { EntityState, Room, RoomHeating, RoomLighting } from "#domain";
-import { localizerFor } from "#i18n";
-import { EntityStore, type House, type RoomActions, type RoomSession } from "#session";
+import type { EntityState, Room, RoomHeating, RoomLighting } from "#shared/domain";
+import { localizerFor } from "#shared/i18n";
+import { EntityStore, type House, type RoomActions, type RoomSession } from "#shared/session";
 
 export const entity = (state: string, attributes: Record<string, unknown> = {}): EntityState => ({
   state,
@@ -8,7 +8,7 @@ export const entity = (state: string, attributes: Record<string, unknown> = {}):
   changedAt: 0,
 });
 
-import { completeRoom, type LegacyFields } from "../src/gateway/older-room";
+import { completeRoom, type LegacyFields } from "../src/shared/gateway/older-room";
 export type Example = Partial<Room> & LegacyFields;
 export const room = (overrides: Example = {}): Room =>
   completeRoom({

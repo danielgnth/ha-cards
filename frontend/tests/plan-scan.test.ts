@@ -1,8 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { drawFromScan } from "../src/areas/house-edits-scan";
-import { midnightOf } from "../src/areas/house-view";
-import { type Picture, type ScannedWall, scanPlan } from "../src/areas/plan-scan";
-import { type House, moveBuildingPlans } from "../src/domain";
+import { drawFromScan } from "../src/features/drawing-import/edits";
+import { type Picture, type ScannedWall, scanPlan } from "../src/features/drawing-import/scan";
+import { midnightOf } from "../src/features/house3d/house-view";
+import type { House } from "../src/shared/domain";
+import { moveBuildingPlans } from "../src/shared/house";
 import { sampleHouse } from "./sample-house";
 
 const SCALE = 100;

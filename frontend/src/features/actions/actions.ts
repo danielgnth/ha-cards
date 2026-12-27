@@ -2,9 +2,9 @@ import { mdiGestureTapButton } from "@mdi/js";
 import { css, html, type TemplateResult } from "lit";
 import { customElement, property } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
-import type { RoomSection } from "#domain";
-import { RoomElement } from "#session";
-import { evenRows } from "#ui";
+import type { RoomSection } from "#shared/domain";
+import { RoomElement } from "#shared/session";
+import { evenRows } from "#shared/ui";
 import "./action-tile";
 
 /** Buttons that run or switch something, in the room or the whole house. */

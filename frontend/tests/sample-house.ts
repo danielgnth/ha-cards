@@ -1,15 +1,15 @@
-import {
-  type House,
-  OBJECT_SIZES,
-  type ObjectKind,
-  type Plan,
-  type PlanObject,
-  type PlanPoint,
-  type PlanRoom,
-  type RoomKind,
-  type Wall,
-  type WallKind,
-} from "#domain";
+import type {
+  House,
+  ObjectKind,
+  Plan,
+  PlanObject,
+  PlanPoint,
+  PlanRoom,
+  RoomKind,
+  Wall,
+  WallKind,
+} from "#shared/domain";
+import { OBJECT_SIZES } from "#shared/house";
 
 /** A house with two floors, a garage and a garden, for tests and for looking at it. */
 
