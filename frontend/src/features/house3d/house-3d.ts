@@ -17,7 +17,7 @@ import { World } from "./world";
 const INNER_WALLS = 1.15;
 const FRONT_WALLS = 0.22;
 /** From above into a floor, and from the side at the whole house. */
-const PITCH = { floor: 0.95, house: 0.5 } as const;
+const PITCH = { floor: 0.95, house: 0.5, sky: 0.17 } as const;
 /** Where shadows end, in sizes of the house. */
 const SHADOWS = { studio: 1.1, landscape: 2 } as const;
 
@@ -146,6 +146,9 @@ export class House3d extends LitElement {
   @property({ attribute: false }) surroundings?: Surroundings | null | undefined;
   /** Another time than now. */
   @property({ attribute: false }) sun?: SunPlace | undefined;
+  /** Whether the way of the sun is drawn over the plot. Where it is throughout the day. */
+  @property({ attribute: false }) hasSunPath = true;
+  @property({ attribute: false }) sunDay: readonly SunPlace[] = [];
   @property({ attribute: false }) temperatureUnit = "°C";
   @property({ attribute: false }) unavailableText = "";
   @state() private hasFailed = false;
@@ -171,6 +174,7 @@ export class House3d extends LitElement {
     super.disconnectedCallback();
     this.sizes.disconnect();
     cancelAnimationFrame(this.frame);
+    this.frame = 0;
     this.picture?.model?.dispose();
     this.picture?.viewpoint.dispose();
     this.picture?.world.dispose();
@@ -228,6 +232,7 @@ export class House3d extends LitElement {
       return;
     }
     if (isNew || BUILT.some((name) => changed.has(name))) this.build(this.picture, changed);
+    else if (changed.has("sunDay")) this.drawSunDay(this.picture);
     const { model, world } = this.picture;
     if (model?.follow(this.states)) world.castShadows();
     if (model) this.light(world, model);
@@ -252,10 +257,20 @@ export class House3d extends LitElement {
     const isFirst = !viewpoint.isPlaced;
     viewpoint.resize(ratio);
     viewpoint.frame(model.subject, ratio, model.hasHorizon);
-    if (!isFirst && !changed.has("planId")) return;
+    const way = this.drawSunDay(picture);
+    // With a sky, one looks up to the sun, and otherwise down at the house.
+    const isOther =
+      changed.has("backdrop") && (backdrop === "sky") !== (changed.get("backdrop") === "sky");
+    if (!isFirst && !changed.has("planId") && !isOther) return;
     const isCalm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const pose = poseOf(model.subject, opened ? PITCH.floor : PITCH.house, ratio);
-    viewpoint.flyTo(pose, isFirst || isCalm);
+    const pitch = opened ? PITCH.floor : way.length > 0 ? PITCH.sky : PITCH.house;
+    viewpoint.flyTo(poseOf(model.subject, pitch, ratio, way), isFirst || isCalm);
+  }
+
+  /** Returns what of it has to be in the picture. */
+  private drawSunDay({ world, model }: Picture): Vector3[] {
+    if (!model?.hasHorizon || this.backdrop !== "sky") return [];
+    return world.followSun(this.sunDay, this.house.north, model.subject.sphere);
   }
 
   private light(world: World, model: Model): void {
@@ -270,7 +285,7 @@ export class House3d extends LitElement {
     const sun = sunOf(place, house.north - turnedBy, state?.state === "below_horizon");
     const hasSky = model.hasHorizon && backdrop === "sky";
     world.light(
-      { sun, hasSky, isIndoors: opened !== undefined },
+      { sun, hasSky, hasSunPath: this.hasSunPath, isIndoors: opened !== undefined },
       model.subject.sphere,
       model.hasHorizon ? SHADOWS.landscape : SHADOWS.studio,
     );
@@ -282,9 +297,12 @@ export class House3d extends LitElement {
     this.redraw();
   }
 
+  /** One that is waiting is never put off, or nothing would be drawn while the sun moves. */
   private redraw(): void {
-    cancelAnimationFrame(this.frame);
-    this.frame = requestAnimationFrame(() => this.draw());
+    this.frame ||= requestAnimationFrame(() => {
+      this.frame = 0;
+      this.draw();
+    });
   }
 
   private draw(): void {

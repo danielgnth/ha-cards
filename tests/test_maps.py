@@ -355,6 +355,8 @@ async def test_says_if_nobody_answers(hass, loaded, hass_ws_client, aioclient_mo
 AROUND = {
     "x": 1.0,
     "y": 2.0,
+    "latitude": 52.5163,
+    "longitude": 13.3777,
     "grids": [{"x": -5, "y": -5, "step": 5, "columns": 2, "heights": [0, 1, 2, 3]}],
     "neighbours": [{"base": 0, "roof": [0, 0, 3, 5, 0, 3, 5, 5, 3]}],
     "sources": ["© State"],
@@ -389,3 +391,8 @@ async def test_forgets_broken_surroundings(hass, hass_storage):
     assert store.value is None
     with pytest.raises(probatio.Invalid):
         checked_surroundings({**AROUND, "x": math.nan})
+    with pytest.raises(probatio.Invalid):
+        checked_surroundings({**AROUND, "latitude": 91})
+    # Those of before had no place.
+    before = {k: v for k, v in AROUND.items() if k not in ("latitude", "longitude")}
+    assert checked_surroundings(before) == before

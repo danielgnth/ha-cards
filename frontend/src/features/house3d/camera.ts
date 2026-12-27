@@ -36,24 +36,38 @@ interface Flight {
 const distanceOf = ({ sphere }: Subject, ratio: number): number =>
   sphere.radius / Math.sin(MathUtils.degToRad(VIEW_ANGLE / 2)) / Math.min(1, ratio);
 
-/** The first look at something, as close as it fits. `pitch` goes from the horizon up. */
-export function poseOf(subject: Subject, pitch: number, ratio: number): Pose {
+/**
+ * The first look at something, as close as it fits. `pitch` goes from the horizon up. `others` are
+ * points above it that have to fit as well.
+ */
+export function poseOf(
+  subject: Subject,
+  pitch: number,
+  ratio: number,
+  others: readonly Vector3[] = [],
+): Pose {
   const target = subject.sphere.center.clone();
+  const { min, max } = subject.box;
+  const highest = Math.max(max.y, ...others.map(({ y }) => y));
+  if (others.length > 0) target.y = MathUtils.lerp(min.y, highest, 0.42);
+  const corners = [min.x, max.x].flatMap((x) =>
+    [min.y, max.y].flatMap((y) => [min.z, max.z].map((z) => new Vector3(x, y, z))),
+  );
   const distance = distanceOf(subject, ratio);
   const around = new Spherical(distance, Math.PI / 2 - pitch, FROM_THE_LEFT);
   const camera = new PerspectiveCamera(VIEW_ANGLE, ratio);
-  place(camera, { around, target });
-  const { min, max } = subject.box;
-  let farthest = 0;
-  for (const x of [min.x, max.x]) {
-    for (const y of [min.y, max.y]) {
-      for (const z of [min.z, max.z]) {
-        const at = new Vector3(x, y, z).project(camera);
-        farthest = Math.max(farthest, Math.abs(at.x), Math.abs(at.y));
-      }
-    }
+  // What is near grows faster than what is far away, so the first guess is a little off.
+  for (let i = 0; i < 4; i++) {
+    place(camera, { around, target });
+    const farthest = Math.max(
+      ...[...corners, ...others].flatMap((point) => {
+        const { x, y } = point.clone().project(camera);
+        return [Math.abs(x), Math.abs(y)];
+      }),
+    );
+    const next = (around.radius * farthest) / 0.9;
+    around.radius = MathUtils.clamp(next, distance / 3, distance / 0.5);
   }
-  around.radius = distance / MathUtils.clamp(0.9 / (farthest || 1), 0.6, 3);
   return { around, target };
 }
 

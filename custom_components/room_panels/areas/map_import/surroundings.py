@@ -28,6 +28,8 @@ _SCHEMA = p.Schema(
     {
         p.Required("x"): _NUMBER,
         p.Required("y"): _NUMBER,
+        p.Optional("latitude"): p.All(_NUMBER, p.Range(min=-90, max=90)),
+        p.Optional("longitude"): p.All(_NUMBER, p.Range(min=-180, max=180)),
         p.Required("grids"): p.All(
             [
                 {

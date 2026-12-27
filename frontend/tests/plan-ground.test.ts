@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { sunAt } from "../src/features/house3d/sun";
+import { dayOfSun, sunAt } from "../src/features/house3d/sun";
 import { buildTerrain, cutsOf } from "../src/features/house3d/terrain";
 import type { GroundPoint, House, PlanRoom, Surroundings } from "../src/shared/domain";
 import { contoursOf, groundOf } from "../src/shared/house";
@@ -126,6 +126,12 @@ describe("the sun", () => {
     expect(summer.azimuth).toBeCloseTo(180, -1);
     const winter = sunAt(Date.parse("2026-12-21T11:04:00Z"), ...berlin);
     expect(winter.elevation).toBeCloseTo(14.0, 0);
+  });
+  test("goes its way through a day, low in winter and high in summer", () => {
+    const highest = (day: string): number =>
+      Math.max(...dayOfSun(Date.parse(`${day}T00:00:00+01:00`), ...berlin).map((s) => s.elevation));
+    expect(highest("2026-12-21")).toBeCloseTo(14.0, 0);
+    expect(highest("2026-06-21")).toBeCloseTo(60.9, 0);
   });
   test("rises in the east and sets in the west", () => {
     const sunrise = sunAt(Date.parse("2026-03-20T05:14:00Z"), ...berlin);

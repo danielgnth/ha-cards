@@ -5,7 +5,7 @@
 icon, floor, temperature, humidity) is never copied into the parts that are stored.
 """
 
-from typing import Literal, TypedDict
+from typing import Literal, NotRequired, TypedDict
 
 type PluginKey = Literal[
     "lights", "heating", "openings", "presence", "schedules", "alarm"
@@ -588,6 +588,9 @@ class Surroundings(TypedDict):
     x: float
     y: float
     """Where its middle is on the plot."""
+    latitude: NotRequired[float]
+    """Of the place that was asked about, for the way of the sun."""
+    longitude: NotRequired[float]
     grids: list[GroundGrid]
     """The finest one first."""
     neighbours: list[Neighbour]

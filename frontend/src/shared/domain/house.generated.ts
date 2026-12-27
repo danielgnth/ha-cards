@@ -470,6 +470,9 @@ export interface Surroundings {
   readonly x: number;
   /** Where its middle is on the plot. */
   readonly y: number;
+  /** Of the place that was asked about, for the way of the sun. */
+  readonly latitude?: number;
+  readonly longitude?: number;
   /** The finest one first. */
   readonly grids: readonly GroundGrid[];
   readonly neighbours: readonly Neighbour[];

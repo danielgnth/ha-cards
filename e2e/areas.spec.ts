@@ -113,6 +113,14 @@ test("draws walls, divides them into rooms and places a device before choosing i
     .click();
   await page.screenshot({ path: testInfo.outputPath("editor.png") });
 
+  // Another lamp on the same switch: the light is on the plan already, but can be chosen again.
+  await tool("Device");
+  await click(320, 300);
+  const picker = areas(page).locator("rp-entity-picker");
+  await expect(picker.getByText("In Living Room, already on the plan")).toBeVisible();
+  await picker.getByRole("option", { name: /Ceiling/ }).click();
+  await expect(areas(page).getByText("Switches together with 1 other lamp")).toBeVisible();
+
   // Nothing is stored before saving.
   expect((await snapshot(page)).house["plans"]).toEqual([]);
   await button(page, "Save").click();
@@ -121,7 +129,7 @@ test("draws walls, divides them into rooms and places a device before choosing i
     { rooms: { area: string }[]; items: { entity: string }[] },
   ];
   expect(plan.rooms.map(({ area }) => area).sort()).toEqual(["bedroom", "living_room"]);
-  expect(plan.items.map(({ entity }) => entity)).toEqual(["light.ceiling"]);
+  expect(plan.items.map(({ entity }) => entity)).toEqual(["light.ceiling", "light.ceiling"]);
 
   await open(page);
   await expect(areas(page).locator("rp-floorplan").getByText("Living Room")).toBeVisible();
@@ -562,6 +570,21 @@ test("shapes the ground, and shows it with a sky and the sun of another time", a
   }
   await view.getByRole("slider").fill("720");
   await expect(view.locator(".clock")).toHaveText("12:00");
+
+  // While time goes on, the picture has to go on as well, not only once it stops.
+  await view.locator('input[type="date"]').fill("2026-06-21");
+  const picture = view.locator("rp-house-3d");
+  const noon = await picture.screenshot();
+  await view.getByRole("button", { name: "Let the sun move" }).click();
+  await expect(view.locator(".clock")).toHaveText(/^1[4-9]:/);
+  expect((await picture.screenshot()).equals(noon)).toBe(false);
+  await view.getByRole("button", { name: "Stop" }).click();
+  const path = view.getByRole("button", { name: "Sun path" });
+  await expect(path).toHaveAttribute("aria-pressed", "true");
+  const withPath = await picture.screenshot();
+  await path.click();
+  await expect(path).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(async () => (await picture.screenshot()).equals(withPath)).toBe(false);
   await view.getByRole("button", { name: "Now" }).click();
   await expect(view.getByRole("button", { name: "Now" })).toHaveAttribute("aria-pressed", "true");
 });

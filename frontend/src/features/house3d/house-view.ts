@@ -1,25 +1,41 @@
-import { mdiPause, mdiPlay, mdiWall, mdiWeatherSunny } from "@mdi/js";
+import { mdiPause, mdiPlay, mdiSunAngleOutline, mdiWall, mdiWeatherSunny } from "@mdi/js";
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { type AreasHass, type AreasTexts, areasStyles, haTemperatureUnit } from "#shared/areas-kit";
 import type { AreaInfo, EntityStates, House, Surroundings } from "#shared/domain";
 import { buttonReset } from "#shared/ui";
-import { type SunPlace, sunAt } from "./sun";
+import { dayOfSun, type SunPlace, sunAt } from "./sun";
 import type { Backdrop } from "./terrain";
+
+type Place = readonly [latitude: number, longitude: number];
 
 const BACKDROPS: readonly Backdrop[] = ["studio", "ground", "sky"];
 const BACKDROP_KEY = "rp-areas-backdrop";
+const SUN_PATH_KEY = "rp-areas-sun-path";
 const DAY = 24 * 60;
 /** In minutes of the day for each second. */
 const SPEED = 60;
 
-function loadBackdrop(): Backdrop {
+/** What this browser has chosen before. */
+function recall(key: string): string | null {
   try {
-    const stored = window.localStorage.getItem(BACKDROP_KEY);
-    return BACKDROPS.find((backdrop) => backdrop === stored) ?? "sky";
+    return window.localStorage.getItem(key);
   } catch {
-    return "sky";
+    return null;
   }
+}
+
+function remember(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Then it is only kept for now.
+  }
+}
+
+function loadBackdrop(): Backdrop {
+  const stored = recall(BACKDROP_KEY);
+  return BACKDROPS.find((backdrop) => backdrop === stored) ?? "sky";
 }
 
 const pad = (value: number): string => String(value).padStart(2, "0");
@@ -127,12 +143,14 @@ export class AreasHouseView extends LitElement {
   @property({ attribute: false }) source?: AreasHass | undefined;
   @state() private hasHighWalls = false;
   @state() private backdrop = loadBackdrop();
+  @state() private hasSunPath = recall(SUN_PATH_KEY) !== "false";
   /** In minutes since midnight, or nothing for right now. */
   @state() private minutes?: number | undefined;
   /** Nothing for today. */
   @state() private day?: string | undefined;
   @state() private isPlaying = false;
   private frame = 0;
+  private sunWay?: { readonly key: string; readonly way: readonly SunPlace[] };
   private clock = 0;
 
   override connectedCallback(): void {
@@ -157,12 +175,30 @@ export class AreasHouseView extends LitElement {
     return this.house.plans.some(({ id, building }) => id === this.planId && building !== null);
   }
 
+  /** The one the map was asked about, or else that of Home Assistant. */
+  private get place(): Place | undefined {
+    const { latitude, longitude } =
+      this.surroundings?.latitude === undefined ? (this.source?.config ?? {}) : this.surroundings;
+    return latitude === undefined || longitude === undefined ? undefined : [latitude, longitude];
+  }
+
+  private get midnight(): number {
+    return midnightOf(this.day ?? this.now.day, this.source?.config?.time_zone);
+  }
+
   private get sun(): SunPlace | undefined {
-    const { latitude, longitude } = this.source?.config ?? {};
-    if (latitude === undefined || longitude === undefined) return undefined;
-    if (this.minutes === undefined) return sunAt(Date.now(), latitude, longitude);
-    const midnight = midnightOf(this.day ?? this.now.day, this.source?.config?.time_zone);
-    return sunAt(midnight + this.minutes * 60_000, latitude, longitude);
+    const { place, minutes } = this;
+    if (!place) return undefined;
+    return sunAt(minutes === undefined ? Date.now() : this.midnight + minutes * 60_000, ...place);
+  }
+
+  /** Stays the same all day, as the way of the sun is drawn again whenever it changes. */
+  private get sunDay(): readonly SunPlace[] {
+    const { place, midnight } = this;
+    if (!place) return [];
+    const key = [midnight, ...place].join();
+    if (this.sunWay?.key !== key) this.sunWay = { key, way: dayOfSun(midnight, ...place) };
+    return this.sunWay.way;
   }
 
   protected override render(): TemplateResult {
@@ -177,12 +213,14 @@ export class AreasHouseView extends LitElement {
         .backdrop=${this.backdrop}
         .surroundings=${this.surroundings}
         .sun=${this.sun}
+        .sunDay=${this.sunDay}
+        .hasSunPath=${this.hasSunPath}
         .temperatureUnit=${haTemperatureUnit(this.source)}
         .unavailableText=${texts.ed_3d_unavailable}
       ></rp-house-3d>
       <div class="tools">
         ${isFloor ? this.renderWalls() : this.renderBackdrops()}
-        ${this.source?.config?.latitude === undefined ? nothing : this.renderTime()}
+        ${this.place ? this.renderTime() : nothing}
       </div>
     `;
   }
@@ -209,6 +247,15 @@ export class AreasHouseView extends LitElement {
           `,
         )}
       </span>
+      ${this.backdrop === "sky" && this.place ? this.renderSunPath() : nothing}
+    `;
+  }
+
+  private renderSunPath(): TemplateResult {
+    return html`
+      <button class="chip" aria-pressed=${this.hasSunPath} @click=${this.toggleSunPath}>
+        <rp-icon .path=${mdiSunAngleOutline}></rp-icon>${this.texts.sun_path}
+      </button>
     `;
   }
 
@@ -257,11 +304,12 @@ export class AreasHouseView extends LitElement {
   private chooseBackdrop(event: Event): void {
     const chosen = (event.currentTarget as HTMLElement).dataset["backdrop"] as Backdrop;
     this.backdrop = chosen;
-    try {
-      window.localStorage.setItem(BACKDROP_KEY, chosen);
-    } catch {
-      // Then it is only kept for now.
-    }
+    remember(BACKDROP_KEY, chosen);
+  }
+
+  private toggleSunPath(): void {
+    this.hasSunPath = !this.hasSunPath;
+    remember(SUN_PATH_KEY, String(this.hasSunPath));
   }
 
   private showNow(): void {

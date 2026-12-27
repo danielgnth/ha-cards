@@ -15,11 +15,15 @@ import {
 } from "three";
 import { Look } from "./materials";
 import { Sky } from "./sky";
-import { type Sun, skyOf } from "./sun";
+import { type Sun, type SunPlace, skyOf } from "./sun";
+import { SunPath } from "./sun-path";
 
 const SHADOW_SIZE = 4096;
 /** Without its ceiling, a room must not be as dark as it is under one. */
 const SHADOW_INDOORS = 0.6;
+
+/** Just outside of the plot, in sizes of it. */
+const SUN_AWAY = 1.12;
 
 const NIGHT = { sky: new Color(0x5b6a94), ground: new Color(0x2a2f40), light: 0.85 } as const;
 const DAY = { sky: new Color(0xe6eefa), ground: new Color(0x8f8a80), light: 1.8 } as const;
@@ -31,6 +35,8 @@ const HIGH_SUN = new Color(0xfff6ea);
 export interface Weather {
   readonly sun: Sun;
   readonly hasSky: boolean;
+  /** Whether the sun is drawn over the plot, on its way through the day. */
+  readonly hasSunPath: boolean;
   readonly isIndoors: boolean;
 }
 
@@ -40,6 +46,8 @@ export class World {
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
   private readonly sky = new Sky();
+  private readonly haze = new FogExp2(0xffffff, 1 / 1100);
+  private readonly path = new SunPath();
   private readonly sun = new DirectionalLight();
   private readonly dome = new HemisphereLight();
   private content?: Object3D | undefined;
@@ -57,7 +65,7 @@ export class World {
     this.sun.shadow.normalBias = 0.04;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.radius = 1.6;
-    this.scene.add(this.sky, this.sun, this.sun.target, this.dome);
+    this.scene.add(this.sky, this.path, this.sun, this.sun.target, this.dome);
   }
 
   /** The sharpest look at something from the side. */
@@ -78,7 +86,11 @@ export class World {
   }
 
   /** `reach` is as far as shadows have to go. */
-  light({ sun, hasSky, isIndoors }: Weather, { center, radius }: Sphere, reach: number): void {
+  light(
+    { sun, hasSky, hasSunPath, isIndoors }: Weather,
+    { center, radius }: Sphere,
+    reach: number,
+  ): void {
     const { day, high } = sun;
     const { sky, dome } = this;
     const direction = new Vector3(...sun.direction);
@@ -98,13 +110,21 @@ export class World {
     this.look.glow.value = MathUtils.lerp(1.35, 0.85, day);
     sky.visible = hasSky;
     sky.follow(sun);
-    this.scene.fog = hasSky
-      ? new FogExp2(new Color().setRGB(...skyOf(sun).haze, SRGBColorSpace), 1 / 1100)
-      : null;
+    this.path.visible = hasSky && hasSunPath;
+    this.path.follow(sun);
+    this.haze.color.setRGB(...skyOf(sun).haze, SRGBColorSpace);
+    this.scene.fog = hasSky ? this.haze : null;
     this.castShadows();
   }
 
+  /** Draws the way of the sun through a day. Returns what has to be in the picture. */
+  followSun(day: readonly SunPlace[], north: number, { center, radius }: Sphere): Vector3[] {
+    return this.path.draw(day, north, new Vector3(center.x, 0, center.z), radius * SUN_AWAY);
+  }
+
   draw(camera: PerspectiveCamera, width: number, height: number): void {
+    const { place } = this.path;
+    this.sky.glowTowards(place?.sub(camera.position).normalize());
     const density = Math.min(2, devicePixelRatio);
     const { renderer } = this;
     if (renderer.getPixelRatio() !== density) renderer.setPixelRatio(density);
@@ -117,6 +137,7 @@ export class World {
   /** Frees everything. Browsers only allow a few of these at a time. */
   dispose(): void {
     this.sky.dispose();
+    this.path.dispose();
     this.look.dispose();
     this.sun.dispose();
     this.renderer.dispose();

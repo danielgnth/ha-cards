@@ -213,6 +213,8 @@ export class MapImport extends LitElement {
   @property({ attribute: false }) longitude?: number | undefined;
   @property({ attribute: false }) texts!: AreasTexts;
   @state() private place?: string;
+  /** Where the survey is, as the text may have changed since. */
+  private surveyed?: readonly [latitude: number, longitude: number];
   @state() private survey?: Survey | undefined;
   @state() private choices: readonly MapChoice[] = [];
   @state() private isLoading = false;
@@ -411,6 +413,7 @@ export class MapImport extends LitElement {
     this.problem = "";
     try {
       this.survey = await gateway.surveyPlace(...place);
+      this.surveyed = place;
       this.choices = [];
       const home = this.survey.buildings.find((b) => sizeOfSurveyed(b, b.base).area > LIVED_IN);
       if (home) this.choices = [this.guess(home, this.survey)];
@@ -488,11 +491,16 @@ export class MapImport extends LitElement {
       outdoors: texts.view_outdoors,
     };
     const own = choices.map(({ surveyed }) => surveyed);
-    const detail = this.isKept
+    const drawn = this.isKept
       ? surroundFromMap(house, survey, own, names)
       : drawFromMap(house, survey, choices, names, this.floors);
-    if (!detail) this.problem = texts.map_unclosed;
-    else this.dispatchEvent(new CustomEvent<MapResult>("map-apply", { detail }));
+    if (!drawn || !this.surveyed) {
+      this.problem = texts.map_unclosed;
+      return;
+    }
+    const [latitude, longitude] = this.surveyed;
+    const detail = { ...drawn, surroundings: { ...drawn.surroundings, latitude, longitude } };
+    this.dispatchEvent(new CustomEvent<MapResult>("map-apply", { detail }));
   }
 
   private forget(): void {

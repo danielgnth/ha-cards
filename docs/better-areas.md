@@ -114,6 +114,9 @@ icons are elements of the page on top, so they look and work as they do on the f
 | `materials.ts`  | The standard material with two additions: walls that get out of the way, and light of lamps  |
 | `building.ts` … | Walls, roofs, furniture and ground as triangles (`shapes.ts`), without anything of a browser |
 
+Several lamps may have the same entity, as they are often on one switch. It is only one light in the lists of an area, and
+belongs to every area that has one of its lamps.
+
 Lamps are no lights of three.js. Each plan has a picture of its light from above (`light-map.ts`), so walls keep it in, and
 any number of lamps costs the same.
 
@@ -134,6 +137,11 @@ the ground, walls go down to it, and cellars look out where it is low enough.
 
 Seen from outside, the house stands in a **studio**, on **plain** ground that fades away, or under a **sky**. Each browser
 remembers that. The sun can be moved through any day of the year (`features/house3d/sun.ts`).
+
+Where the sun stands follows from the date and the place of the house: the one the map was asked about, or else that of Home
+Assistant (`Surroundings.latitude`). Whoever looks down at a house never sees the real sun, so under a sky it is drawn on
+its way over the plot (`sun-path.ts`), in the right direction from the middle. Without that, it is in the sky where it
+really is.
 
 ### From a map
 

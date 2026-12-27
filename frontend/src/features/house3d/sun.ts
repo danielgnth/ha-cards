@@ -80,6 +80,16 @@ export function sunAt(time: number, latitude: number, longitude: number): SunPla
   return { azimuth: (azimuth + 360) % 360, elevation };
 }
 
+const STEPS_PER_HOUR = 6;
+
+/** Where the sun is throughout the day that begins at `midnight`. */
+export function dayOfSun(midnight: number, latitude: number, longitude: number): SunPlace[] {
+  const step = 3_600_000 / STEPS_PER_HOUR;
+  return Array.from({ length: 24 * STEPS_PER_HOUR + 1 }, (_, i) =>
+    sunAt(midnight + i * step, latitude, longitude),
+  );
+}
+
 const NIGHT = { above: [0.015, 0.025, 0.06], haze: [0.05, 0.07, 0.12] } as const;
 const DUSK = { above: [0.16, 0.22, 0.42], haze: [0.6, 0.5, 0.47] } as const;
 const NOON = { above: [0.24, 0.45, 0.78], haze: [0.74, 0.83, 0.9] } as const;
