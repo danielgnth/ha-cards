@@ -655,6 +655,27 @@ test("places stairs freely, cuts an opening above them, and a chimney goes throu
   await expect(areas(page).locator("rp-house-3d canvas")).toBeVisible();
 });
 
+test("places a display on the wall, and opens what it shows", async ({ page }, testInfo) => {
+  await open(page);
+  await button(page, "Edit").click();
+  const canvas = areas(page).locator("rp-plan-canvas");
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error("Not visible");
+  await areas(page).locator('[data-tool="device"]').click();
+  await areas(page).getByRole("button", { name: "Panel", exact: true }).click();
+  await page.mouse.click(box.x + box.width * 0.35, box.y + box.height * 0.35);
+  await areas(page).getByLabel("What does it show?").selectOption("Hallway");
+  await expect(canvas.locator(".item-circle.selected")).not.toHaveClass(/unbound/);
+  await page.screenshot({ path: testInfo.outputPath("panel.png") });
+  await button(page, "Save").click();
+  await expect(areas(page).getByText("Unsaved changes")).toHaveCount(0);
+  await button(page, "Done").click();
+  await areas(page).locator("rp-floorplan").getByRole("button", { name: "Hallway" }).click();
+  const link = areas(page).getByRole("link", { name: "Open panel" });
+  await expect(link).toHaveAttribute("href", "/wall/hallway");
+  await page.screenshot({ path: testInfo.outputPath("opened.png") });
+});
+
 test("turns the grid so that a house lies straight on it", async ({ page }, testInfo) => {
   await open(page);
   const { house } = await snapshot(page);

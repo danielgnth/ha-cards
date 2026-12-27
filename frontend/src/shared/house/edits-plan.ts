@@ -510,8 +510,9 @@ export function duplicatePlanItem(
   const plan = house.plans.find((p) => p.id === planId);
   const src = plan?.items.find((i) => i.id === itemId);
   if (!plan || !src) return null;
+  const { panel: _, ...rest } = src;
   const copy: PlanItem = {
-    ...src,
+    ...rest,
     id: makeId("item"),
     // Several lamps are often on the same switch. Of everything else, there is only one.
     entity: src.kind === "light" ? src.entity : null,

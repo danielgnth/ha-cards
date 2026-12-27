@@ -246,6 +246,10 @@ class Client:
         data = {"name": "Front door", "file_path": str(picture)}
         self.request(f"{flows}/{flow['flow_id']}", data)
 
+    def add_display(self) -> None:
+        """Add a wall display that is not there, see `dev/shelly`."""
+        self.request("/api/config/config_entries/flow", {"handler": "shelly"})
+
     def add_rooms(self, dev_server: str | None) -> None:
         """Add the integration and its rooms."""
         flows = "/api/config/config_entries"
@@ -541,10 +545,16 @@ def main() -> None:
     shutil.copy(picture, config / "www" / "camera.jpg")
     components = config / "custom_components"
     if not components.exists():
-        components.symlink_to(ROOT / "custom_components", target_is_directory=True)
+        components.mkdir()
+        for source in (
+            ROOT / "custom_components" / "room_panels",
+            ROOT / "dev" / "shelly",
+        ):
+            (components / source.name).symlink_to(source, target_is_directory=True)
 
-    command = [sys.executable, "-m", "homeassistant", "-c", str(config)]
-    process = subprocess.Popen(command)  # noqa: S603
+    command = [sys.executable, "-m", "homeassistant", "-c", str(config.resolve())]
+    # Started from here, it would take the integrations of this folder instead.
+    process = subprocess.Popen(command, cwd=config)  # noqa: S603
     signal.signal(signal.SIGTERM, lambda *_: process.terminate())
     try:
         client = Client(f"http://127.0.0.1:{arguments.port}")
@@ -553,6 +563,7 @@ def main() -> None:
             client.onboard()
             client.wait_until_running()
             client.add_camera((config / "www" / "camera.jpg").resolve())
+            client.add_display()
             client.add_rooms(arguments.dev_server)
             client.add_house()
             marker.write_text(SETUP_DONE)

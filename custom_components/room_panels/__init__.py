@@ -31,6 +31,7 @@ from .rooms.store import (
     load_rooms,
     stored_defaults,
 )
+from .screens.keeper import DATA_SCREENS, ScreenKeeper
 
 LAYOUT_VERSION = 2
 PLATFORMS = (Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH)
@@ -45,6 +46,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_register_areas(hass)
     hass.data[DATA_REGISTRY] = RoomRegistry(hass)
     hass.data[DATA_PAIRING] = DisplayPairing(hass)
+    hass.data[DATA_SCREENS] = ScreenKeeper(hass)
     hass.data[DATA_NOTIFICATIONS] = NotificationCenter(hass)
     if await hass.async_add_executor_job(ASSET_DIRECTORY.is_dir):
         await hass.http.async_register_static_paths(
@@ -85,6 +87,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     registry = hass.data[DATA_REGISTRY]
     registry.async_load(rooms, assets, stored_defaults(entry)["language"])
     entry.async_on_unload(registry.async_unload)
+
+    screens = hass.data[DATA_SCREENS]
+    screens.async_start(rooms)
+    entry.async_on_unload(screens.async_stop)
 
     hass.data[DATA_NOTIFICATIONS].async_retain_rooms([room.slug for room in rooms])
     reminders = Reminders(hass, rooms)

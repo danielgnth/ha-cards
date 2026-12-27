@@ -53,6 +53,12 @@ test("a room follows the global settings group by group", () => {
     climate_presets: [],
     links: ["garden"],
     tab_names: true,
+    screen_notifications: true,
+    screen_approach: true,
+    screen_away: false,
+    screen_night: false,
+    screen_night_from: "22:00",
+    screen_night_until: "06:00",
   };
   const config = { icon: "mdi:desk", links: [] };
   // No tabs is a choice too.

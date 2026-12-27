@@ -197,6 +197,27 @@ describe("badges", () => {
     expect(badges.some(({ name }) => name === "light.bedroom")).toBe(false);
   });
 
+  it("shows displays on the wall with the name of what they show", () => {
+    const ground = plan("ground");
+    const panels = [{ slug: "hall", name: "Hallway" }];
+    const items: PlanItem[] = [
+      { id: "p1", kind: "panel", entity: null, panel: "hall", x: 1, y: 1 },
+      { id: "p2", kind: "panel", entity: null, x: 2, y: 1 },
+    ];
+    const badges = badgesOf(
+      sampleHouse,
+      areas,
+      states,
+      { ...ground, items },
+      "°C",
+      undefined,
+      panels,
+    );
+    expect(badges.filter(({ kind }) => kind === "item").map(({ name }) => name)).toEqual([
+      "Hallway",
+    ]);
+  });
+
   it("only shows what is outdoors from outside", () => {
     const names = badgesOf(sampleHouse, areas, states, undefined, "°C").map(({ name }) => name);
     expect(names).toContain("light.terrace");

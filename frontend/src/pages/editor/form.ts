@@ -7,6 +7,7 @@ import {
   type DraftSection,
   type RoomConfig,
   type RoomDraft,
+  type Screen,
   type SharedConfig,
   type Sources,
 } from "./protocol.generated";
@@ -47,6 +48,11 @@ export class EditorForm extends LitElement {
       ha-card > ha-button {
         align-self: flex-start;
       }
+      .buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
       header {
         display: flex;
         flex-wrap: wrap;
@@ -70,6 +76,8 @@ export class EditorForm extends LitElement {
   ];
 
   @property({ attribute: false }) sources!: Sources;
+  /** Displays that Home Assistant can turn on and off. */
+  @property({ attribute: false }) screens: readonly Screen[] = [];
   @property({ attribute: false }) hass!: Hass;
   @property({ attribute: false }) texts!: EditorTexts;
   @property({ attribute: false }) draft!: RoomDraft;
@@ -113,6 +121,7 @@ export class EditorForm extends LitElement {
         <ha-card>${this.renderShared("climate_presets", true)}</ha-card>
         <ha-card>${this.renderShared("tabs", true)}</ha-card>
         ${this.renderNotifications()}
+        ${this.renderScreens()}
       </details>`;
   }
 
@@ -185,6 +194,56 @@ export class EditorForm extends LitElement {
         }
       </ha-card>
     `;
+  }
+
+  private renderScreens(): TemplateResult {
+    const { texts } = this;
+    const linked = this.draft.config.screens ?? [];
+    const known = new Set(this.screens.map(({ id }) => id));
+    const options = [
+      ...this.screens.map(({ id, name }) => ({ value: id, label: name })),
+      ...linked
+        .filter((id) => !known.has(id))
+        .map((id) => ({ value: id, label: texts.screen_missing })),
+    ];
+    if (options.length === 0) {
+      return html`<ha-card data-card="screens">
+        <h2>${texts.wall_display}</h2>
+        <p>${texts.screens_none}</p>
+      </ha-card>`;
+    }
+    const select = { select: { mode: "dropdown", multiple: true, options } };
+    return html`
+      <ha-card data-card="screens">
+        <h2>${texts.wall_display}</h2>
+        ${this.renderFields([field("screens", select)])}
+        ${linked.length > 0 ? this.renderLinked() : html`<p>${texts.screens_help}</p>`}
+      </ha-card>
+    `;
+  }
+
+  private renderLinked(): TemplateResult {
+    const { texts } = this;
+    return html`
+      <div class="buttons">
+        <ha-button appearance="plain" data-button="turn_on" @click=${this.switchScreens}>
+          ${texts.screen_test_on}
+        </ha-button>
+        <ha-button appearance="plain" data-button="turn_off" @click=${this.switchScreens}>
+          ${texts.screen_test_off}
+        </ha-button>
+      </div>
+      ${this.renderShared("screen")}
+    `;
+  }
+
+  private switchScreens(event: Event): void {
+    const button = (event.currentTarget as HTMLElement).dataset["button"] as "turn_on" | "turn_off";
+    const linked = this.draft.config.screens ?? [];
+    const detail = this.screens
+      .filter(({ id }) => linked.includes(id))
+      .map((screen) => screen[button]);
+    this.dispatchEvent(new CustomEvent("screen-switch", { detail }));
   }
 
   private renderShared(group: Group, isCard = false): TemplateResult {

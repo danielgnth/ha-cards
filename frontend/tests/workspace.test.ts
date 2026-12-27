@@ -23,6 +23,7 @@ async function open(overrides: Partial<EditorGateway> = {}) {
   const stored = [room("bath", "Bath"), room("garden", "Garden")];
   const snapshot = (): EditorSnapshot => ({
     sources: { areas: [], plans: [] },
+    screens: [],
     rooms: [...stored],
     defaults: { clock: false },
   });
@@ -104,6 +105,7 @@ test("a second click on save does nothing", async () => {
 test("a refused save can be tried again", async () => {
   const stored = {
     sources: { areas: [], plans: [] },
+    screens: [],
     rooms: [room("bath", "Garden")],
     defaults: {},
     slug: "bath",
@@ -129,6 +131,7 @@ test("two rooms can be saved at a time", async () => {
   const { defaults } = snapshot();
   answers[0]?.resolve({
     sources: { areas: [], plans: [] },
+    screens: [],
     rooms: [room("bath", "Bathroom")],
     defaults,
     slug: "bath",
@@ -136,7 +139,13 @@ test("two rooms can be saved at a time", async () => {
   await first;
   expect([workspace.isChanged("bath"), workspace.isChanged("garden")]).toEqual([false, true]);
   const both = [room("bath", "Bathroom"), room("garden", "Yard")];
-  answers[1]?.resolve({ sources: { areas: [], plans: [] }, rooms: both, defaults, slug: "garden" });
+  answers[1]?.resolve({
+    sources: { areas: [], plans: [] },
+    screens: [],
+    rooms: both,
+    defaults,
+    slug: "garden",
+  });
   await second;
   expect(workspace.saved).toEqual(both);
   expect(workspace.hasChanges).toBe(false);

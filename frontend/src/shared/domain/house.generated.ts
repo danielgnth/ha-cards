@@ -31,8 +31,8 @@ export type RailingKind = "bars" | "glass" | "solid" | "none";
 
 export type FloorKind = "stone" | "wood" | "tiles";
 
-/** Presence is a radar (mmWave), which also notices somebody who sits still. Bluetooth listens for watches and phones. A device is anything else that can be switched. */
-export type ItemKind = "light" | "motion" | "presence" | "bluetooth" | "thermostat" | "sensor" | "camera" | "device";
+/** Presence is a radar (mmWave), which also notices somebody who sits still. Bluetooth listens for watches and phones. A device is anything else that can be switched. A panel is a display that shows a room of Room Panels, so it has no entity. */
+export type ItemKind = "light" | "motion" | "presence" | "bluetooth" | "thermostat" | "sensor" | "camera" | "device" | "panel";
 
 export type ObjectKind = "sofa" | "armchair" | "table" | "round_table" | "chair" | "desk" | "bed" | "wardrobe" | "shelf" | "tv" | "rug" | "plant" | "fireplace" | "piano" | "counter" | "stove" | "sink" | "fridge" | "bathtub" | "shower" | "toilet" | "washbasin" | "washer" | "stairs" | "quarter_stairs" | "half_stairs" | "curved_stairs" | "spiral_stairs" | "chimney" | "tree" | "conifer" | "bush" | "car" | "bicycle" | "garden_table" | "lounger" | "parasol" | "grill" | "hot_tub" | "trampoline" | "sandpit" | "swing" | "bin" | "charger" | "post";
 
@@ -246,6 +246,8 @@ export interface PlanItem extends _PlanItem {
   /** In metres above the floor. */
   readonly height?: number;
   readonly targets?: readonly ItemTarget[];
+  /** What a panel shows. It can be gone by now. */
+  readonly panel?: string;
 }
 
 interface _PlanObject {

@@ -43,6 +43,7 @@ import type {
   OpeningKind,
   Plan,
   PlanItem,
+  RoomSummary,
   ScheduleKind,
 } from "#shared/domain";
 import {
@@ -59,6 +60,7 @@ import {
   updatePlanItem,
 } from "#shared/house";
 import { buttonReset } from "#shared/ui";
+import { renderDisplayDetail } from "./detail-panel-display";
 import {
   type DetailItemCallbacks,
   formatOpeningSummary,
@@ -134,6 +136,8 @@ export class AreasDetailPanel extends LitElement {
   @property({ attribute: false }) house!: House;
   @property({ attribute: false }) areas: readonly AreaInfo[] = [];
   @property({ attribute: false }) states: EntityStates = new Map();
+  /** What displays on the walls can show. */
+  @property({ attribute: false }) panels: readonly RoomSummary[] = [];
   @property({ attribute: false }) planId = "";
   @property({ attribute: false }) selected!: FloorplanSelection;
   @property({ attribute: false }) texts!: AreasTexts;
@@ -212,6 +216,16 @@ export class AreasDetailPanel extends LitElement {
     }
     const found = this.selectedPlanItem();
     if (!found) return nothing;
+    if (found.item.kind === "panel") {
+      return renderDisplayDetail(
+        found.plan,
+        this.areas,
+        found.item,
+        this.panels,
+        this.texts,
+        this.itemCallbacks,
+      );
+    }
     return renderItemDetail(
       this.house,
       found.plan,

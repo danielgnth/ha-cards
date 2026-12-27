@@ -76,6 +76,12 @@ SHARED_FIELDS: dict[str, Any] = {
     "announce": cv.boolean,
     "announce_volume": _number(0, 100),
     "tts_engine": cv.entity_domain("tts"),
+    "screen_notifications": cv.boolean,
+    "screen_approach": cv.boolean,
+    "screen_away": cv.boolean,
+    "screen_night": cv.boolean,
+    "screen_night_from": _TIME,
+    "screen_night_until": _TIME,
 }
 
 ROOM_FIELDS: dict[str, Any] = {
@@ -86,6 +92,7 @@ ROOM_FIELDS: dict[str, Any] = {
     "icon": cv.icon,
     "show_in_sidebar": cv.boolean,
     "media_player": cv.entity_domain("media_player"),
+    "screens": [cv.string],
 }
 SECTION_FIELDS: dict[str, Any] = {
     "areas": [cv.string],

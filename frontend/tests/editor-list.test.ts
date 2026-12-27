@@ -140,7 +140,11 @@ test("a form only tells what changed, not what it was shown", async () => {
 });
 
 test("the global settings show every group", async () => {
-  const element = await mount("rp-editor-global", { defaults: {} as Defaults, rooms: [] });
+  const element = await mount("rp-editor-global", {
+    defaults: {} as Defaults,
+    rooms: [],
+    hasScreens: true,
+  });
   const groups = [...(element.shadowRoot?.querySelectorAll("rp-editor-shared") ?? [])];
   const layout = inside(element, "rp-editor-layout");
   const drawn = [...(layout.shadowRoot?.querySelectorAll<HTMLElement>("[data-field]") ?? [])];
@@ -183,6 +187,29 @@ test("a room has a layout of its own only if it wants to", async () => {
   form.draft = { ...draft, config: {} };
   await form.updateComplete;
   expect(card().querySelector("rp-editor-layout")).toBeNull();
+});
+
+test("a panel is linked to the displays that show it", async () => {
+  const draft: RoomDraft = { slug: "a", name: "A", config: {} };
+  const form = await mount("rp-editor-form", {
+    draft,
+    defaults: DEFAULTS.SharedConfig as Defaults,
+    sources: { areas: [], plans: [] },
+  });
+  const card = () => inside(form, '.panel-options [data-card="screens"]');
+  expect(card().textContent).toContain("Add yours with the Shelly integration");
+  form.screens = [{ id: "d1", name: "Hall", turn_on: "button.on", turn_off: "button.off" }];
+  await form.updateComplete;
+  expect(card().querySelector("[data-button]")).toBeNull();
+  expect(card().querySelector('[data-group="screen"]')).toBeNull();
+
+  // One of them was removed from Home Assistant meanwhile.
+  form.draft = { ...draft, config: { screens: ["d1", "gone"] } };
+  await form.updateComplete;
+  expect(card().querySelector('[data-group="screen"]')).not.toBeNull();
+  const pressed = record<string[]>(form, "screen-switch");
+  card().querySelector<HTMLElement>('[data-button="turn_off"]')?.click();
+  expect(pressed).toEqual([["button.off"]]);
 });
 
 test("the drawing changes one setting", async () => {

@@ -445,7 +445,7 @@ export function renderItemsLayer(ctx: CanvasRenderContext): SVGTemplateResult {
     <g class="items-layer">
       ${(plan.items ?? []).map((item) => {
         const selected = selection?.kind === "item" && selection.id === item.id;
-        const unbound = !item.entity;
+        const unbound = !item.entity && !item.panel;
         const dots = item.kind === "presence" ? resolveRadarTargets(item, states) : [];
         const path = itemIconPath(item.kind, undefined, item.entity, item.shape);
         return svg`

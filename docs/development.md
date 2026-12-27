@@ -180,8 +180,16 @@ arrives, it opens as a modal of its own on top of that. `shared/ui/modals.ts` co
 
 Home Assistant cannot play anything on a Shelly's speaker: its media player only takes numbers of files
 stored there. So `speech.py` sends the address of the speech, and `Speaker` plays it on the wall page.
-Its volume is a share of what the display is set to, which a page can neither read nor change.
+Its volume is a share of what the display is set to, which a page can neither read nor change. For a linked
+display, `screens/loudness.py` sets the volume itself and restores it later, and the page plays at 100 %.
 WebViews only allow that for an element that a touch has started once.
+
+### Screens
+
+`screens/devices.py` finds the displays that the Shelly integration knows, and `RoomConfig.screens` links their devices to a
+room. `ScreenKeeper` in `screens/keeper.py` presses the buttons that this integration has for the screen. Nobody can
+ask a display whether its screen is on, so it only knows what it said last, and says it again when somebody comes near
+or something is shown. `dev/shelly` stands in for the integration in the development home and the browser tests.
 
 ### Losing the connection
 
@@ -281,6 +289,7 @@ package. import-linter enforces that each one only uses those below it (`pyproje
 editor/          commands of the editor
 displays/        pages, dashboards, login and commands of displays
 notifications/   what displays tell, and what causes it
+screens/         turns the screens of linked displays on and off, and sets their volume
 rooms/           how rooms are stored, what they show, what displays get of them
 areas/           Better Areas
   schedules/       what applies when, and carrying it out

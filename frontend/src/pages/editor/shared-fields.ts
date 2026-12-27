@@ -45,6 +45,11 @@ export class EditorShared extends LitElement {
       h3 {
         flex: 1;
       }
+      .times {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
     `,
   ];
 
@@ -109,6 +114,8 @@ export class EditorShared extends LitElement {
         `;
       case "notifications":
         return this.renderNotifications();
+      case "screen":
+        return this.renderScreen();
     }
   }
 
@@ -172,6 +179,29 @@ export class EditorShared extends LitElement {
           : nothing
       }
       <p>${texts.notifications_help}</p>
+    `;
+  }
+
+  private renderScreen(): TemplateResult {
+    const time = { time: { no_second: true } };
+    const switches = [
+      "screen_notifications",
+      "screen_approach",
+      "screen_away",
+      "screen_night",
+    ] as const;
+    // One form for each, as those of Home Assistant are far apart within one.
+    return html`
+      <div>${switches.map((name) => this.renderFields([switchField(name)]))}</div>
+      ${
+        this.config.screen_night
+          ? html`<div class="times">
+              ${this.renderFields([field("screen_night_from", time, "start")])}
+              ${this.renderFields([field("screen_night_until", time, "end")])}
+            </div>`
+          : nothing
+      }
+      <p>${this.texts.screen_help}</p>
     `;
   }
 

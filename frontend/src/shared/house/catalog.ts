@@ -111,6 +111,7 @@ export const ITEM_SIZES: Readonly<Record<ItemKind, ItemSize>> = {
   sensor: { height: 1.5 },
   camera: { reach: 8, angle: 90, height: 2.5 },
   device: { height: 1 },
+  panel: { height: 1.4 },
 };
 
 /** The parts of the garden, in the order in which they lie on top of each other. */

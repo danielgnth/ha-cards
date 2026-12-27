@@ -34,6 +34,7 @@ import {
   mdiSofa,
   mdiStairs,
   mdiStringLights,
+  mdiTabletDashboard,
   mdiThermostat,
   mdiToilet,
   mdiTree,
@@ -119,6 +120,8 @@ export function itemIconPath(
       return mdiCctv;
     case "device":
       return mdiDevices;
+    case "panel":
+      return mdiTabletDashboard;
   }
 }
 

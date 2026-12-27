@@ -253,6 +253,7 @@ export class RoomPanelsEditor extends LitElement {
         .texts=${texts}
         .defaults=${defaults}
         .rooms=${saved}
+        .hasScreens=${this.workspace.screens.length > 0}
         @defaults-changed=${this.changeDefaults}
       ></rp-editor-global>`;
     }
@@ -266,6 +267,8 @@ export class RoomPanelsEditor extends LitElement {
         .others=${saved.filter((room) => room.slug !== draft.slug)}
         @draft-changed=${this.change}
         .sources=${this.workspace.sources}
+        .screens=${this.workspace.screens}
+        @screen-switch=${this.switchScreens}
         @notification-test=${this.testNotification}
       ></rp-editor-form>`,
     )}`;
@@ -399,6 +402,10 @@ export class RoomPanelsEditor extends LitElement {
       await this.editorGateway.notify(slug, draft.name, texts.notification_test_message);
       this.notice = { type: "success", text: texts.notification_test_sent };
     });
+  }
+
+  private switchScreens({ detail }: CustomEvent<readonly string[]>): void {
+    void this.attempt(() => this.editorGateway.press(detail));
   }
 
   private async deleteRoom(): Promise<void> {

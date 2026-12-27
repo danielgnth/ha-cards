@@ -11,6 +11,7 @@ from custom_components.room_panels.const import DOMAIN, SIGNAL_NOTIFICATIONS_CHA
 from custom_components.room_panels.rooms.models import RoomConfig
 from custom_components.room_panels.rooms.protocol import PanelNotification
 from custom_components.room_panels.rooms.registry import DATA_REGISTRY
+from custom_components.room_panels.screens.keeper import DATA_SCREENS
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
@@ -37,6 +38,8 @@ class Notification:
     """Its picture is shown, and a tap opens the video."""
     about: str | None = None
     """The entity that it reveals something of. Only shown to who may read that."""
+    is_urgent: bool = True
+    """Whether it turns on a screen that is off at night."""
 
 
 @dataclass(slots=True)
@@ -88,6 +91,13 @@ class NotificationCenter:
         icons = await self._hass.data[DATA_REGISTRY].icons.async_resolve(
             notification.icon for _, notification in notices
         )
+        screens = self._hass.data[DATA_SCREENS]
+        speaking = [
+            room for room, _ in notices if (room.announce if speak is None else speak)
+        ]
+        raised = await screens.async_raise_voices(
+            room for room in speaking if not room.media_player
+        )
         spoken_on: set[str] = set()
         for room, notification in notices:
             key = (room.slug, notification.id)
@@ -97,9 +107,7 @@ class NotificationCenter:
                 self._occasions[key] = occasion
             audio = None
             # Rooms can share a player.
-            if (room.announce if speak is None else speak) and (
-                room.media_player not in spoken_on
-            ):
+            if room in speaking and room.media_player not in spoken_on:
                 audio = async_speak(self._hass, room, notification.speech)
                 if room.media_player:
                     spoken_on.add(room.media_player)
@@ -109,11 +117,12 @@ class NotificationCenter:
                     notification,
                     icon=icons.get(notification.icon),
                     audio=audio,
-                    volume=room.announce_volume,
+                    volume=100 if room.slug in raised else room.announce_volume,
                     shown_at=monotonic(),
                 ),
                 duration,
             )
+            screens.async_wake(room, is_urgent=notification.is_urgent)
 
     @callback
     def _show(self, slug: str, shown: _Shown, duration: float | None) -> None:
@@ -125,11 +134,17 @@ class NotificationCenter:
             def expire(_now: datetime) -> None:
                 # Not what waits to take its place.
                 del self._shown[slug][notification_id]
-                async_dispatcher_send(self._hass, SIGNAL_NOTIFICATIONS_CHANGED, slug)
+                self._tell(slug)
 
             shown.cancel = async_call_later(self._hass, duration, expire)
         self._shown.setdefault(slug, {})[notification_id] = shown
+        self._tell(slug)
+
+    @callback
+    def _tell(self, slug: str) -> None:
         async_dispatcher_send(self._hass, SIGNAL_NOTIFICATIONS_CHANGED, slug)
+        if not self._shown.get(slug):
+            self._hass.data[DATA_SCREENS].async_rest(slug)
 
     @callback
     def async_dismiss(
@@ -139,7 +154,7 @@ class NotificationCenter:
         everywhere = {*self._shown, *(slug for slug, _ in self._pending)}
         for slug in everywhere if slugs is None else slugs:
             if self._remove(slug, notification_id):
-                async_dispatcher_send(self._hass, SIGNAL_NOTIFICATIONS_CHANGED, slug)
+                self._tell(slug)
 
     @callback
     def async_shown(self) -> list[tuple[str, str]]:

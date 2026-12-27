@@ -167,9 +167,18 @@ class SharedConfig(TypedDict, total=False):
     announce: bool
     """Also speaks notifications."""
     announce_volume: int
-    """In percent of what the display is set to. Other players have their own."""
+    """In percent of what the display is set to, or of all it can do if it is linked.
+    Other players have their own."""
     tts_engine: str
     """Without it, the integration chooses one."""
+    screen_notifications: bool
+    """Notifications turn on the screen of a linked display."""
+    screen_approach: bool
+    screen_away: bool
+    """Off while nobody is at home."""
+    screen_night: bool
+    screen_night_from: str
+    screen_night_until: str
 
 
 SHARED_GROUPS: Final = {
@@ -186,6 +195,14 @@ SHARED_GROUPS: Final = {
         "announce",
         "announce_volume",
         "tts_engine",
+    ),
+    "screen": (
+        "screen_notifications",
+        "screen_approach",
+        "screen_away",
+        "screen_night",
+        "screen_night_from",
+        "screen_night_until",
     ),
 }
 """A room follows the global settings group by group, or has all of one itself."""
@@ -205,6 +222,9 @@ class RoomConfig(SharedConfig, total=False):
     """Exclusions remembered when adopting an area from a migrated room."""
     media_player: str
     """Speaks notifications instead of the display itself."""
+    screens: list[str]
+    """The devices of displays that show this room, so that Home Assistant can turn
+    their screen on and off."""
 
 
 class RoomDraft(TypedDict):
@@ -216,12 +236,22 @@ class RoomDraft(TypedDict):
     config: RoomConfig
 
 
+class Screen(TypedDict):
+    """A display whose screen Home Assistant can control."""
+
+    id: str
+    name: str
+    turn_on: str
+    turn_off: str
+
+
 class EditorSnapshot(TypedDict):
     """Everything that is stored. The answer to each change, so nobody has to ask."""
 
     sources: Sources
     rooms: list[RoomDraft]
     defaults: SharedConfig
+    screens: list[Screen]
 
 
 class SavedRoom(EditorSnapshot):

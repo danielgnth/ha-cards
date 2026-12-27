@@ -12,6 +12,7 @@ import type {
   PlanItem,
   PlanObject,
   Roof,
+  RoomSummary,
   Surroundings,
 } from "#shared/domain";
 import {
@@ -149,6 +150,8 @@ export class AreasPlanEditor extends LitElement {
   @property({ attribute: false }) house!: House;
   @property({ attribute: false }) areas: readonly AreaInfo[] = [];
   @property({ attribute: false }) floors: readonly FloorInfo[] = [];
+  /** What displays on the walls can show. */
+  @property({ attribute: false }) panels: readonly RoomSummary[] = [];
   @property({ attribute: false }) states: EntityStates = new Map();
   @property({ attribute: false }) planId = "";
   /** The building whose roof is open instead of a floor. */
@@ -657,6 +660,7 @@ export class AreasPlanEditor extends LitElement {
         </div>
 
         <rp-editor-inspector
+          .panels=${this.panels}
           .house=${this.house}
           .areas=${this.areas}
           .floors=${this.floors}

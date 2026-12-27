@@ -167,10 +167,18 @@ export interface SharedConfig {
   readonly doorbells?: readonly DraftDoorbell[];
   /** Also speaks notifications. */
   readonly announce?: boolean;
-  /** In percent of what the display is set to. Other players have their own. */
+  /** In percent of what the display is set to, or of all it can do if it is linked. Other players have their own. */
   readonly announce_volume?: number;
   /** Without it, the integration chooses one. */
   readonly tts_engine?: string;
+  /** Notifications turn on the screen of a linked display. */
+  readonly screen_notifications?: boolean;
+  readonly screen_approach?: boolean;
+  /** Off while nobody is at home. */
+  readonly screen_away?: boolean;
+  readonly screen_night?: boolean;
+  readonly screen_night_from?: string;
+  readonly screen_night_until?: string;
 }
 
 /** A room follows the global settings group by group, or has all of one itself. */
@@ -182,6 +190,7 @@ export const SHARED_GROUPS = {
   climate_presets: ["climate_presets"],
   tabs: ["links", "tab_names"],
   notifications: ["openings_after", "openings_ignored", "doorbells", "announce", "announce_volume", "tts_engine"],
+  screen: ["screen_notifications", "screen_approach", "screen_away", "screen_night", "screen_night_from", "screen_night_until"],
 } as const;
 
 /** A room before the integration resolves it into what displays receive. */
@@ -197,6 +206,8 @@ export interface RoomConfig extends SharedConfig {
   readonly ignored?: readonly string[];
   /** Speaks notifications instead of the display itself. */
   readonly media_player?: string;
+  /** The devices of displays that show this room, so that Home Assistant can turn their screen on and off. */
+  readonly screens?: readonly string[];
 }
 
 /** A room in the editor. */
@@ -207,11 +218,20 @@ export interface RoomDraft {
   readonly config: RoomConfig;
 }
 
+/** A display whose screen Home Assistant can control. */
+export interface Screen {
+  readonly id: string;
+  readonly name: string;
+  readonly turn_on: string;
+  readonly turn_off: string;
+}
+
 /** Everything that is stored. The answer to each change, so nobody has to ask. */
 export interface EditorSnapshot {
   readonly sources: Sources;
   readonly rooms: readonly RoomDraft[];
   readonly defaults: SharedConfig;
+  readonly screens: readonly Screen[];
 }
 
 /** The answer to saving a room. */
@@ -251,6 +271,12 @@ export const DEFAULTS = {
     doorbells: [],
     announce: false,
     announce_volume: 100,
+    screen_notifications: true,
+    screen_approach: true,
+    screen_away: false,
+    screen_night: false,
+    screen_night_from: "22:00",
+    screen_night_until: "06:00",
     links: [],
     tab_names: true,
   },
@@ -258,6 +284,7 @@ export const DEFAULTS = {
     icon: "mdi:sofa",
     show_in_sidebar: true,
     sections: [],
+    screens: [],
   },
   DraftSection: {
     areas: [],

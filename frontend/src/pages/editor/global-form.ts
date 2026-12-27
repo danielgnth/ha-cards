@@ -29,6 +29,9 @@ export class EditorGlobal extends LitElement {
   @property({ attribute: false }) defaults!: Defaults;
   @property({ attribute: false }) rooms: readonly RoomDraft[] = [];
 
+  /** Without a display that can be turned off, there is nothing to set. */
+  @property({ attribute: false }) hasScreens = false;
+
   protected override render(): TemplateResult {
     const { texts } = this;
     return html`
@@ -41,7 +44,7 @@ export class EditorGlobal extends LitElement {
         <h2>${texts.layout}</h2>
         <rp-editor-layout .texts=${texts} .values=${this.defaults} @shared-changed=${this.change}></rp-editor-layout>
       </ha-card>
-      ${CARDS.map((group) => html`<ha-card>${this.renderGroup(group, true)}</ha-card>`)}
+      ${[...CARDS, ...(this.hasScreens ? (["screen"] as const) : [])].map((group) => html`<ha-card>${this.renderGroup(group, true)}</ha-card>`)}
     `;
   }
 

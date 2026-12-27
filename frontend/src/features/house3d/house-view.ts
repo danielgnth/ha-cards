@@ -2,7 +2,7 @@ import { mdiPause, mdiPlay, mdiSunAngleOutline, mdiWall, mdiWeatherSunny } from 
 import { css, html, LitElement, nothing, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { type AreasHass, type AreasTexts, areasStyles, haTemperatureUnit } from "#shared/areas-kit";
-import type { AreaInfo, EntityStates, House, Surroundings } from "#shared/domain";
+import type { AreaInfo, EntityStates, House, RoomSummary, Surroundings } from "#shared/domain";
 import { buttonReset } from "#shared/ui";
 import { dayOfSun, type SunPlace, sunAt } from "./sun";
 import type { Backdrop } from "./terrain";
@@ -153,6 +153,8 @@ export class AreasHouseView extends LitElement {
   @property({ attribute: false }) house!: House;
   @property({ attribute: false }) areas: readonly AreaInfo[] = [];
   @property({ attribute: false }) states: EntityStates = new Map();
+  /** What displays on the walls can show. */
+  @property({ attribute: false }) panels: readonly RoomSummary[] = [];
   @property({ attribute: false }) planId: string | null = null;
   @property({ attribute: false }) surroundings?: Surroundings | null | undefined;
   @property({ attribute: false }) texts!: AreasTexts;
@@ -234,6 +236,7 @@ export class AreasHouseView extends LitElement {
         .house=${this.house}
         .areas=${this.areas}
         .states=${this.states}
+        .panels=${this.panels}
         .planId=${this.planId}
         .hasHighWalls=${this.hasHighWalls}
         .backdrop=${this.backdrop}

@@ -200,6 +200,13 @@ class RoomConfig(_Form):
     announce_volume: int = 100
     tts_engine: str | None = None
     media_player: str | None = None
+    screens: tuple[str, ...] = ()
+    screen_notifications: bool = True
+    screen_approach: bool = True
+    screen_away: bool = False
+    screen_night: bool = False
+    screen_night_from: str = "22:00"
+    screen_night_until: str = "06:00"
     links: tuple[str, ...] = ()
     tab_names: bool = True
     tab_name: str | None = None

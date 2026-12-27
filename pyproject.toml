@@ -82,6 +82,7 @@ layers = [
     "binary_sensor | sensor | switch | config_flow | editor",
     "displays",
     "notifications",
+    "screens",
     "rooms",
     "areas",
     "assets",
@@ -116,6 +117,13 @@ type = "layers"
 exhaustive = true
 containers = ["custom_components.room_panels.notifications"]
 layers = ["services | reminders", "center", "speech | texts"]
+
+[[tool.importlinter.contracts]]
+name = "Screens: what decides about them on top of what controls them"
+type = "layers"
+exhaustive = true
+containers = ["custom_components.room_panels.screens"]
+layers = ["keeper", "devices | loudness"]
 
 [[tool.importlinter.contracts]]
 name = "Better Areas: its features only build on the house"

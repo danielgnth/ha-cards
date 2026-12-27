@@ -13,6 +13,7 @@ import {
   mdiRadar,
   mdiSofaOutline,
   mdiStairs,
+  mdiTabletDashboard,
   mdiThermostat,
   mdiTreeOutline,
   mdiWall,
@@ -461,6 +462,7 @@ export class AreasEditorToolbar extends LitElement {
         : ([["thermostat", texts.ed_dev_thermostat, mdiThermostat]] as const)),
       ["sensor", texts.ed_dev_sensor, mdiGauge],
       ["camera", texts.ed_dev_camera, mdiCctv],
+      ...(this.isOutdoors ? [] : ([["panel", texts.ed_dev_panel, mdiTabletDashboard]] as const)),
       ["device", texts.ed_dev_device, mdiDevices],
     ];
     return html`

@@ -10,6 +10,7 @@ import type {
   PlanObject,
   PlanRoom,
   RoomKind,
+  RoomSummary,
   Wall,
 } from "#shared/domain";
 import {
@@ -479,6 +480,8 @@ export class FloorplanElement extends LitElement {
   @property({ attribute: false }) house!: PlanHouse & { readonly groups?: readonly AreaGroup[] };
   @property({ attribute: false }) areas: readonly AreaInfo[] = [];
   @property({ attribute: false }) states: EntityStates = new Map();
+  /** What displays on the walls can show. Only the page of the house places them. */
+  @property({ attribute: false }) panels: readonly RoomSummary[] = [];
   @property({ attribute: false }) view!: PlanViewTarget;
   @property({ attribute: false }) layers: FloorplanLayers = ALL_LAYERS;
   @property({ attribute: false }) selected?: FloorplanSelection | undefined;
@@ -532,7 +535,7 @@ export class FloorplanElement extends LitElement {
           glow: houseGlowOf(item, plan, this.house.openings, bounds, this.house),
           icon: lightIconPath(lightMeta.get(item.entity), item.entity, item.shape),
         });
-      } else if (item.entity) {
+      } else if (item.entity || item.panel) {
         otherItems.push(item);
       }
     }
@@ -1029,7 +1032,8 @@ export class FloorplanElement extends LitElement {
     return html`
       ${visible.map((item) => {
         const active = isItemActive(item, this.states);
-        const label = item.entity ?? item.kind;
+        const panel = this.panels.find(({ slug }) => slug === item.panel);
+        const label = item.entity ?? panel?.name ?? item.kind;
         return html`
           <button
             class="item-btn ${active ? "active" : ""}"

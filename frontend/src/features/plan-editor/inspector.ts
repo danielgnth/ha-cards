@@ -30,6 +30,7 @@ import type {
   RoofColor,
   RoofKind,
   RoomKind,
+  RoomSummary,
   Wall,
   WallKind,
 } from "#shared/domain";
@@ -54,6 +55,7 @@ import {
   renderDeviceInspector,
   renderOpeningInspector,
 } from "./inspector-items";
+import { renderPanelInspector } from "./inspector-panel";
 import "./roof-colors";
 import "./structure";
 import {
@@ -320,6 +322,7 @@ export class AreasEditorInspector extends LitElement {
   @property({ attribute: false }) house!: House;
   @property({ attribute: false }) areas: readonly AreaInfo[] = [];
   @property({ attribute: false }) floors: readonly FloorInfo[] = [];
+  @property({ attribute: false }) panels: readonly RoomSummary[] = [];
   @property({ attribute: false }) planId = "";
   @property({ attribute: false }) selection?: EditorSelection;
   @property({ attribute: false }) source?: AreasHass;
@@ -615,6 +618,15 @@ export class AreasEditorInspector extends LitElement {
   private renderSelectedItem(plan: Plan, id: string): TemplateResult {
     const item = plan.items.find((i) => i.id === id);
     if (!item) return this.renderNothingSelected(plan);
+    if (item.kind === "panel") {
+      return html`
+        ${this.renderHeader(this.texts.ed_dev_panel)}
+        ${renderPanelInspector(item, this.panels, this.texts, {
+          ...this.callbacks,
+          onPanel: (event) => this.onPanel(event),
+        })}
+      `;
+    }
     return html`
       ${this.renderHeader(this.texts[`ed_dev_${item.kind}`])}
       ${renderDeviceInspector(
@@ -1309,6 +1321,13 @@ export class AreasEditorInspector extends LitElement {
     } else {
       this.linkNote = "";
     }
+  }
+
+  private onPanel(event: Event): void {
+    if (this.selection?.kind !== "item") return;
+    const panel = (event.currentTarget as HTMLSelectElement).value;
+    if (panel)
+      this.emitHouse(updatePlanItem(this.house, this.planId, this.selection.id, { panel }));
   }
 
   private onItemShape(event: Event): void {

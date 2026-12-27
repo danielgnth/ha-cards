@@ -340,6 +340,8 @@ export function listItemEntities(source: AreasHass | undefined, kind: ItemKind):
         "button",
         "light",
       ]);
+    case "panel":
+      return [];
   }
 }
 

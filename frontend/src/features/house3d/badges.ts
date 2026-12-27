@@ -6,6 +6,7 @@ import {
   mdiGauge,
   mdiMotionSensor,
   mdiSpotlightBeam,
+  mdiTabletDashboard,
   mdiThermostat,
   mdiWifiMarker,
 } from "@mdi/js";
@@ -18,6 +19,7 @@ import type {
   Plan,
   PlanItem,
   PlanRoom,
+  RoomSummary,
 } from "#shared/domain";
 import {
   type Ground,
@@ -60,6 +62,7 @@ const ICONS: Readonly<Record<ItemKind, string>> = {
   sensor: mdiGauge,
   camera: mdiCamera,
   device: mdiDevices,
+  panel: mdiTabletDashboard,
 };
 
 export function badgesOf(
@@ -69,6 +72,7 @@ export function badgesOf(
   opened: Plan | undefined,
   unit: string,
   ground: Ground = LEVEL,
+  panels: readonly RoomSummary[] = [],
 ): Badge[] {
   // From outside, one only sees what is outdoors.
   const plans = opened ? [opened] : house.plans.filter(isOutdoors);
@@ -86,7 +90,12 @@ export function badgesOf(
         detail: live?.temperature && `${live.temperature} ${live.temperatureUnit ?? unit}`,
       };
     });
-    const items = plan.items.flatMap((item) => itemBadge(item, floor.on(item.x, item.y), states));
+    const items = plan.items.flatMap((item) => {
+      const elevation = floor.on(item.x, item.y);
+      return item.kind === "panel"
+        ? panelBadge(item, elevation, panels)
+        : itemBadge(item, elevation, states);
+    });
     const placed = resolveTrackerPlacements(house, plan, roomLabelPlacements(plan), areas, states);
     const people = placed.map(
       ({ tracker, center: [x, y] }): Badge => ({
@@ -101,6 +110,26 @@ export function badgesOf(
     );
     return [...labels, ...items, ...people];
   });
+}
+
+function panelBadge(item: PlanItem, elevation: number, panels: readonly RoomSummary[]): Badge[] {
+  const { id, panel, x, y, height = ITEM_SIZES.panel.height } = item;
+  if (!panel) return [];
+  return [
+    {
+      kind: "item",
+      at: [x, elevation + height, y],
+      name: panels.find(({ slug }) => slug === panel)?.name ?? panel,
+      icon: ICONS.panel,
+      isOn: false,
+      tap: ({ currentTarget }) => {
+        const detail = { itemId: id };
+        currentTarget?.dispatchEvent(
+          new CustomEvent("item-select", { detail, bubbles: true, composed: true }),
+        );
+      },
+    },
+  ];
 }
 
 function itemBadge(item: PlanItem, elevation: number, states: EntityStates): Badge[] {

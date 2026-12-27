@@ -124,7 +124,8 @@ actions:
       speak: true
 ```
 
-A notification cannot wake up a display whose screen is off.
+A notification only turns on a screen that is off if the display is linked, see
+[Turning the screen on and off](#turning-the-screen-on-and-off).
 
 ## Better Areas
 
@@ -139,6 +140,7 @@ outdoors is a plan of its own around all of them.
   ring around a shutter shows how far it is closed.
 - **Devices** are placed first, then you choose which one it is: lights, thermostats, motion sensors,
   mmWave radars and Bluetooth receivers.
+- **Wall displays** can be placed as well. A tap opens the panel that they show.
 - **People and watches** appear where they are, from a radar with coordinates, from
   [Bermuda](https://github.com/agittins/bermuda), or as the room that a sensor names.
 - **Furniture, trees, balconies and carports**, and the small roof above the entrance.
@@ -205,6 +207,21 @@ again, for example when you give one away.
 
 Codes are valid for ten minutes, and the display then shows a new one. To use an existing user
 instead, choose **Log in with a user name** on the display.
+
+### Turning the screen on and off
+
+A Shelly Wall Display that Home Assistant knows through its Shelly integration can be linked to the
+panel it shows: open the panel, **Customize the whole panel**, **Wall display**. Nothing has to be installed on
+the display for that. Then, as you like it,
+
+- notifications and the doorbell turn on its screen,
+- it is off at night, or while nobody is at home, and somebody who comes near turns it on, if the
+  display has a sensor for that,
+- it speaks at exactly the volume you have set, and goes back to its own afterwards.
+
+At night, forgotten windows do not turn it on, but the doorbell and your automations do. While it
+is off, a touch turns it on as well. The display does not tell Home Assistant about that, so set in its own settings
+after how long it goes off again.
 
 ## Development
 

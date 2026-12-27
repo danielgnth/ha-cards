@@ -63,9 +63,11 @@ type ItemKind = Literal[
     "sensor",
     "camera",
     "device",
+    "panel",
 ]
 """Presence is a radar (mmWave), which also notices somebody who sits still. Bluetooth
-listens for watches and phones. A device is anything else that can be switched."""
+listens for watches and phones. A device is anything else that can be switched. A panel
+is a display that shows a room of Room Panels, so it has no entity."""
 
 type ObjectKind = Literal[
     "sofa",
@@ -344,6 +346,8 @@ class PlanItem(_PlanItem, total=False):
     height: float
     """In metres above the floor."""
     targets: list[ItemTarget]
+    panel: str
+    """What a panel shows. It can be gone by now."""
 
 
 class _PlanObject(TypedDict):

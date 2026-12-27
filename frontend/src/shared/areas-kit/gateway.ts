@@ -3,6 +3,7 @@ import type {
   House,
   HouseSnapshot,
   PlanReading,
+  RoomSummary,
   ScheduleDay,
   ScheduleImport,
   ScheduleKind,
@@ -57,6 +58,8 @@ export interface HouseGateway {
   /** Asks maps about a place, which tells their owners where it is. */
   surveyPlace?(latitude: number, longitude: number): Promise<Survey>;
   surroundings?(): Promise<Surroundings | null>;
+  /** What displays on the walls can show. */
+  panels?(): Promise<readonly RoomSummary[]>;
   fetchTemperatureHistory?(
     entityIds: readonly string[],
     startIso: string,
@@ -202,6 +205,8 @@ export function createHouseGateway(
       connection.sendMessagePromise<Surroundings | null>({
         type: "room_panels/areas/surroundings",
       }),
+    panels: () =>
+      connection.sendMessagePromise<readonly RoomSummary[]>({ type: "room_panels/list_rooms" }),
     fetchTemperatureHistory: (entityIds, startIso, endIso) =>
       connection.sendMessagePromise<TemperatureHistoryRaw>({
         type: "history/history_during_period",

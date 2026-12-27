@@ -1,0 +1,11 @@
+{
+  "domain": "shelly",
+  "name": "Shelly (stand-in)",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/danielgnth/ha-cards",
+  "integration_type": "device",
+  "iot_class": "calculated",
+  "requirements": [],
+  "version": "0.0.1"
+}

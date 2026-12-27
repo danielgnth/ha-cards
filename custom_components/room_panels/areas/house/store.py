@@ -129,6 +129,7 @@ _ITEM = _fields(
     y=_NUMBER,
     height=_NUMBER,
     targets=[_fields(h.ItemTarget, x=_ENTITY, y=_ENTITY)],
+    panel=_ID,
     shape=p.In(get_args(h.GlowShape.__value__)),
     reach=_SIZE,
     angle=p.All(_integer, p.Range(min=0, max=360)),

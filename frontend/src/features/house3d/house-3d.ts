@@ -2,7 +2,14 @@ import { css, html, LitElement, nothing, type PropertyValues, type TemplateResul
 import { customElement, property, query, state } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";
 import { Raycaster, Vector2, Vector3 } from "three";
-import type { AreaInfo, EntityStates, House, Plan, Surroundings } from "#shared/domain";
+import type {
+  AreaInfo,
+  EntityStates,
+  House,
+  Plan,
+  RoomSummary,
+  Surroundings,
+} from "#shared/domain";
 import { type Ground, groundOf, LEVEL } from "#shared/house";
 import { buttonReset, tokens } from "#shared/ui";
 import { type Badge, badgesOf } from "./badges";
@@ -25,7 +32,7 @@ const SHADOWS = { studio: 1.1, landscape: 2 } as const;
 const BUILT = ["house", "planId", "chosenPart", "backdrop", "surroundings"] as const;
 
 /** What the marks on top depend on, apart from the house. */
-const MARKED = ["states", "planId", "areas", "roofId", "temperatureUnit"] as const;
+const MARKED = ["states", "planId", "areas", "roofId", "temperatureUnit", "panels"] as const;
 
 /** Everything that needs a canvas, and is gone with it. */
 interface Picture {
@@ -137,6 +144,8 @@ export class House3d extends LitElement {
   @property({ attribute: false }) house!: House;
   @property({ attribute: false }) areas: readonly AreaInfo[] = [];
   @property({ attribute: false }) states: EntityStates = new Map();
+  /** What displays on the walls can show. */
+  @property({ attribute: false }) panels: readonly RoomSummary[] = [];
   /** The floor one looks into. Nothing, or the plan of outdoors, for everything with its roofs. */
   @property({ attribute: false }) planId: string | null = null;
   /** Whether inner walls keep their height while one looks into a floor. */
@@ -199,7 +208,15 @@ export class House3d extends LitElement {
       const { opened, areas, states, temperatureUnit, ground } = this;
       this.badges = this.roofId
         ? []
-        : badgesOf(shownHouse(this.house, opened), areas, states, opened, temperatureUnit, ground);
+        : badgesOf(
+            shownHouse(this.house, opened),
+            areas,
+            states,
+            opened,
+            temperatureUnit,
+            ground,
+            this.panels,
+          );
     }
   }
 

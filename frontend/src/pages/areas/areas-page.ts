@@ -39,6 +39,7 @@ import type {
   HouseHint,
   Plan,
   PluginKey,
+  RoomSummary,
   ScheduleKind,
   ScheduleState,
 } from "#shared/domain";
@@ -317,6 +318,9 @@ export class RoomPanelsAreas extends LitElement {
   @state() private scheduleState?: ScheduleState;
   @state() private scheduleInitialKind?: ScheduleKind;
 
+  /** What displays on the walls can show. */
+  @state() private panels: readonly RoomSummary[] = [];
+
   private source?: AreasHass;
   private store?: HouseStore;
   private activeGateway?: HouseGateway;
@@ -427,6 +431,12 @@ export class RoomPanelsAreas extends LitElement {
       this.notice = { kind: "err", text: areasErrorText(this.texts, errorCode(error)) };
     });
     this.connectSchedules();
+    void this.loadPanels();
+  }
+
+  private async loadPanels(): Promise<void> {
+    // Without them, everything else about the house still works.
+    this.panels = (await this.activeGateway?.panels?.().catch(() => undefined)) ?? this.panels;
   }
 
   private connectSchedules(): void {
@@ -670,6 +680,7 @@ export class RoomPanelsAreas extends LitElement {
           .surroundings=${this.store?.surroundings}
           .areas=${areas}
           .floors=${floors}
+          .panels=${this.panels}
           .states=${this.relevantStates}
           .planId=${plan.id}
           .roofId=${this.roofId}
@@ -729,6 +740,7 @@ export class RoomPanelsAreas extends LitElement {
               ? this.render3d(house, areas, outdoors || this.roofId ? null : plan.id)
               : html`
                   <rp-floorplan
+                    .panels=${this.panels}
                     .house=${house}
                     .areas=${areas}
                     .states=${this.relevantStates}
@@ -752,6 +764,7 @@ export class RoomPanelsAreas extends LitElement {
             this.selected
               ? html`
                   <rp-areas-detail
+                    .panels=${this.panels}
                     .house=${house}
                     .areas=${areas}
                     .states=${this.relevantStates}
@@ -891,6 +904,7 @@ export class RoomPanelsAreas extends LitElement {
     if (!this.house3dLoaded) return html`<div class="loading">…</div>`;
     return html`
       <rp-areas-3d
+        .panels=${this.panels}
         .house=${house}
         .areas=${areas}
         .states=${this.relevantStates}

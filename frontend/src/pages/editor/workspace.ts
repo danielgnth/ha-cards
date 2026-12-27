@@ -20,6 +20,8 @@ const EMPTY: RoomDraft = { slug: null, name: "", config: {} };
  */
 export class Workspace {
   sources: EditorSnapshot["sources"] = { areas: [], plans: [] };
+  /** Displays that Home Assistant can turn on and off. */
+  screens: EditorSnapshot["screens"] = [];
   saved: readonly RoomDraft[] = [];
   isLoaded = false;
 
@@ -172,8 +174,9 @@ export class Workspace {
   }
 
   /** Answers come in the order of the questions, so the last one is always the newest. */
-  #take({ rooms, defaults, sources }: EditorSnapshot): void {
+  #take({ rooms, defaults, sources, screens }: EditorSnapshot): void {
     this.sources = sources;
+    this.screens = screens;
     this.saved = rooms;
     // The integration fills in what is missing.
     this.#savedDefaults = defaults as Defaults;

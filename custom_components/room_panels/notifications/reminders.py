@@ -193,6 +193,7 @@ class Reminders:
                         ),
                         icon="mdi:window-open-variant",
                         about=entity_id,
+                        is_urgent=False,
                     ),
                 )
             )
