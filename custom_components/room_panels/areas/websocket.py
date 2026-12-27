@@ -1,7 +1,6 @@
 """Better Areas editor and thermostat commands."""
 
 from datetime import date
-from pathlib import Path
 from typing import Any, get_args
 
 import probatio
@@ -11,7 +10,6 @@ from homeassistant.components import websocket_api as ws
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.storage import STORAGE_DIR
 
 from .drawing_import.reading import async_read_plan
 from .house.model import ScheduleKind
@@ -19,7 +17,7 @@ from .house.store import checked_house
 from .manager import DATA_AREAS, UNCHANGED, ConflictError
 from .map_import.places import Middle
 from .map_import.survey import NothingFoundError, async_survey
-from .schedules.chauffage import convert, load
+from .schedules.chauffage import async_import_chauffage
 
 
 @callback
@@ -206,21 +204,32 @@ def handle_preset(
         connection.send_error(msg["id"], "not_found", "Not in Versatile Thermostat")
 
 
-@ws.websocket_command({probatio.Required("type"): "room_panels/areas/schedules/import"})
+@ws.websocket_command(
+    {
+        probatio.Required("type"): "room_panels/areas/schedules/import",
+        # One that is not saved yet, or the stored one is used.
+        probatio.Optional("house"): dict,
+    }
+)
 @ws.require_admin
 @ws.async_response
 async def handle_import(
     hass: HomeAssistant, connection: ws.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Send the schedules of Chauffage. Nothing is stored."""
-    storage = Path(hass.config.path(STORAGE_DIR))
-    if (data := await hass.async_add_executor_job(load, storage)) is None:
+    try:
+        house = (
+            checked_house(msg["house"])
+            if "house" in msg
+            else hass.data[DATA_AREAS].snapshot()["house"]
+        )
+    except probatio.Invalid as err:
+        connection.send_error(msg["id"], "invalid", str(err))
+        return
+    if (result := await async_import_chauffage(hass, house)) is None:
         connection.send_error(msg["id"], "not_found", "Chauffage is not installed")
         return
-    house = hass.data[DATA_AREAS].snapshot()["house"]
-    if entries := hass.config_entries.async_entries("chauffage"):
-        data["options"] = entries[0].options
-    connection.send_result(msg["id"], convert(data, house))
+    connection.send_result(msg["id"], result)
 
 
 @ws.websocket_command(

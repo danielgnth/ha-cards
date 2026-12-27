@@ -1123,6 +1123,21 @@ describe("room-panels-areas", () => {
     expect(field.value).toBe("binary_sensor.living_window");
   });
 
+  test("offers to take over what is in the areas while nothing is known about them", async () => {
+    const { page, push } = setupPage();
+    await page.updateComplete;
+    push(makeSnapshot(1, { ...makeHouse(), areas: {} }));
+    await page.updateComplete;
+    const overview = must(must(page.shadowRoot).querySelector("rp-areas-overview"));
+    await overview.updateComplete;
+    const button = () =>
+      must(overview.shadowRoot).querySelector<HTMLButtonElement>(".card .btn-primary");
+    must(button()).click();
+    await vi.waitFor(() => expect(button()).toBeNull());
+    expect(overview.house.areas).toEqual(makeHouse().areas);
+    expect(must(page.shadowRoot).textContent).toContain("Unsaved changes");
+  });
+
   test("a single light state update does not rebuild floorplan geometry in Better Areas", async () => {
     const hass1 = makeHass();
     const { page, push } = setupPage(hass1);

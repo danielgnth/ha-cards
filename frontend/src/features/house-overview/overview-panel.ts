@@ -30,7 +30,7 @@ import {
   openingDisplayName,
 } from "#shared/areas-kit";
 import type { AreaGroup, AreaInfo, EntityStates, House, HouseHint, Opening } from "#shared/domain";
-import { isIndoorRoom, type PlanViewTarget, roomAt } from "#shared/house";
+import { hasAreaSettings, isIndoorRoom, type PlanViewTarget, roomAt } from "#shared/house";
 import { buttonReset } from "#shared/ui";
 
 /**
@@ -80,9 +80,28 @@ export class AreasOverviewPanel extends LitElement {
 
   protected override render(): TemplateResult {
     return html`
-      <div class="col">${this.renderAreasCard()}</div>
+      <div class="col">
+        ${hasAreaSettings(this.house) || this.areas.length === 0 ? nothing : this.renderFillCard()}
+        ${this.renderAreasCard()}
+      </div>
       <div class="col">${this.hints.length > 0 ? this.renderHintsCard() : nothing}</div>
     `;
+  }
+
+  /** Whoever starts with a map or an empty floor has not told what is in the areas. */
+  private renderFillCard(): TemplateResult {
+    const { texts } = this;
+    return html`
+      <div class="card">
+        <h3>${texts.fill_title}</h3>
+        <p class="note">${texts.fill_text}</p>
+        <button class="btn-primary" @click=${this.fillAreas}>${texts.fill_button}</button>
+      </div>
+    `;
+  }
+
+  private fillAreas(): void {
+    this.dispatchEvent(new CustomEvent("areas-fill"));
   }
 
   private visibleAreas(): AreaInfo[] {

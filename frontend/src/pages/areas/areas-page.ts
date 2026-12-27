@@ -49,6 +49,8 @@ import {
   applyDraftHouse,
   buildingCenter,
   ensureOutdoorsPlan,
+  fillAreas,
+  hasAreaSettings,
   isOutdoorsPlan,
   type PlanViewTarget,
   roofOf,
@@ -798,6 +800,7 @@ export class RoomPanelsAreas extends LitElement {
                     .texts=${texts}
                     .source=${this.source}
                     @select-item=${this.onSelectItem}
+                    @areas-fill=${this.fillAreas}
                     @create-group=${this.onCreateGroup}
                     @entity-area-change=${this.onEntityAreaChange}
                     @place-area=${this.onEnterEditForRoom}
@@ -881,6 +884,7 @@ export class RoomPanelsAreas extends LitElement {
 
   private applyMap({ detail }: CustomEvent<MapResult>): void {
     this.store?.edit(detail.house, detail.surroundings);
+    this.fillAreas();
     this.isMapOpen = false;
     this.roofId = undefined;
     this.selected = undefined;
@@ -1144,12 +1148,22 @@ export class RoomPanelsAreas extends LitElement {
     });
     this.notice = undefined;
     this.store?.edit(next);
+    this.fillAreas();
     this.activePlanId = plan.id;
     this.roofId = undefined;
     this.initialEditorTool = "wall";
     this.editorHint = this.texts.ed_empty_wall_hint;
     this.mode = "edit";
     this.selected = undefined;
+  }
+
+  /** Whatever one starts with, Home Assistant already knows what is in the areas. */
+  private fillAreas(): void {
+    void this.attempt(async () => {
+      const drafted = await this.activeGateway?.draft();
+      const house = this.store?.house;
+      if (drafted && house && !hasAreaSettings(house)) this.store?.edit(fillAreas(house, drafted));
+    });
   }
 
   private onEnterEditForRoom(): void {

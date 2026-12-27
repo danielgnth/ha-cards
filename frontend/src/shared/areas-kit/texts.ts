@@ -235,6 +235,10 @@ const en = {
   remove_floor_confirm:
     'Remove "{name}"? Rooms and lights on it will be removed. Its openings stay unplaced.',
   not_on_plan: "Not on the plan",
+  fill_title: "Your areas are still empty",
+  fill_text:
+    "Better Areas does not know yet which lights, thermostats, windows and sensors belong to them. Home Assistant does.",
+  fill_button: "Take over from Home Assistant",
   group_empty_note: "Choose areas below to include in this group.",
   // --- Floor plan editor ---
   ed_done: "Done",
@@ -744,6 +748,10 @@ const de: AreasTexts = {
   remove_floor_confirm:
     "„{name}“ entfernen? Räume und Lichter darauf werden entfernt. Die Öffnungen bleiben unplatziert erhalten.",
   not_on_plan: "Nicht im Grundriss",
+  fill_title: "Deine Bereiche sind noch leer",
+  fill_text:
+    "Better Areas weiß noch nicht, welche Lichter, Thermostate, Fenster und Sensoren zu ihnen gehören. Home Assistant schon.",
+  fill_button: "Aus Home Assistant übernehmen",
   group_empty_note: "Wähle unten Bereiche für diese Gruppe aus.",
   // --- Floor plan editor ---
   ed_done: "Fertig",

@@ -513,6 +513,7 @@ describe("schedule-logic pure functions", () => {
         },
       ],
       areas: ["living"],
+      heating: { cellar: "climate.cellar", office: "climate.new" },
       missing: [],
       has_rules: false,
       presets: { comfort: 21, eco: 16.5 },
@@ -524,6 +525,12 @@ describe("schedule-logic pure functions", () => {
     expect(applied.presets["eco"]).toBe(16.5);
     expect(applied.areas["office"]?.heating?.presets?.["comfort"]).toBe(22);
     expect(applied.by_hand).toEqual({ minutes: 90, end: "earlier" });
+    // Areas get the thermostats that only Home Assistant knew, and keep all else.
+    expect(applied.areas["cellar"]).toEqual({ heating: { climate: "climate.cellar" } });
+    expect(applied.areas["office"]).toEqual({
+      ...house.areas["office"],
+      heating: { climate: "climate.new", presets: { comfort: 22 } },
+    });
   });
 });
 

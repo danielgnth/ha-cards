@@ -10,7 +10,11 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import (
+    area_registry as ar,
+    device_registry as dr,
+    entity_registry as er,
+)
 
 ON, OFF = "button.hall_on", "button.hall_off"
 NEAR, PLAYER = "binary_sensor.hall_near", "media_player.hall"
@@ -109,10 +113,18 @@ async def shown_volume(hass: HomeAssistant, hass_ws_client) -> int:
 async def test_the_editor_offers_displays(
     hass: HomeAssistant, device, hass_ws_client
 ) -> None:
+    area = ar.async_get(hass).async_create("Hallway")
+    dr.async_get(hass).async_update_device(device, area_id=area.id)
     client = await hass_ws_client(hass)
     await client.send_json_auto_id({"type": "room_panels/editor/load"})
     assert (await client.receive_json())["result"]["screens"] == [
-        {"id": device, "name": "Hall", "turn_on": ON, "turn_off": OFF}
+        {
+            "id": device,
+            "name": "Hall",
+            "area": "Hallway",
+            "turn_on": ON,
+            "turn_off": OFF,
+        }
     ]
 
 

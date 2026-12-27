@@ -654,7 +654,9 @@ export interface ScheduleImport {
   readonly schedules: readonly ScheduleLayer[];
   /** Those that got a week. */
   readonly areas: readonly string[];
-  /** Thermostats that belong to no area. */
+  /** The thermostats of areas that had none until now. */
+  readonly heating: Readonly<Partial<Record<string, string>>>;
+  /** Thermostats that belong to no area, or to one that has another. */
   readonly missing: readonly string[];
   /** It switched schedules by itself, which has to be set up again. */
   readonly has_rules: boolean;

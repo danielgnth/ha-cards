@@ -10,7 +10,11 @@ from typing import Final
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import (
+    area_registry as ar,
+    device_registry as dr,
+    entity_registry as er,
+)
 
 PLATFORM: Final = "shelly"
 _TURN_ON: Final = "-turn_on_screen"
@@ -24,6 +28,7 @@ class ScreenDevice:
 
     id: str
     name: str
+    area: str | None
     turn_on: str
     turn_off: str
     player: str | None
@@ -47,10 +52,12 @@ def find_screen(hass: HomeAssistant, device_id: str) -> ScreenDevice | None:
     }
     if device is None or len(buttons) < len((_TURN_ON, _TURN_OFF)):
         return None
+    area = ar.async_get(hass).async_get_area(device.area_id or "")
     players = [entry.entity_id for entry in entries if entry.domain == "media_player"]
     return ScreenDevice(
         id=device_id,
         name=device.name_by_user or device.name or device_id,
+        area=area.name if area else None,
         turn_on=buttons[_TURN_ON],
         turn_off=buttons[_TURN_OFF],
         player=players[0] if players else None,

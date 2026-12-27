@@ -107,10 +107,13 @@ def _snapshot(hass: HomeAssistant, entry: ConfigEntry) -> EditorSnapshot:
             {
                 "id": screen.id,
                 "name": screen.name,
+                "area": screen.area,
                 "turn_on": screen.turn_on,
                 "turn_off": screen.turn_off,
             }
-            for screen in sorted(all_screens(hass), key=lambda screen: screen.name)
+            for screen in sorted(
+                all_screens(hass), key=lambda screen: (screen.area or "", screen.name)
+            )
         ],
     }
 

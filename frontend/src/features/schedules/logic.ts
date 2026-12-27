@@ -1155,6 +1155,18 @@ function definedNumbers(
   return out;
 }
 
+/** Thermostats that only Home Assistant knew the area of. Whatever else an area has stays. */
+function withThermostats(
+  areas: House["areas"],
+  heating: ScheduleImport["heating"],
+): House["areas"] {
+  const next = { ...areas };
+  for (const [area, climate] of Object.entries(heating)) {
+    if (climate) next[area] = { ...next[area], heating: { ...next[area]?.heating, climate } };
+  }
+  return next;
+}
+
 function mergeImportedAreaPresets(
   areas: House["areas"],
   areaPresets: ScheduleImport["area_presets"] | undefined,
@@ -1182,7 +1194,7 @@ export function applyScheduleImport(house: House, data: ScheduleImport): House {
     ...house,
     schedules: data.schedules,
     presets: { ...definedNumbers(house.presets), ...definedNumbers(data.presets) },
-    areas: mergeImportedAreaPresets(house.areas, data.area_presets),
+    areas: mergeImportedAreaPresets(withThermostats(house.areas, data.heating), data.area_presets),
     by_hand: data.by_hand ?? house.by_hand,
   };
 }

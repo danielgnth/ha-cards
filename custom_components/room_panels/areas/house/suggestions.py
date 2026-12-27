@@ -1,7 +1,7 @@
 """Guesses what belongs in an area."""
 
 from collections import defaultdict
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Final
 
 from custom_components.room_panels.const import DOMAIN
@@ -13,7 +13,7 @@ from homeassistant.helpers import (
     entity_registry as er,
 )
 
-from .model import AreaSettings
+from .model import AreaSettings, House
 
 VERSATILE_THERMOSTAT: Final = "versatile_thermostat"
 
@@ -69,6 +69,37 @@ def thermostat(hass: HomeAssistant, entries: list[er.RegistryEntry]) -> str | No
         if in_area.intersection(_controlled_by(hass, entry.entity_id)):
             return entry.entity_id
     return climates[0].entity_id if climates else None
+
+
+def async_place_thermostats(
+    hass: HomeAssistant, house: House, climates: Iterable[str]
+) -> dict[str, str]:
+    """Return areas for thermostats that the house does not know, by their entity.
+
+    They come from Home Assistant. An area that already has another thermostat keeps it,
+    unless a Versatile Thermostat controls that one.
+    """
+    known = {
+        climate: area
+        for area, settings in house["areas"].items()
+        if (climate := settings.get("heating", {}).get("climate"))
+    }
+    current = {area: climate for climate, area in known.items()}
+    placed: dict[str, str] = {}
+    for climate in climates:
+        if climate in known:
+            continue
+        behind = sorted(_controlled_by(hass, climate))
+        area = next(filter(None, (_area_of(hass, e) for e in (climate, *behind))), None)
+        if area and current.get(area, climate) in (climate, *behind):
+            placed[climate] = area
+            current[area] = climate
+    return placed
+
+
+def _area_of(hass: HomeAssistant, entity_id: str) -> str | None:
+    entry = er.async_get(hass).async_get(entity_id)
+    return er.async_get_effective_area_id(hass, entry) if entry else None
 
 
 def _versatile_thermostats(hass: HomeAssistant) -> list[er.RegistryEntry]:

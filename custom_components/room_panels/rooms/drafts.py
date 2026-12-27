@@ -241,6 +241,8 @@ class Screen(TypedDict):
 
     id: str
     name: str
+    area: str | None
+    """Where it is. Many people give all of them the same name."""
     turn_on: str
     turn_off: str
 

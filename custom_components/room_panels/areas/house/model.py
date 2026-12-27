@@ -812,8 +812,10 @@ class ScheduleImport(TypedDict):
     schedules: list[ScheduleLayer]
     areas: list[str]
     """Those that got a week."""
+    heating: dict[str, str]
+    """The thermostats of areas that had none until now."""
     missing: list[str]
-    """Thermostats that belong to no area."""
+    """Thermostats that belong to no area, or to one that has another."""
     has_rules: bool
     """It switched schedules by itself, which has to be set up again."""
     presets: dict[str, float]

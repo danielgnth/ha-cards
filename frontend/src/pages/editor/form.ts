@@ -201,7 +201,10 @@ export class EditorForm extends LitElement {
     const linked = this.draft.config.screens ?? [];
     const known = new Set(this.screens.map(({ id }) => id));
     const options = [
-      ...this.screens.map(({ id, name }) => ({ value: id, label: name })),
+      ...this.screens.map(({ id, name, area }) => ({
+        value: id,
+        label: area ? `${area} · ${name}` : name,
+      })),
       ...linked
         .filter((id) => !known.has(id))
         .map((id) => ({ value: id, label: texts.screen_missing })),

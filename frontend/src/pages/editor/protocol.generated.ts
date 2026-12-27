@@ -222,6 +222,8 @@ export interface RoomDraft {
 export interface Screen {
   readonly id: string;
   readonly name: string;
+  /** Where it is. Many people give all of them the same name. */
+  readonly area: string | null;
   readonly turn_on: string;
   readonly turn_off: string;
 }

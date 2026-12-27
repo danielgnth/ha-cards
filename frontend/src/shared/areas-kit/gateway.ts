@@ -45,7 +45,8 @@ export interface HouseGateway {
     layers?: readonly string[],
   ): Promise<readonly ScheduleDay[]>;
   resumeSchedule?(kind: ScheduleKind, area: string): Promise<void>;
-  importSchedules?(): Promise<ScheduleImport>;
+  /** What Chauffage would bring, for an unsaved house if one is given. */
+  importSchedules?(house?: House): Promise<ScheduleImport>;
   /** Changes a number that Versatile Thermostat holds, for an area or centrally. */
   setPresetTemperature?(area: string | null, preset: string, temperature: number): Promise<void>;
   holdThermostat?(entityId: string, hold: ThermostatHoldDetail): Promise<void>;
@@ -157,9 +158,10 @@ export function createHouseGateway(
         area,
       });
     },
-    importSchedules: () =>
+    importSchedules: (house) =>
       connection.sendMessagePromise<ScheduleImport>({
         type: "room_panels/areas/schedules/import",
+        ...(house && { house }),
       }),
     holdThermostat: async (entityId, hold) => {
       await connection.sendMessagePromise({

@@ -198,7 +198,9 @@ test("a panel is linked to the displays that show it", async () => {
   });
   const card = () => inside(form, '.panel-options [data-card="screens"]');
   expect(card().textContent).toContain("Add yours with the Shelly integration");
-  form.screens = [{ id: "d1", name: "Hall", turn_on: "button.on", turn_off: "button.off" }];
+  form.screens = [
+    { id: "d1", name: "Hall", area: null, turn_on: "button.on", turn_off: "button.off" },
+  ];
   await form.updateComplete;
   expect(card().querySelector("[data-button]")).toBeNull();
   expect(card().querySelector('[data-group="screen"]')).toBeNull();

@@ -68,6 +68,22 @@ export function applyDraftHouse(current: House, drafted: House): House {
   };
 }
 
+/** Whether anything is known about what is in the areas. A floor plan alone does not say. */
+export const hasAreaSettings = ({ areas }: House): boolean =>
+  Object.values(areas).some(
+    (area) => area?.lights?.length || area?.heating?.climate || area?.presence?.sensors?.length,
+  );
+
+/** Adds what Home Assistant knows is in the areas. The plans stay as they are drawn. */
+export const fillAreas = (house: House, drafted: House): House => ({
+  ...house,
+  areas: Object.entries(drafted.areas).reduce(
+    (filled, [area, found]) => (found ? mergeAreaSuggestion(filled, area, found) : filled),
+    house,
+  ).areas,
+  openings: mergeDraftOpenings(house.openings, drafted.openings),
+});
+
 export function updatePlan(house: House, planId: string, updater: (plan: Plan) => Plan): House {
   return {
     ...house,
@@ -396,7 +412,7 @@ export function mergeAreaSuggestion(house: House, areaId: string, suggestion: Ar
     ...existing,
     ...(addedLights.length > 0 && { lights: [...existingLights, ...addedLights] }),
     ...(!existing.heating?.climate && suggestion.heating?.climate
-      ? { heating: suggestion.heating }
+      ? { heating: { ...existing.heating, ...suggestion.heating } }
       : {}),
     ...(addedSensors.length > 0
       ? {

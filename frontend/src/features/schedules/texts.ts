@@ -176,7 +176,8 @@ const en = {
   sched_import_done: "Imported from Chauffage (not saved yet).",
   sched_import_areas: "Areas with a week: {list}",
   sched_import_no_areas: "No areas received a week.",
-  sched_import_missing: "Thermostats in no area (skipped): {list}",
+  sched_import_missing:
+    "Skipped, as they are in no area, or their area has another thermostat: {list}",
   sched_import_rules:
     "Chauffage switched schedules by rules — set those conditions up as overrides here.",
   sched_import_pause:
@@ -366,7 +367,8 @@ const de: ScheduleTexts = {
   sched_import_done: "Von Chauffage übernommen (noch nicht gespeichert).",
   sched_import_areas: "Bereiche mit Woche: {list}",
   sched_import_no_areas: "Kein Bereich hat eine Woche erhalten.",
-  sched_import_missing: "Thermostate ohne Bereich (übersprungen): {list}",
+  sched_import_missing:
+    "Übersprungen, weil sie in keinem Bereich sind oder ihr Bereich ein anderes Thermostat hat: {list}",
   sched_import_rules:
     "Chauffage hat Zeitpläne per Regeln gewechselt — richte diese hier als Ausnahmen ein.",
   sched_import_pause:

@@ -34,6 +34,8 @@ import {
   addBuilding,
   addPlan,
   ensureOutdoorsPlan,
+  fillAreas,
+  hasAreaSettings,
   lampsOf,
   moveLightArea,
   removeBuilding,
@@ -629,5 +631,30 @@ describe("stairs, chimneys and holes", () => {
     ];
     const { house: open } = addGroundToPlan(house, id, "hole", outline);
     expect(roomAt(planOf(open, id), [6.5, 3])?.area).toBe("living");
+  });
+});
+
+describe("areas that nobody has filled in", () => {
+  const lamp = { lights: [{ entity: "light.hall" }], heating: { climate: "climate.hall" } };
+  const drafted: House = {
+    ...sampleHouse,
+    areas: { hall: lamp, bath: { heating: { climate: "climate.bath" } } },
+    openings: [{ id: "new", kind: "window", area: "hall", contact: "binary_sensor.new" }],
+    plans: [],
+  };
+
+  test("get what Home Assistant knows, and the plans stay", () => {
+    const empty: House = { ...sampleHouse, areas: { hall: { heating: { presets: { eco: 17 } } } } };
+    expect(hasAreaSettings(empty)).toBe(false);
+    const filled = fillAreas(empty, drafted);
+    expect(hasAreaSettings(filled)).toBe(true);
+    expect(filled.areas["hall"]?.lights).toEqual(lamp.lights);
+    expect(filled.areas["hall"]?.heating).toEqual({
+      climate: "climate.hall",
+      presets: { eco: 17 },
+    });
+    expect(filled.areas["bath"]?.heating?.climate).toBe("climate.bath");
+    expect(filled.plans).toBe(empty.plans);
+    expect(filled.openings).toHaveLength(empty.openings.length + 1);
   });
 });

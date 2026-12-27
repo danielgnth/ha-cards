@@ -20,7 +20,12 @@ from custom_components.room_panels.areas.house.model import (
     SchedulePart,
     ScheduleRow,
 )
+from custom_components.room_panels.areas.house.suggestions import (
+    async_place_thermostats,
+)
 from custom_components.room_panels.const import DAY
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import STORAGE_DIR
 
 _MAX_TEMPERATURE = 100
 COLORS: Final = ("#6fb6dc", "#b07fd0", "#7fc49a", "#e0a35c", "#d98080")
@@ -40,18 +45,44 @@ def load(storage: Path) -> dict[str, Any] | None:
     return data if known else None
 
 
-def convert(data: Mapping[str, Any], house: House) -> ScheduleImport:
-    """Return its schedules as layers for heating. Nothing is stored."""
-    area_of = {
-        climate: area
-        for area, settings in house["areas"].items()
-        if (climate := settings.get("heating", {}).get("climate"))
-    }
-    scheduled = {
+async def async_import_chauffage(
+    hass: HomeAssistant, house: House
+) -> ScheduleImport | None:
+    """Return its schedules for a house, or nothing if it is not installed."""
+    storage = Path(hass.config.path(STORAGE_DIR))
+    if (data := await hass.async_add_executor_job(load, storage)) is None:
+        return None
+    if entries := hass.config_entries.async_entries("chauffage"):
+        data["options"] = entries[0].options
+    return convert(
+        data, house, async_place_thermostats(hass, house, scheduled_thermostats(data))
+    )
+
+
+def scheduled_thermostats(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Return what it knows about each thermostat that has a week."""
+    return {
         climate: thermostat
         for climate, thermostat in data["thermostats"].items()
         if thermostat.get("weeks")
     }
+
+
+def convert(
+    data: Mapping[str, Any], house: House, placed: Mapping[str, str] | None = None
+) -> ScheduleImport:
+    """Return its schedules as layers for heating. Nothing is stored.
+
+    `placed` has the areas of thermostats that the house does not know yet.
+    """
+    placed = placed or {}
+    area_of = {
+        climate: area
+        for area, settings in house["areas"].items()
+        if (climate := settings.get("heating", {}).get("climate"))
+        and area not in placed.values()
+    } | dict(placed)
+    scheduled = scheduled_thermostats(data)
     thermostats = {
         area_of[climate]: thermostat
         for climate, thermostat in scheduled.items()
@@ -107,6 +138,7 @@ def convert(data: Mapping[str, Any], house: House) -> ScheduleImport:
         },
         "by_hand": _by_hand(data),
         "areas": sorted(thermostats),
+        "heating": {area: climate for climate, area in placed.items()},
         "missing": sorted(set(scheduled) - set(area_of)),
         "has_rules": bool(data.get("rules")),
     }

@@ -1298,7 +1298,7 @@ export class AreasSchedulesView extends LitElement {
       this.confirmingImport = true;
       return;
     }
-    this.applyChauffageImport(this.chauffageData);
+    void this.takeOverChauffage();
   }
 
   private onCancelImport(): void {
@@ -1307,7 +1307,14 @@ export class AreasSchedulesView extends LitElement {
 
   private onConfirmImport(): void {
     this.confirmingImport = false;
-    if (this.chauffageData) this.applyChauffageImport(this.chauffageData);
+    void this.takeOverChauffage();
+  }
+
+  /** Asks again, as areas may have got a thermostat since the page was opened. */
+  private async takeOverChauffage(): Promise<void> {
+    const data = await this.gateway?.importSchedules?.(this.house).catch(() => undefined);
+    const newest = data ?? this.chauffageData;
+    if (newest) this.applyChauffageImport(newest);
   }
 
   private applyChauffageImport(data: ScheduleImport): void {
