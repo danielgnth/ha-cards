@@ -58,17 +58,21 @@ def thermostat(hass: HomeAssistant, entries: list[er.RegistryEntry]) -> str | No
     """Return the thermostat of an area.
 
     A Versatile Thermostat takes the place of the one it controls, so it comes first.
-    Often only the latter is assigned to the area.
+    Often only the latter is assigned to the area. One that controls radiators in
+    several areas belongs to its own, as schedules leave one of two areas alone.
     """
     climates = [entry for entry in entries if entry.domain == "climate"]
     for entry in climates:
         if _is_versatile(entry):
             return entry.entity_id
     in_area = {entry.entity_id for entry in entries}
+    taken: set[str] = set()
     for entry in _versatile_thermostats(hass):
-        if in_area.intersection(_controlled_by(hass, entry.entity_id)):
+        controlled = in_area.intersection(_controlled_by(hass, entry.entity_id))
+        if controlled and not _area_of(hass, entry.entity_id):
             return entry.entity_id
-    return climates[0].entity_id if climates else None
+        taken |= controlled
+    return next((c.entity_id for c in climates if c.entity_id not in taken), None)
 
 
 def async_place_thermostats(

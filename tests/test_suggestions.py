@@ -83,3 +83,28 @@ async def test_prefers_a_versatile_thermostat(hass: HomeAssistant) -> None:
 
     registry.async_update_entity(other, area_id=area.id)
     assert suggested() == other
+
+
+async def test_a_thermostat_for_several_areas_belongs_to_its_own(
+    hass: HomeAssistant,
+) -> None:
+    areas = ar.async_get(hass)
+    upper, lower = areas.async_create("Upper hall"), areas.async_create("Lower hall")
+    registry = er.async_get(hass)
+
+    def add(platform: str, name: str, area: ar.AreaEntry) -> str:
+        entry = registry.async_get_or_create(
+            "climate", platform, name, suggested_object_id=name
+        )
+        registry.async_update_entity(entry.entity_id, area_id=area.id)
+        return entry.entity_id
+
+    radiators = [add("test", "a_upper", upper), add("test", "a_lower", lower)]
+    versatile = add("versatile_thermostat", "hall", upper)
+    controls = {"underlying_entities": radiators}
+    hass.states.async_set(versatile, "heat", {"vtherm_over_climate": controls})
+    # Schedules leave a thermostat alone that two areas have.
+    assert async_suggest_area(hass, upper.id)["heating"] == {"climate": versatile}
+    assert "heating" not in async_suggest_area(hass, lower.id)
+    own = add("test", "b_heater", lower)
+    assert async_suggest_area(hass, lower.id)["heating"] == {"climate": own}
