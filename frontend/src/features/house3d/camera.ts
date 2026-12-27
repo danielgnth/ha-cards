@@ -114,11 +114,6 @@ export class Viewpoint {
     return this.camera.position.clone().sub(this.controls.target).normalize();
   }
 
-  /** How far away the middle is. */
-  get distance(): number {
-    return this.controls.getDistance();
-  }
-
   /** Says what there is to see, and how far one may look around it. */
   frame(subject: Subject, ratio: number, hasHorizon: boolean): void {
     const { controls, camera } = this;

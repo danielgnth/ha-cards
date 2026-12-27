@@ -22,8 +22,11 @@ const SHADOW_SIZE = 4096;
 /** Without its ceiling, a room must not be as dark as it is under one. */
 const SHADOW_INDOORS = 0.6;
 
-/** Just outside of the plot, in sizes of it. */
-const SUN_AWAY = 1.12;
+/**
+ * In sizes of the plot. Light comes from infinitely far away, so the closer the sun is drawn, the less
+ * it fits the shadows. Much farther, and nobody would see it.
+ */
+const SUN_AWAY = 2.6;
 
 const NIGHT = { sky: new Color(0x5b6a94), ground: new Color(0x2a2f40), light: 0.85 } as const;
 const DAY = { sky: new Color(0xe6eefa), ground: new Color(0x8f8a80), light: 1.8 } as const;
@@ -59,7 +62,6 @@ export class World {
     this.renderer.shadowMap.type = PCFShadowMap;
     // Only the camera moves most of the time, and that changes no shadow.
     this.renderer.shadowMap.autoUpdate = false;
-    this.renderer.localClippingEnabled = true;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.setScalar(SHADOW_SIZE);
     this.sun.shadow.normalBias = 0.04;

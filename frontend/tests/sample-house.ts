@@ -135,12 +135,8 @@ const upper: Plan = {
     { id: "office", kind: "light", entity: "light.office", x: 7.5, y: 4 },
   ],
   objects: [put("bed", 2.5, 1.3), put("wardrobe", 0.5, 5.5, 270), put("desk", 9.5, 3, 90)],
-  roofs: [
-    {
-      ...{ id: "roof", kind: "gable", x: 5, y: 4, width: 11, depth: 9.2, angle: 0 },
-      ...{ base: 2.5, rise: 2.6 },
-    },
-  ],
+  // Buildings have a roof of their own.
+  roofs: [],
 };
 
 const garage: Plan = {
@@ -159,12 +155,8 @@ const garage: Plan = {
   rooms: [room("room", "garage", rectangle(12, 2, 3.5, 6))],
   items: [],
   objects: [put("car", 13.7, 5)],
-  roofs: [
-    {
-      ...{ id: "garage_roof", kind: "flat", x: 13.75, y: 5, width: 3.9, depth: 6.4, angle: 0 },
-      ...{ base: 2.5, rise: 0.2 },
-    },
-  ],
+  // Buildings have a roof of their own.
+  roofs: [],
 };
 
 const outdoors: Plan = {

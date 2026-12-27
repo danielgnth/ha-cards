@@ -3,8 +3,10 @@ import {
   CanvasTexture,
   Float32BufferAttribute,
   Group,
+  type Material,
+  type Mesh,
   type Object3D,
-  Plane,
+  type Sphere,
   Vector3,
 } from "three";
 import { isOpeningOpen, lightLiveState, shutterClosedPercent } from "#features/floorplan";
@@ -37,6 +39,15 @@ import { type Backdrop, buildNeighbours, buildTerrain, cutsOf, drawGround } from
 import { free } from "./world";
 
 const USUAL_REACH = 3.5;
+/** How much of the plot has to be free, seen from the camera. */
+const IN_THE_WAY = 0.6;
+
+interface Neighbour {
+  readonly mesh: Mesh;
+  readonly sphere: Sphere;
+  readonly material: Material;
+  readonly pale: Material;
+}
 
 /** What a model is built from. */
 export interface Setting {
@@ -66,8 +77,7 @@ export class Model {
   private readonly plans: readonly Plan[];
   private readonly footprints: Footprints;
   private readonly layers: readonly Layer[];
-  /** Nothing in front of it is drawn, or the houses next door would be in the way. */
-  private readonly front = new Plane();
+  private neighbours: readonly Neighbour[] = [];
   private paint?: CanvasTexture;
 
   constructor(setting: Setting, look: Look, sharpness: number) {
@@ -171,9 +181,19 @@ export class Model {
     );
     const group = new Group().add(terrain, meshOf(sides, materialOf(look, dark)));
     if (surroundings && hasHorizon) {
-      const next = materialOf(look, dark);
-      next.clippingPlanes = [this.front];
-      group.add(meshOf(buildNeighbours(surroundings, house.north), next));
+      const material = materialOf(look, dark);
+      // One sees through it, and still where its shadow comes from.
+      const pale = materialOf(look, dark);
+      pale.transparent = true;
+      pale.opacity = 0.26;
+      pale.depthWrite = false;
+      this.neighbours = buildNeighbours(surroundings, house.north).flatMap((shapes) => {
+        const mesh = meshOf(shapes, material);
+        mesh.geometry.computeBoundingSphere();
+        const sphere = mesh.geometry.boundingSphere;
+        return sphere ? [{ mesh, sphere, material, pale }] : [];
+      });
+      group.add(...this.neighbours.map(({ mesh }) => mesh));
     }
     return group;
   }
@@ -225,11 +245,18 @@ export class Model {
     );
   }
 
-  /** Leaves out whatever stands between the plot and whoever looks at it. */
-  lookFrom({ towards, distance, camera }: Viewpoint): void {
-    const away = distance - this.subject.sphere.radius * 0.85;
-    const begin = camera.position.clone().addScaledVector(towards, -away);
-    this.front.setFromNormalAndCoplanarPoint(towards.negate(), begin);
+  /** Lets one see through houses next door that stand between the camera and the plot. */
+  lookFrom({ camera }: Viewpoint): void {
+    const { center, radius } = this.subject.sphere;
+    const plot = center.clone().sub(camera.position);
+    const width = Math.asin(Math.min(1, (radius * IN_THE_WAY) / plot.length()));
+    for (const { mesh, sphere, material, pale } of this.neighbours) {
+      const way = sphere.center.clone().sub(camera.position);
+      const isNear = way.length() < sphere.radius * 1.5;
+      const own = Math.asin(Math.min(1, sphere.radius / (way.length() || 1)));
+      const isBefore = way.length() < plot.length() && way.angleTo(plot) < width + own;
+      mesh.material = isNear || isBefore ? pale : material;
+    }
   }
 
   /** Whether no building stands between a point outdoors and whoever looks from there. */
@@ -251,6 +278,8 @@ export class Model {
 
   dispose(): void {
     for (const layer of this.layers) layer.dispose();
+    this.neighbours[0]?.material.dispose();
+    this.neighbours[0]?.pale.dispose();
     free(this.group);
     this.paint?.dispose();
   }

@@ -140,8 +140,10 @@ remembers that. The sun can be moved through any day of the year (`features/hous
 
 Where the sun stands follows from the date and the place of the house: the one the map was asked about, or else that of Home
 Assistant (`Surroundings.latitude`). Whoever looks down at a house never sees the real sun, so under a sky it is drawn on
-its way over the plot (`sun-path.ts`), in the right direction from the middle. Without that, it is in the sky where it
+its way over the plot (`sun-path.ts`), in the right direction from the middle and far enough away to fit the shadows. Without that, it is in the sky where it
 really is.
+
+Houses next door that stand between the camera and the plot are see-through, and keep their shadow.
 
 ### From a map
 

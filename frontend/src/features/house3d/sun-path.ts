@@ -19,11 +19,13 @@ const LOW = new Color(0xffa866);
 const HIGH = new Color(0xfff0cf);
 
 /** In shares of how far away from the middle the sun is drawn. */
-const SUN = 0.3;
-const LINE = 0.0018;
+const SUN = 0.22;
+const LINE = 0.0011;
 /** The line comes out of the horizon, up to this height. */
 const FADE = 0.22;
 const SUMMER = 0.9;
+/** How much of its way has to be in the first picture, or the house would be tiny. */
+const SHOWN = 0.5;
 
 /** A small bright disc without an edge, in a glow that gets lost in the sky. */
 function paintSun(): CanvasTexture {
@@ -88,7 +90,7 @@ export class SunPath extends Group {
     return isDrawn ? this.sun.position.clone().add(this.position) : undefined;
   }
 
-  /** Draws the way of a whole day around `center`. Returns what has to be in the picture. */
+  /** Draws the way of a whole day around `center`. Returns what has to fit into the picture. */
   draw(day: readonly SunPlace[], north: number, center: Vector3, reach: number): Vector3[] {
     this.clearWay();
     this.position.copy(center);
@@ -104,7 +106,9 @@ export class SunPath extends Group {
     }
     // As high as in summer, so that it still fits when somebody chooses another day.
     const highest = new Vector3(0, reach * SUMMER, 0);
-    return [...places.filter(({ y }) => y > 0), highest].map((at) => at.clone().add(center));
+    return [...places.filter(({ y }) => y > 0), highest].map((at) =>
+      at.clone().multiplyScalar(SHOWN).add(center),
+    );
   }
 
   follow({ seen, high }: Sun): void {

@@ -199,10 +199,10 @@ export function drawGround(canvas: HTMLCanvasElement, plan: Plan | undefined, ar
 }
 
 /** The houses next door, as far as maps know them. */
-export function buildNeighbours(surroundings: Surroundings, north: number): Shapes {
-  const mesh = new Shapes();
+export function buildNeighbours(surroundings: Surroundings, north: number): Shapes[] {
   const turn = turner(north, { x: 0, y: 0 });
-  for (const { base, roof } of surroundings.neighbours) {
+  return surroundings.neighbours.map(({ base, roof }) => {
+    const mesh = new Shapes();
     const edges = new Map<string, readonly [Vec3, Vec3]>();
     for (let i = 0; i + 8 < roof.length; i += 9) {
       const corner = (at: number): Vec3 => {
@@ -220,8 +220,8 @@ export function buildNeighbours(surroundings: Surroundings, north: number): Shap
     for (const [a, b] of edges.values()) {
       mesh.polygon([[a[0], base, a[2]], [b[0], base, b[2]], b, a], NEIGHBOUR);
     }
-  }
-  return mesh;
+    return mesh;
+  });
 }
 
 const keyOf = (a: Vec3, b: Vec3): string => [...a, ...b].map((v) => Math.round(v * 20)).join();

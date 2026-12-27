@@ -149,9 +149,10 @@ describe("the camera", () => {
 
   it("shows the same after the picture became narrower", () => {
     const view = viewpoint(2);
-    const { distance } = view;
+    const away = (): number => view.camera.position.distanceTo(subject.sphere.center);
+    const before = away();
     view.resize(0.5);
-    expect(view.distance).toBeCloseTo(distance * 2);
+    expect(away()).toBeCloseTo(before * 2);
   });
 
   it("never looks from below, nor out of the ground", () => {
