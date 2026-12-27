@@ -189,6 +189,15 @@ export interface PlanHouse {
   readonly alarm: string | null;
 }
 
+/** One building and what is around it on the plot, in metres. */
+export interface PlanCloseUp {
+  readonly name: string;
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 /** Only the part of one floor that the panel shows. */
 export interface PlanContent {
   readonly house: PlanHouse;
@@ -196,6 +205,8 @@ export interface PlanContent {
   readonly outdoors: boolean;
   /** Or only some of its areas, which are looked at closely then. */
   readonly is_whole: boolean;
+  /** The building that is looked at closely outdoors. */
+  readonly close_up: PlanCloseUp | null;
 }
 
 /** A floor, outdoors or one area. */

@@ -47,10 +47,11 @@ export class AreaPlan extends RoomElement {
       }
     }
   }
-  /** Close up if only some areas are shown. After an update, their number may not be known yet. */
+  /** Close up if only a building or some areas are shown. After an update, their number may not be known yet. */
   private viewOf(plan: Plan): PlanViewTarget {
     const { content } = this.section;
     const planId = plan.id;
+    if (content.close_up) return { kind: "building", planId, box: content.close_up };
     const areas = [...new Set(plan.rooms.flatMap(({ area }) => area ?? []))];
     const [areaId] = areas;
     if (content.is_whole === false && areaId) {
@@ -72,7 +73,8 @@ export class AreaPlan extends RoomElement {
     const { areas, house } = section.content;
     const { view } = this;
     const room = view.kind === "area" && areas.find(({ id }) => id === view.areaId);
-    const title = section.name ?? (room ? room.name : this.plan.name);
+    const title =
+      section.name ?? (room ? room.name : (section.content.close_up?.name ?? this.plan.name));
     const states = new Map<string, EntityState>();
     for (const id of this.entityIds()) {
       const value = this.entity(id);

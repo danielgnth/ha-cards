@@ -58,15 +58,18 @@ export const isNewSection = (section: DraftSection): boolean =>
 
 /** Where the content of a section comes from: its areas, or the part of a plan. */
 export function originOf(
-  { areas = [], items, outdoors, plan, kind }: DraftSection,
+  { areas = [], building, items, outdoors, plan, kind }: DraftSection,
   sources: Sources,
   texts: { readonly outdoors: string; readonly own_choice: string },
 ): string {
   const names = areas.map((id) => sources.areas.find((area) => area.id === id)?.name ?? id);
   if (kind !== "plan")
     return names.join(", ") || (items?.length && kind !== "actions" ? texts.own_choice : "");
-  const floor = sources.plans.find(({ id }) => id === plan)?.name;
-  return [floor, outdoors ? texts.outdoors : names.join(", ")].filter(Boolean).join(" · ");
+  const source = sources.plans.find(({ id }) => id === plan);
+  const house = source?.buildings.find(({ id }) => id === building)?.name;
+  return [source?.name, house ?? (outdoors ? texts.outdoors : names.join(", "))]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function inherited(section: DraftSection, sources: Sources): DraftItem[] {

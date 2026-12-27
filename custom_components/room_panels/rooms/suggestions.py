@@ -2,6 +2,7 @@
 
 from typing import cast
 
+from custom_components.room_panels.areas.house.geometry import surroundings
 from custom_components.room_panels.areas.house.model import (
     AreaGroup,
     AreaInfo,
@@ -78,6 +79,11 @@ def sources(hass: HomeAssistant, snapshot: HouseSnapshot) -> Sources:
                     dict.fromkeys(r["area"] for r in plan["rooms"] if r["area"])
                 ),
                 "outdoors": plan["building"] is None,
+                "buildings": [
+                    {"id": b["id"], "name": b["name"]}
+                    for b in house["buildings"]
+                    if plan["building"] is None and surroundings(house, b)
+                ],
             }
             for plan in house["plans"]
         ],

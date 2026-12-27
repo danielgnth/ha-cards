@@ -3,9 +3,14 @@
 from collections.abc import Callable, Iterable
 from dataclasses import replace
 
-from custom_components.room_panels.areas.house.geometry import borders, host
+from custom_components.room_panels.areas.house.geometry import (
+    borders,
+    host,
+    surroundings,
+)
 from custom_components.room_panels.areas.house.model import (
     AreaSettings,
+    Building,
     House,
     HouseSnapshot,
     Opening,
@@ -17,6 +22,7 @@ from homeassistant.util import dt as dt_util
 
 from .drafts import SectionSource
 from .models import RoomConfig, RoomItem, SectionConfig
+from .protocol import PlanCloseUp
 from .suggestions import sources, summary_entity
 
 # Displays only show them with the plugin, so they must not get their states either.
@@ -37,6 +43,12 @@ def _plan(
     )
     if not plan:
         return None
+    building = _building(house, plan, s)
+    cutout = surroundings(house, building) if building else None
+    if cutout:
+        plan = cutout.of(plan)
+    elif s.building:
+        return None
     rooms = [r for r in plan["rooms"] if not s.areas or r["area"] in s.areas]
     if s.areas and not rooms:
         return None
@@ -54,7 +66,13 @@ def _plan(
     ]
     lights = {i["entity"] for i in items if i["kind"] == "light"}
     plans: list[Plan] = [{**plan, "rooms": rooms, "items": items}]
-    openings = _openings(house, plans, is_whole=not s.areas)
+    openings = [
+        o
+        for o in _openings(house, plans, is_whole=not s.areas)
+        if not cutout
+        or o["place"]["plan"] != plan["id"]
+        or cutout.has_opening(plan, o["place"])
+    ]
     alarm = (
         house["alarm"]
         if "alarm" in plugins and any(o.get("is_alarmed") for o in openings)
@@ -87,6 +105,17 @@ def _plan(
         for value in settings.values()
         for light in value.get("lights", [])
     }
+    close_up: PlanCloseUp | None = (
+        {
+            "name": building["name"],
+            "x": cutout.left,
+            "y": cutout.top,
+            "width": cutout.right - cutout.left,
+            "height": cutout.bottom - cutout.top,
+        }
+        if building and cutout
+        else None
+    )
     return replace(
         s,
         # Several lamps may hang on one switch, which is there only once.
@@ -103,6 +132,7 @@ def _plan(
             "areas": areas,
             "outdoors": outdoors,
             "is_whole": not s.areas,
+            "close_up": close_up,
             "house": {
                 "plugins": plugins,
                 "areas": settings,
@@ -118,6 +148,12 @@ def _plan(
             },
         },
     )
+
+
+def _building(house: House, plan: Plan, s: SectionConfig) -> Building | None:
+    if plan["building"]:
+        return None
+    return next((b for b in house["buildings"] if b["id"] == s.building), None)
 
 
 def _ordered(s: SectionConfig, areas: list[SectionSource]) -> tuple[RoomItem, ...]:

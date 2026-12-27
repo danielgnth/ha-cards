@@ -115,6 +115,7 @@ SECTION_FIELDS: dict[str, Any] = {
     "status_ignored": [cv.entity_id],
     "plan": cv.string,
     "outdoors": cv.boolean,
+    "building": cv.string,
     "tap": probatio.In(PLAN_TAPS),
     "when": probatio.In(VISIBILITIES),
     "inverted": cv.boolean,

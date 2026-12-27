@@ -84,6 +84,7 @@ test("a light changes its own plan button without redrawing the floor or its nei
     content: {
       outdoors: false,
       is_whole: true,
+      close_up: null,
       areas: [
         {
           id: "a",
@@ -200,6 +201,7 @@ test("outdoor-only plan excludes area occupancy from watchedEntityIds", () => {
     content: {
       outdoors: true,
       is_whole: true,
+      close_up: null,
       areas: [
         {
           id: "yard",
@@ -238,6 +240,7 @@ test("removing and restoring a selected shutter on rp-area-plan does not reopen 
     content: {
       outdoors: false,
       is_whole: true,
+      close_up: null,
       areas: [
         {
           id: "a",
@@ -387,6 +390,7 @@ test("a plan of some areas only is looked at closely", async () => {
       content: {
         outdoors: false,
         is_whole: isWhole,
+        close_up: null,
         areas: [{ ...info, id: "a", name: "Attic" }],
         house: {
           ...{ plugins: [], areas: {}, alarm: null, buildings: [], trackers: [], openings: [] },
@@ -427,7 +431,15 @@ test("a section says where its content comes from", () => {
       { ...area, id: "a", name: "Kitchen" },
       { ...area, id: "b", name: "Hall" },
     ],
-    plans: [{ id: "p", name: "Ground floor", areas: ["a"], outdoors: true }],
+    plans: [
+      {
+        id: "p",
+        name: "Ground floor",
+        areas: ["a"],
+        outdoors: true,
+        buildings: [{ id: "shed", name: "Shed" }],
+      },
+    ],
   };
   const origin = (more: Partial<DraftSection>) =>
     originOf({ id: "x", kind: "lights", column: "left", ...more }, known, texts);
@@ -438,6 +450,7 @@ test("a section says where its content comes from", () => {
   expect(origin({ kind: "plan", plan: "p" })).toBe("Ground floor");
   expect(origin({ kind: "plan", plan: "p", areas: ["a"] })).toBe("Ground floor · Kitchen");
   expect(origin({ kind: "plan", plan: "p", outdoors: true })).toBe("Ground floor · Outdoors");
+  expect(origin({ kind: "plan", plan: "p", building: "shed" })).toBe("Ground floor · Shed");
   expect(isNewSection({ id: "x", kind: "lights", column: "left", areas: [] })).toBe(true);
   expect(isNewSection({ id: "x", kind: "lights", column: "left", name: "A" })).toBe(false);
 });
@@ -470,4 +483,49 @@ test("areas without anything of a kind are offered as well, but say so", async (
   await show({ id: "x", kind: "lights", column: "left", areas: ["b"] });
   expect(element.shadowRoot?.textContent).toContain("Bedroom: nothing like this");
   element.remove();
+});
+
+test("outdoors, one of the buildings can be looked at closely", async () => {
+  const plan = { name: "", areas: ["a"] };
+  const sources: Sources = {
+    areas: [{ id: "a", name: "Terrace", icon: null, items: {}, temperature: null, humidity: null }],
+    plans: [
+      { ...plan, id: "in", outdoors: false, buildings: [] },
+      { ...plan, id: "out", outdoors: true, buildings: [{ id: "shed", name: "Shed" }] },
+    ],
+  };
+  const element = document.createElement("rp-editor-section") as LitElement;
+  Object.assign(element, { hass: { states: {}, language: "en" }, texts: textsFor("en"), sources });
+  const show = async (section: DraftSection) => {
+    Object.assign(element, { section });
+    await element.updateComplete;
+    return [...(element.shadowRoot?.querySelectorAll<HTMLElement>("button[data-id]") ?? [])];
+  };
+  document.body.append(element);
+  try {
+    const changes: DraftSection[] = [];
+    element.addEventListener("section-changed", (event) => {
+      changes.push((event as CustomEvent<DraftSection>).detail);
+    });
+    const start: DraftSection = { id: "x", kind: "plan", column: "left", plan: "out" };
+    await show(start);
+    await customize(element);
+    const chips = await show({ ...start, outdoors: true });
+    expect(chips.map((chip) => chip.textContent?.trim())).toEqual(["Outdoors", "Shed", "Terrace"]);
+    expect(chips.map((chip) => chip.ariaPressed ?? chip.getAttribute("aria-pressed"))).toEqual([
+      "true",
+      "false",
+      "false",
+    ]);
+    chips[1]?.click();
+    expect(changes[0]).toMatchObject({ building: "shed", areas: [], outdoors: false });
+    const after = await show({ ...start, building: "shed" });
+    expect(after[1]?.getAttribute("aria-pressed")).toBe("true");
+    after[2]?.click();
+    expect(changes[1]).toMatchObject({ building: "", areas: ["a"] });
+    const inside = await show({ ...start, plan: "in" });
+    expect(inside.map((chip) => chip.textContent?.trim())).toEqual(["Whole floor", "Terrace"]);
+  } finally {
+    element.remove();
+  }
 });

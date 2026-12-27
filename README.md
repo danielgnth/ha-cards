@@ -13,7 +13,7 @@ such as the Shelly Wall Display: light scenes, lights, shutters and heating.
   color and color temperature, tap the heating for its dial, or a shutter for its window.
 - **Sections from Better Areas.** Put kitchen and living room shutters together and show each area's
   heating below them. Changes in Better Areas reach open displays automatically.
-- **Floor plans.** Show a floor, the outdoors or one area from a plan in Better Areas.
+- **Floor plans.** Show a floor, one area, the outdoors or one building outdoors from a plan in Better Areas.
 - **Schedules** for heating and shutters, by time and sun, with overrides for winter, guests or holidays
   that combine.
 - **Notifications.** A window left open in another room, the doorbell with its camera, or whatever an

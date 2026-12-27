@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Opening, Plan, PlanItem, Wall, WallKind } from "#shared/domain";
 import {
+  buildingSilhouettes,
   buildRectangleWalls,
   detectorConeOutline,
   findRoomFaces,
@@ -257,6 +258,26 @@ describe("places", () => {
       const [x, y] = center;
       const isCovered = ground.items.some((i) => Math.abs(i.x - x) < 1 && Math.abs(i.y - y) < 0.5);
       expect(isCovered, areaId ?? "").toBe(false);
+    }
+  });
+
+  test("the label of the lawn is beside the house, not in it", () => {
+    const lawn = {
+      ...{ id: "lawn", kind: "lawn" as const, area: "garden" },
+      outline: [
+        { x: -4, y: -4 },
+        { x: 25, y: -4 },
+        { x: 25, y: 20 },
+        { x: -4, y: 20 },
+      ],
+    };
+    const houses = buildingSilhouettes(sampleHouse);
+    const [label] = roomLabelPlacements({ ...outdoors, items: [], rooms: [lawn] }, [], houses);
+    const [x, y] = must(label).center;
+    expect(houses.length).toBeGreaterThan(0);
+    for (const { bounds: box } of houses) {
+      const isInside = x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height;
+      expect(isInside).toBe(false);
     }
   });
 

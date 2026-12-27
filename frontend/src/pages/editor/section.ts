@@ -25,6 +25,9 @@ const isFromAreas = (kind: Section): boolean => !["actions", "status", "plan"].i
 const hasContent = (area: SectionSource, kind: Section): boolean =>
   Boolean(area.items[kind]?.length || (kind === "climate" && (area.temperature || area.humidity)));
 
+/** Sets the chips of buildings apart from those of areas. */
+const BUILDING = "building:";
+
 @customElement("rp-editor-section")
 export class EditorSection extends LitElement {
   static override styles = [
@@ -267,8 +270,8 @@ export class EditorSection extends LitElement {
         plan
           ? html`
         <div class="chips">
-          ${this.chip("", t.floor, !s.areas?.length && !s.outdoors, null)}
-          ${plan.outdoors ? this.chip(" ", t.outdoors, !!s.outdoors, null) : nothing}
+          ${this.chip("", plan.outdoors ? t.outdoors : t.floor, !s.areas?.length && !s.building, null)}
+          ${plan.buildings.map((b) => this.chip(BUILDING + b.id, b.name, s.building === b.id, null))}
           ${sources.areas
             .filter((a) => plan.areas.includes(a.id))
             .map((a) => this.chip(a.id, a.name, !!s.areas?.includes(a.id), a.icon))}
@@ -283,7 +286,8 @@ export class EditorSection extends LitElement {
     const id = (event.currentTarget as HTMLElement).dataset["id"] ?? "";
     const s = this.section;
     if (s.kind === "plan") {
-      this.patch({ areas: id.trim() ? [id] : [], outdoors: id === " " });
+      const building = id.startsWith(BUILDING) ? id.slice(BUILDING.length) : "";
+      this.patch({ areas: id && !building ? [id] : [], outdoors: false, building });
       return;
     }
     const selected = s.areas ?? [];
@@ -424,7 +428,7 @@ export class EditorSection extends LitElement {
       this.dispatchEvent(new CustomEvent("section-placed", { detail: detail.place }));
       return;
     }
-    this.patch("plan" in detail ? { ...detail, areas: [], outdoors: false } : detail);
+    this.patch("plan" in detail ? { ...detail, areas: [], outdoors: false, building: "" } : detail);
   }
   private patch(changes: Partial<DraftSection>): void {
     this.announce({ ...this.section, ...changes });

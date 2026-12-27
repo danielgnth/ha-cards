@@ -25,7 +25,8 @@ export type PlanViewTarget =
   | { readonly kind: "floor"; readonly planId: string }
   | { readonly kind: "outdoors"; readonly planId: string }
   | { readonly kind: "area"; readonly planId: string; readonly areaId: string }
-  | { readonly kind: "group"; readonly planId: string; readonly group: AreaGroup };
+  | { readonly kind: "group"; readonly planId: string; readonly group: AreaGroup }
+  | { readonly kind: "building"; readonly planId: string; readonly box: Box };
 
 export const EPSILON = 1e-4;
 export const WELD_TOL = 0.02;
@@ -568,6 +569,7 @@ export function viewBounds(
   house?: PlanHouse,
   includeRoofs = false,
 ): Box {
+  if (target.kind === "building") return target.box;
   const acc = emptyAcc();
   let margin = VIEW_MARGIN_FLOOR;
 

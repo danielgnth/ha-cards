@@ -112,6 +112,8 @@ export interface DraftSection extends _Section {
   readonly status_ignored?: readonly string[];
   readonly plan?: string;
   readonly outdoors?: boolean;
+  /** Outdoors, look closely at this one. */
+  readonly building?: string;
   readonly tap?: PlanTap;
   readonly when?: Visibility;
   readonly inverted?: boolean;
@@ -137,12 +139,20 @@ export interface SectionSource extends _SectionSource {
   readonly members?: readonly string[];
 }
 
+/** A building that a section can look at closely. */
+export interface PlanBuilding {
+  readonly id: string;
+  readonly name: string;
+}
+
 /** Views available on one plan. */
 export interface PlanSource {
   readonly id: string;
   readonly name: string;
   readonly areas: readonly string[];
   readonly outdoors: boolean;
+  /** Those on the plot, if this is the plan of the outdoors. */
+  readonly buildings: readonly PlanBuilding[];
 }
 
 /** Content available to the panel editor. */

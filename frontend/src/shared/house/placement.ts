@@ -69,14 +69,22 @@ function pickRepresentativeRooms(rooms: readonly PlanRoom[]): PlanRoom[] {
 export function roomLabelPlacements(
   plan: Plan,
   iconClusters: readonly IconClusterPlacement[] = [],
+  buildings: readonly BuildingSilhouette[] = [],
 ): RoomLabelPlacement[] {
+  // The lawn goes on below the house, where its label would be on top of the one of the house.
+  const covered = buildings.map(({ bounds: { x, y, width, height } }) => [
+    { x, y },
+    { x: x + width, y },
+    { x: x + width, y: y + height },
+    { x, y: y + height },
+  ]);
   const chosenRooms = pickRepresentativeRooms(plan.rooms ?? []);
   const placements: RoomLabelPlacement[] = [];
 
   for (const room of chosenRooms) {
     const box = polygonBounds(room.outline);
     if (!box) continue;
-    const baseCenter = polygonLabelPoint(room.outline);
+    const baseCenter = polygonLabelPoint(room.outline, covered);
     const center = avoidNearbyPoints(baseCenter, room.outline, plan, iconClusters);
 
     const presence: Point = [

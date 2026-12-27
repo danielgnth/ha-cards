@@ -548,6 +548,7 @@ export class FloorplanElement extends LitElement {
     const alarmEnabled = house.plugins.includes("alarm");
     const iconClusters = openingIconPlacements(plan, house.openings, { alarmEnabled });
     const { lights, otherItems } = this.prepareItems(plan, bounds);
+    const silhouettes = outdoors ? buildingSilhouettes(house) : [];
 
     return {
       plan,
@@ -559,10 +560,10 @@ export class FloorplanElement extends LitElement {
       holes: rooms.filter(({ kind }) => kind === "hole"),
       chimneys: chimneysOn(house, plan),
       objects: stacked(plan.objects ?? []),
-      silhouettes: outdoors ? buildingSilhouettes(house) : [],
+      silhouettes,
       openings,
       iconClusters,
-      labels: roomLabelPlacements(plan, iconClusters),
+      labels: roomLabelPlacements(plan, iconClusters, silhouettes),
       lights,
       otherItems,
     };
@@ -1156,6 +1157,7 @@ function samePlanView(a: PlanViewTarget | undefined, b: PlanViewTarget | undefin
   if (!a || !b || a.kind !== b.kind || a.planId !== b.planId) return false;
   if (a.kind === "area" && b.kind === "area") return a.areaId === b.areaId;
   if (a.kind === "group" && b.kind === "group") return a.group === b.group;
+  if (a.kind === "building" && b.kind === "building") return a.box === b.box;
   return true;
 }
 

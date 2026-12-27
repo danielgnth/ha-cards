@@ -148,6 +148,81 @@ async def test_a_whole_plan_shows_what_is_in_no_room(hass, house):
     assert [i.entity for i in area.items] == ["light.yard"]
 
 
+async def test_a_building_is_shown_with_what_is_around_it(hass, house):
+    snapshot = deepcopy(house.snapshot()["house"])
+    yard = next(p for p in snapshot["plans"] if p["building"] is None)
+    yard["items"].append(
+        {"id": "far", "kind": "light", "entity": "light.far", "x": 90, "y": 90}
+    )
+    yard["walls"] = [
+        {
+            "id": "fence",
+            "kind": "fence",
+            "begin": {"x": 0, "y": 5},
+            "end": {"x": 60, "y": 5},
+        }
+    ]
+    snapshot["openings"] += [
+        {
+            "id": key,
+            "area": None,
+            "kind": "door",
+            "contact": f"binary_sensor.{key}",
+            "place": {
+                "plan": yard["id"],
+                "wall": "fence",
+                "at": at,
+                "width": 1.0,
+                "side": "left",
+            },
+        }
+        for key, at in (("near_gate", 5.0), ("far_gate", 50.0))
+    ]
+    building = snapshot["buildings"][0]["id"]
+    house.save(snapshot, house.revision)
+    outside = next(p for p in sources(hass, house.snapshot())["plans"] if p["outdoors"])
+    assert [b["id"] for b in outside["buildings"]] == [building]
+
+    def bind():
+        config = clean_config(
+            {
+                "sections": [
+                    section("plan", plan=yard["id"], building=building),
+                    section("plan", id="gone", plan=yard["id"], building="gone"),
+                ]
+            }
+        )
+        room = RoomConfig.from_config("example", "Example", config)
+        (only,) = Bindings(hass).bind(room).sections
+        return only
+
+    shown = bind()
+    assert shown.content["close_up"] == {
+        "name": snapshot["buildings"][0]["name"],
+        "x": -2.5,
+        "y": -2.5,
+        "width": 13.0,
+        "height": 8.0,
+    }
+    assert [i.entity for i in shown.items] == ["light.yard"]
+    plan = shown.content["house"]["plans"][0]
+    assert {p["x"] for p in plan["rooms"][0]["outline"]} == {8.0, 10.5}
+    sent = json.dumps(shown.content)
+    assert "binary_sensor.near_gate" in sent
+    assert "far" not in sent
+
+    # Turned upright, the house no longer reaches the yard.
+    turned = deepcopy(house.snapshot()["house"])
+    turned["buildings"][0].update(angle=90, pivot={"x": 0, "y": 0})
+    house.save(turned, house.revision)
+    shown = bind()
+    box = shown.content["close_up"]
+    assert box["x"] == pytest.approx(-5.5)
+    assert (box["width"], box["height"]) == pytest.approx((8, 13))
+    assert not shown.items
+    assert not shown.content["areas"]
+
+
 async def test_lamps_on_one_switch_are_one_light(hass, house):
     snapshot = house.snapshot()["house"]
     yard = next(p for p in snapshot["plans"] if p["building"] is None)

@@ -99,6 +99,7 @@ class SectionConfig(_Form):
     status_ignored: tuple[str, ...] = ()
     plan: str | None = None
     outdoors: bool = False
+    building: str | None = None
     tap: PlanTap = "light"
     when: Visibility = "always"
     inverted: bool = False

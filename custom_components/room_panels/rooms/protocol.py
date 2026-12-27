@@ -208,6 +208,16 @@ class PlanHouse(TypedDict):
     alarm: str | None
 
 
+class PlanCloseUp(TypedDict):
+    """One building and what is around it on the plot, in metres."""
+
+    name: str
+    x: float
+    y: float
+    width: float
+    height: float
+
+
 class PlanContent(TypedDict):
     """Only the part of one floor that the panel shows."""
 
@@ -216,6 +226,8 @@ class PlanContent(TypedDict):
     outdoors: bool
     is_whole: bool
     """Or only some of its areas, which are looked at closely then."""
+    close_up: PlanCloseUp | None
+    """The building that is looked at closely outdoors."""
 
 
 class PlanBlock(_Block, _Named):

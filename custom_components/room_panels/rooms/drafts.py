@@ -107,6 +107,8 @@ class DraftSection(_Section, total=False):
     status_ignored: list[str]
     plan: str
     outdoors: bool
+    building: str
+    """Outdoors, look closely at this one."""
     tap: PlanTap
     when: Visibility
     inverted: bool
@@ -133,6 +135,13 @@ class SectionSource(_SectionSource, total=False):
     """Member areas when a heating group expands into per-area blocks."""
 
 
+class PlanBuilding(TypedDict):
+    """A building that a section can look at closely."""
+
+    id: str
+    name: str
+
+
 class PlanSource(TypedDict):
     """Views available on one plan."""
 
@@ -140,6 +149,8 @@ class PlanSource(TypedDict):
     name: str
     areas: list[str]
     outdoors: bool
+    buildings: list[PlanBuilding]
+    """Those on the plot, if this is the plan of the outdoors."""
 
 
 class Sources(TypedDict):

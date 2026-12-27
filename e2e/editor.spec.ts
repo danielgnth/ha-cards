@@ -644,3 +644,31 @@ test("chooses several areas and follows a section after previewing the differenc
     await page.screenshot({ path: testInfo.outputPath(`sections-${width}.png`), fullPage: true });
   }
 });
+
+test("shows one building from outside, with what is around it", async ({ page }, testInfo) => {
+  await add(page, "plan");
+  const plan = section(page, "plan").last();
+  await customize(page, "plan");
+  await plan.getByText("Floor plan *").click();
+  await page.getByText("Outdoors", { exact: true }).last().click();
+  const map = preview(page).locator("rp-area-plan").last();
+  const shed = map.locator("rp-floorplan .building-label", { hasText: "Garage" });
+  const chip = (name: string) => plan.getByRole("button", { name, exact: true });
+  await expect(chip("Outdoors")).toHaveAttribute("aria-pressed", "true");
+  await expect(shed).toBeVisible();
+  const zoom = () => map.locator("svg.layer").first().getAttribute("viewBox");
+  const everything = await zoom();
+  await map.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("outdoors.png") });
+  await chip("Garage").click();
+  await expect(map.locator("h2")).toHaveText("Garage");
+  await expect.poll(zoom).toBe("11.5 -2.5 9 11");
+  expect(everything).not.toBe("11.5 -2.5 9 11");
+  await expect(shed).toBeInViewport();
+  await map.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: testInfo.outputPath("building.png") });
+  await chip("House").click();
+  await expect(map.locator("h2")).toHaveText("House");
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: testInfo.outputPath("house.png") });
+});
