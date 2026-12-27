@@ -1,7 +1,9 @@
-import type { House, Plan, PlanPoint, Roof } from "#shared/domain";
+import type { House, ObjectKind, Plan, PlanObject, PlanPoint, Roof } from "#shared/domain";
 import {
+  chimneysOn,
   clamp,
   findOpeningPlacement,
+  isStairs,
   moveBuildingPlans,
   moveOutlineCorner,
   moveOutlineEdge,
@@ -15,10 +17,12 @@ import {
   setOutline,
   snapAngle15,
   snapBalconyToWall,
+  snapBoxToWalls,
   snapGrid,
   snapObjectToWall,
   snapPorchRoof,
   turnBuilding,
+  updateChimney,
   updateGroundPoint,
   updateObjectInPlan,
   updateOpening,
@@ -41,10 +45,17 @@ export interface Camera {
   readonly scale: number;
 }
 
+/** What has a place, a size and a direction, and is pulled and turned in the same way. */
+export type RectTarget = "object" | "roof" | "chimney";
+
 export type DragMode =
   | { readonly kind: "pan"; readonly startClient: Point; readonly startCam: Camera }
   | { readonly kind: "wall-drag"; readonly begin: PlanPoint }
-  | { readonly kind: "rect-drag"; readonly begin: PlanPoint; readonly target: "wall" | "ground" }
+  | {
+      readonly kind: "rect-drag";
+      readonly begin: PlanPoint;
+      readonly target: "wall" | "ground" | "hole";
+    }
   | {
       readonly kind: "move-wall";
       readonly id: string;
@@ -60,13 +71,8 @@ export type DragMode =
   | { readonly kind: "move-opening"; readonly id: string; readonly startHouse: House }
   | { readonly kind: "move-item"; readonly id: string; readonly startHouse: House }
   | {
-      readonly kind: "move-object";
-      readonly id: string;
-      readonly offset: Point;
-      readonly startHouse: House;
-    }
-  | {
-      readonly kind: "move-roof";
+      readonly kind: "move-rect";
+      readonly target: RectTarget;
       readonly id: string;
       readonly offset: Point;
       readonly startHouse: House;
@@ -87,14 +93,14 @@ export type DragMode =
     }
   | {
       readonly kind: "rect-resize";
-      readonly target: "object" | "roof";
+      readonly target: RectTarget;
       readonly id: string;
       readonly corner: string;
       readonly startHouse: House;
     }
   | {
       readonly kind: "rect-rotate";
-      readonly target: "object" | "roof";
+      readonly target: RectTarget;
       readonly id: string;
       readonly startHouse: House;
     }
@@ -127,7 +133,7 @@ export type WallSnapper = (
   excluded?: ReadonlySet<string>,
 ) => { readonly point: PlanPoint };
 
-function coord(value: number, free: boolean): number {
+export function coord(value: number, free: boolean): number {
   return free ? roundMm(value) : snapGrid(value);
 }
 
@@ -159,13 +165,8 @@ export function applyCanvasDrag(
         x: coord(world[0], free),
         y: coord(world[1], free),
       });
-    case "move-object":
-      return applyObjectMoveDrag(drag, planId, world, free);
-    case "move-roof":
-      return updateRoofInPlan(drag.startHouse, planId, drag.id, {
-        x: coord(world[0] - drag.offset[0], free),
-        y: coord(world[1] - drag.offset[1], free),
-      });
+    case "move-rect":
+      return applyRectMoveDrag(drag, planId, world, free);
     case "move-ground":
       return updateGroundPoint(drag.startHouse, planId, drag.id, {
         x: coord(world[0], free),
@@ -291,64 +292,98 @@ function applyOpeningDrag(
   return updateOpening(drag.startHouse, opening.id, { place: cand.place, area: cand.area });
 }
 
-function applyObjectMoveDrag(
-  drag: Extract<DragMode, { readonly kind: "move-object" }>,
+type Rect = Pick<PlanObject, "x" | "y" | "width" | "depth" | "angle">;
+
+export function rectOf(
+  house: House,
+  planId: string,
+  target: RectTarget,
+  id: string,
+): Rect | undefined {
+  const plan = house.plans.find((p) => p.id === planId);
+  if (!plan) return undefined;
+  if (target === "chimney") return chimneysOn(house, plan).find((c) => c.id === id);
+  return (target === "object" ? plan.objects : plan.roofs).find((r) => r.id === id);
+}
+
+export function changeRect(
+  house: House,
+  planId: string,
+  target: RectTarget,
+  id: string,
+  patch: Partial<Rect>,
+): House {
+  if (target === "object") return updateObjectInPlan(house, planId, id, patch);
+  if (target === "roof") return updateRoofInPlan(house, planId, id, patch);
+  const building = house.plans.find((p) => p.id === planId)?.building;
+  return building ? updateChimney(house, building, id, patch) : house;
+}
+
+/** Furniture stands with its back to a wall that is near. Stairs and chimneys are never turned. */
+export function placeOfObject(
+  plan: Plan,
+  kind: ObjectKind,
+  at: Point,
+  free: boolean,
+  { width, depth, angle = 0 }: Partial<Rect> & Pick<Rect, "width" | "depth"> = OBJECT_SIZES[kind],
+): Pick<Rect, "x" | "y" | "angle"> {
+  if (isStairs(kind) || kind === "chimney")
+    return { ...snapBoxToWalls(plan, at, { width, depth, angle }, free), angle };
+  const { x, y, angle: turned } = snapObjectToWall(plan, at, depth, angle, free);
+  return { x, y, angle: turned };
+}
+
+function applyRectMoveDrag(
+  drag: Extract<DragMode, { readonly kind: "move-rect" }>,
   planId: string,
   world: Point,
   free: boolean,
 ): House | undefined {
-  const startPlan = drag.startHouse.plans.find((p) => p.id === planId);
-  const obj = startPlan?.objects.find((o) => o.id === drag.id);
-  if (!startPlan || !obj) return undefined;
-  const raw: Point = [world[0] - drag.offset[0], world[1] - drag.offset[1]];
-  const snapped = snapObjectToWall(startPlan, raw, obj.depth, obj.angle, free);
-  return updateObjectInPlan(drag.startHouse, planId, drag.id, {
-    x: snapped.x,
-    y: snapped.y,
-    angle: snapped.angle,
-  });
+  const { startHouse, target, id, offset } = drag;
+  const plan = startHouse.plans.find((p) => p.id === planId);
+  const rect = rectOf(startHouse, planId, target, id);
+  if (!plan || !rect) return undefined;
+  const at: Point = [world[0] - offset[0], world[1] - offset[1]];
+  const kind =
+    target === "object" ? plan.objects.find((o) => o.id === id)?.kind : ("chimney" as const);
+  const place =
+    target === "roof" || !kind
+      ? { x: coord(at[0], free), y: coord(at[1], free) }
+      : placeOfObject(plan, kind, at, free, rect);
+  return changeRect(startHouse, planId, target, id, place);
 }
 
 function applyRectResizeDrag(
-  drag: Extract<DragMode, { readonly kind: "rect-resize" }>,
+  { startHouse, target, id }: Extract<DragMode, { readonly kind: "rect-resize" }>,
   planId: string,
   world: Point,
   free: boolean,
 ): House | undefined {
-  const startPlan = drag.startHouse.plans.find((p) => p.id === planId);
-  const item =
-    drag.target === "object"
-      ? startPlan?.objects.find((o) => o.id === drag.id)
-      : startPlan?.roofs.find((r) => r.id === drag.id);
-  if (!item) return undefined;
-  const rad = (-item.angle * Math.PI) / 180;
-  const dx = world[0] - item.x;
-  const dy = world[1] - item.y;
+  const rect = rectOf(startHouse, planId, target, id);
+  if (!rect) return undefined;
+  const rad = (-rect.angle * Math.PI) / 180;
+  const dx = world[0] - rect.x;
+  const dy = world[1] - rect.y;
   const lx = dx * Math.cos(rad) - dy * Math.sin(rad);
   const ly = dx * Math.sin(rad) + dy * Math.cos(rad);
-  const width = Math.max(0.25, coord(Math.abs(lx) * 2, free));
-  const depth = Math.max(0.25, coord(Math.abs(ly) * 2, free));
-  return drag.target === "object"
-    ? updateObjectInPlan(drag.startHouse, planId, drag.id, { width, depth })
-    : updateRoofInPlan(drag.startHouse, planId, drag.id, { width, depth });
+  // The usual grid is too coarse for a chimney.
+  const sized = (half: number): number =>
+    target === "chimney" && !free ? Math.round(half * 40) / 20 : coord(half * 2, free);
+  const width = Math.max(0.25, sized(Math.abs(lx)));
+  const depth = Math.max(0.25, sized(Math.abs(ly)));
+  return changeRect(startHouse, planId, target, id, { width, depth });
 }
 
 function applyRectRotateDrag(
-  drag: Extract<DragMode, { readonly kind: "rect-rotate" }>,
+  { startHouse, target, id }: Extract<DragMode, { readonly kind: "rect-rotate" }>,
   planId: string,
   world: Point,
   free: boolean,
 ): House | undefined {
-  const startPlan = drag.startHouse.plans.find((p) => p.id === planId);
-  const item =
-    drag.target === "object"
-      ? startPlan?.objects.find((o) => o.id === drag.id)
-      : startPlan?.roofs.find((r) => r.id === drag.id);
-  if (!item) return undefined;
-  const angle = snapAngle15(turnOf(item, world), free);
-  return drag.target === "object"
-    ? updateObjectInPlan(drag.startHouse, planId, drag.id, { angle })
-    : updateRoofInPlan(drag.startHouse, planId, drag.id, { angle });
+  const rect = rectOf(startHouse, planId, target, id);
+  if (!rect) return undefined;
+  const angle = snapAngle15(turnOf(rect, world), free);
+  return changeRect(startHouse, planId, target, id, { angle });
 }
 
 function applyCoverageGripDrag(
@@ -422,6 +457,10 @@ export function buildPlacementGhost(
         device: { x: coord(world[0], free), y: coord(world[1], free), kind },
       };
     }
+    case "structure":
+      return toolState.structure === "hole"
+        ? undefined
+        : buildFurnitureGhost(plan, toolState.structure, world, free);
     case "furniture":
       return buildFurnitureGhost(plan, toolState.furniture, world, free);
     case "outdoors":
@@ -461,24 +500,13 @@ function buildOpeningGhost(
 
 function buildFurnitureGhost(
   plan: Plan,
-  kind: Plan["objects"][number]["kind"],
+  kind: ObjectKind,
   world: Point,
   free: boolean,
 ): DrawingGhost {
-  const size = OBJECT_SIZES[kind];
-  const snapped = snapObjectToWall(plan, world, size.depth, 0, free);
-  return {
-    kind: "object",
-    object: {
-      id: "__ghost__",
-      kind,
-      x: snapped.x,
-      y: snapped.y,
-      width: size.width,
-      depth: size.depth,
-      angle: snapped.angle,
-    },
-  };
+  const { width, depth } = OBJECT_SIZES[kind];
+  const place = placeOfObject(plan, kind, world, free);
+  return { kind: "object", object: { id: "__ghost__", kind, width, depth, ...place } };
 }
 
 function buildOutdoorsGhost(

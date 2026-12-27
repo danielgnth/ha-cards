@@ -5,7 +5,6 @@ import {
   mdiCursorDefaultOutline,
   mdiDevices,
   mdiDoorOpen,
-  mdiFloorPlan,
   mdiGauge,
   mdiHomeRoof,
   mdiLightbulbOutline,
@@ -13,6 +12,7 @@ import {
   mdiOutdoorLamp,
   mdiRadar,
   mdiSofaOutline,
+  mdiStairs,
   mdiThermostat,
   mdiTreeOutline,
   mdiWall,
@@ -20,10 +20,15 @@ import {
 } from "@mdi/js";
 import { css, html, LitElement, nothing, svg, type TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { GROUND_FILLS, GROUND_STROKES, OBJECT_SYMBOLS } from "#features/floorplan";
+import {
+  GROUND_FILLS,
+  GROUND_STROKES,
+  OBJECT_SYMBOLS,
+  type ObjectSymbol,
+} from "#features/floorplan";
 import { type AreasTexts, areasStyles } from "#shared/areas-kit";
 import type { BuildingKind, ObjectKind } from "#shared/domain";
-import { OBJECT_SIZES, type ObjectGroup } from "#shared/house";
+import { OBJECT_SIZES, type ObjectGroup, STAIRS } from "#shared/house";
 import { buttonReset } from "#shared/ui";
 import type {
   DeviceVariant,
@@ -33,6 +38,7 @@ import type {
   GroundDrawMode,
   GroundKind,
   RoofVariant,
+  StructureVariant,
   WallVariant,
   WindowVariant,
 } from "./types";
@@ -50,7 +56,7 @@ const TOOLS: readonly ToolDef[] = [
   { id: "wall", icon: mdiWall, shortcut: "W", hasFlyout: true },
   { id: "door", icon: mdiDoorOpen, shortcut: "D", hasFlyout: true, floorOnly: true },
   { id: "window", icon: mdiWindowClosedVariant, shortcut: "N", hasFlyout: true, floorOnly: true },
-  { id: "room", icon: mdiFloorPlan, shortcut: "R", hasFlyout: false, floorOnly: true },
+  { id: "structure", icon: mdiStairs, shortcut: "T", hasFlyout: true, floorOnly: true },
   { id: "device", icon: mdiLightbulbOutline, shortcut: "I", hasFlyout: true },
   { id: "furniture", icon: mdiSofaOutline, shortcut: "F", hasFlyout: true, floorOnly: true },
   { id: "outdoors", icon: mdiTreeOutline, shortcut: "O", hasFlyout: true },
@@ -67,8 +73,21 @@ const GROUND_KINDS: readonly GroundKind[] = [
   "pool",
 ];
 
-const INDOOR_GROUPS: readonly ObjectGroup[] = ["living", "kitchen", "bath", "building"];
+const INDOOR_GROUPS: readonly ObjectGroup[] = ["living", "kitchen", "bath"];
 const GARAGE_EXTRAS: readonly ObjectKind[] = ["car", "bicycle", "charger", "bin"];
+
+/** Crossed out, as architects draw it. */
+const HOLE_SYMBOL: ObjectSymbol = {
+  fill: "M10 10 H90 V90 H10 Z",
+  detail: "M10 10 L90 90 M90 10 L10 90",
+};
+
+const renderSymbol = ({ fill, detail }: ObjectSymbol): TemplateResult => html`
+  <svg viewBox="0 0 100 100" aria-hidden="true">
+    <path class="sym-fill" d=${fill} vector-effect="non-scaling-stroke"></path>
+    ${detail ? svg`<path class="sym-detail" d=${detail} vector-effect="non-scaling-stroke"></path>` : nothing}
+  </svg>
+`;
 
 function objectsInGroup(group: ObjectGroup): readonly ObjectKind[] {
   return (Object.keys(OBJECT_SIZES) as ObjectKind[]).filter(
@@ -326,6 +345,8 @@ export class AreasEditorToolbar extends LitElement {
         return this.renderWindowFlyout();
       case "device":
         return this.renderDeviceFlyout();
+      case "structure":
+        return this.renderStructureFlyout();
       case "furniture":
         return this.renderFurnitureFlyout();
       case "outdoors":
@@ -461,6 +482,56 @@ export class AreasEditorToolbar extends LitElement {
         </div>
       </div>
     `;
+  }
+
+  private renderStructureFlyout(): TemplateResult {
+    const { texts } = this;
+    const others = [
+      ["hole", texts.ed_hole, HOLE_SYMBOL],
+      ["chimney", texts.obj_chimney, OBJECT_SYMBOLS.chimney],
+    ] as const;
+    return html`
+      <div class="flyout">
+        <div class="flyout-group">
+          <div class="flyout-head">${texts.ed_tool_structure}</div>
+          <div class="tile-grid">
+            ${STAIRS.map((kind) => this.renderStructureTile(kind, texts[`obj_${kind}`], OBJECT_SYMBOLS[kind]))}
+          </div>
+        </div>
+        <div class="flyout-group">
+          <div class="flyout-head">${texts.ed_group_through}</div>
+          <div class="tile-grid">
+            ${others.map(([variant, label, symbol]) => this.renderStructureTile(variant, label, symbol))}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private renderStructureTile(
+    variant: StructureVariant,
+    label: string,
+    symbol: ObjectSymbol,
+  ): TemplateResult {
+    const { active, structure } = this.toolState;
+    return html`
+      <button
+        class="tile"
+        title=${label}
+        aria-pressed=${active === "structure" && structure === variant}
+        data-variant=${variant}
+        @click=${this.pickStructure}
+      >
+        ${renderSymbol(symbol)}
+        <span class="tile-label">${label}</span>
+      </button>
+    `;
+  }
+
+  private pickStructure(event: Event): void {
+    const structure = (event.currentTarget as HTMLElement).dataset["variant"] as StructureVariant;
+    this.openFlyout = undefined;
+    this.emitToolState({ ...this.toolState, active: "structure", structure });
   }
 
   private renderFurnitureFlyout(): TemplateResult {
@@ -635,10 +706,7 @@ export class AreasEditorToolbar extends LitElement {
         data-scope=${scope}
         @click=${this.pickObject}
       >
-        <svg viewBox="0 0 100 100" aria-hidden="true">
-          <path class="sym-fill" d=${sym.fill} vector-effect="non-scaling-stroke"></path>
-          ${sym.detail ? svg`<path class="sym-detail" d=${sym.detail} vector-effect="non-scaling-stroke"></path>` : nothing}
-        </svg>
+        ${renderSymbol(sym)}
         <span class="tile-label">${label}</span>
       </button>
     `;

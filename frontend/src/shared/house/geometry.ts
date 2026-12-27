@@ -467,6 +467,7 @@ export function roomAt(plan: Plan, point: Point): PlanRoom | undefined {
   const outdoorHits = rooms.filter(
     (room) =>
       !isIndoorRoom(room) &&
+      room.kind !== "hole" &&
       (room.outline?.length ?? 0) >= 3 &&
       pointInPolygon(point, room.outline),
   );

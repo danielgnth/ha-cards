@@ -1,12 +1,14 @@
 import type { House, Opening, Plan, PlanPoint, PlanRoom, RoomKind, Wall } from "#shared/domain";
 import {
   boxOf,
+  type Chimney,
   type Edge,
   GROUNDS,
   type Ground,
   hasFloor,
   heightOfRoom,
   isLevelGround,
+  isStairs,
   LEVEL,
   OBJECT_SIZES,
   OPENING_SIZES,
@@ -16,6 +18,7 @@ import {
   WALL_SIZES,
 } from "#shared/house";
 import {
+  DARK,
   DOOR,
   FLOORS,
   FRAME,
@@ -37,6 +40,8 @@ import { ALWAYS_STANDS, ALWAYS_YIELDS, Frame, type Paint, Shapes, type Yielding 
 export interface Parts {
   readonly solid: Shapes;
   readonly clear: Shapes;
+  /** The floor, if there are holes in it. */
+  readonly floor?: Shapes;
 }
 
 /** What moves. */
@@ -176,6 +181,9 @@ export interface Stand {
   readonly hasTerrain: boolean;
   /** How far the ground is below the lowest floor of a building. */
   readonly foot: number;
+  readonly chimneys?: readonly Chimney[];
+  /** Whether one looks through the holes in the floor. */
+  readonly hasHoles?: boolean;
 }
 
 const ON_LEVEL: Stand = { ground: LEVEL, hasTerrain: false, foot: 0 };
@@ -189,11 +197,11 @@ export function buildPlan(
   onRoof: readonly PlacedPart[] = [],
   stand: Stand = ON_LEVEL,
 ): Parts {
-  const result = parts();
-  const { solid } = result;
+  const result: Parts = { ...parts(), ...(stand.hasHoles && { floor: new Shapes() }) };
+  const { solid, floor = solid } = result;
   const ground = isOutdoors(plan) ? stand.ground : LEVEL;
   for (const outline of footprint) {
-    solid.slab(outline, -FLOOR_THICKNESS - stand.foot, -0.004, SLAB, WALLS.outer);
+    floor.slab(outline, -FLOOR_THICKNESS - stand.foot, -0.004, SLAB, WALLS.outer);
   }
   buildRooms(result, plan, stand);
   const shapes = plan.walls.flatMap((wall) =>
@@ -208,13 +216,16 @@ export function buildPlan(
     buildWall(solid, shape, shapes, holesIn(plan, shape, openings), !roofs);
   }
   buildObjects(result, plan, ground);
+  buildChimneys(solid, plan, stand.chimneys ?? [], !roofs);
   if (roofs) buildRoofs(result, plan, roofs, onRoof, ground);
   return result;
 }
 
 function buildRooms(result: Parts, plan: Plan, { ground, hasTerrain }: Stand): void {
   for (const room of plan.rooms) {
-    if (!isOutdoors(plan)) buildFloor(result.solid, room);
+    if (room.kind === "hole")
+      result.floor && result.solid.rim(room.outline, -FLOOR_THICKNESS, 0, SLAB);
+    else if (!isOutdoors(plan)) buildFloor(result.floor ?? result.solid, room);
     else if (!hasTerrain || isLevelGround(room)) buildGround(result.solid, room, ground);
     for (const edge of railingsOf(plan, room)) buildRailing(result, edge, room);
   }
@@ -225,12 +236,30 @@ function buildObjects({ solid, clear }: Parts, plan: Plan, ground: Ground): void
     const mesh = object.kind === "shower" ? clear : solid;
     mesh.yielding = TALL.has(object.kind) ? ALWAYS_YIELDS : ALWAYS_STANDS;
     mesh.lift = ground.on(object.x, object.y);
-    buildObject(mesh, object, object.height ?? OBJECT_SIZES[object.kind].height);
+    // Stairs lead up to the next floor, unless somebody wants something else.
+    const usual = isStairs(object.kind) ? plan.height : OBJECT_SIZES[object.kind].height;
+    buildObject(mesh, object, object.height ?? usual);
   }
   for (const mesh of [solid, clear]) {
     mesh.yielding = ALWAYS_STANDS;
     mesh.lift = 0;
   }
+}
+
+function buildChimneys(
+  mesh: Shapes,
+  plan: Plan,
+  chimneys: readonly Chimney[],
+  isCut: boolean,
+): void {
+  mesh.yielding = ALWAYS_YIELDS;
+  for (const { x, y, width, depth, angle } of chimneys) {
+    const [w, d] = [width / 2, depth / 2];
+    const frame = new Frame(x, y, angle);
+    const top = isCut ? DARK : WALLS.outer;
+    mesh.box(frame, [-w, 0, -d], [w, plan.height, d], WALLS.outer, top);
+  }
+  mesh.yielding = ALWAYS_STANDS;
 }
 
 const PIECE = 1.2;

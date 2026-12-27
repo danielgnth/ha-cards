@@ -9,7 +9,7 @@ import {
 import type { Plan } from "#shared/domain";
 import type { Parts } from "./building";
 import { drawLightMap, type Lit, type MapArea } from "./light-map";
-import { type Look, materialOf, painted } from "./materials";
+import { drawOnly, type Look, materialOf, painted } from "./materials";
 import type { Footing, Shapes } from "./shapes";
 import { free } from "./world";
 
@@ -26,10 +26,19 @@ export function meshOf(
   return mesh;
 }
 
+/** Walls below a floor never get out of the way. Drawn last, once it is known where the holes are. */
+function keepWhole(mesh: Mesh): void {
+  const { yields } = mesh.geometry.attributes;
+  if (yields) yields.array.fill(0);
+  mesh.renderOrder = 2;
+}
+
 /** How high a plan is, and the ground around it. */
 interface Stand {
   readonly elevation: number;
   readonly ground: Footing;
+  /** One only sees it through the holes in the floor above. */
+  readonly isBelow?: boolean;
 }
 
 /** One plan of the house: what stands still, what moves, and the light of its lamps. */
@@ -42,12 +51,14 @@ export class Layer {
   private readonly area: MapArea;
   /** How high the ground is, seen from the floor of the plan. */
   private readonly footing: Footing;
+  private readonly isBelow: boolean;
   private readonly lamps: CanvasTexture;
   private moving: Object3D = new Group();
   private position = "";
   private light = "";
 
-  constructor(plan: Plan, { elevation, ground }: Stand, area: MapArea, look: Look, fixed: Parts) {
+  constructor(plan: Plan, stand: Stand, area: MapArea, look: Look, fixed: Parts) {
+    const { elevation, ground, isBelow = false } = stand;
     this.plan = plan;
     this.area = area;
     this.group.position.y = elevation;
@@ -62,7 +73,14 @@ export class Layer {
     const light = look.lampsOf(isGarden ? look.dark : this.lamps, area);
     this.solid = materialOf(look, light);
     this.glass = materialOf(look, light, "glass");
+    this.isBelow = isBelow;
+    if (isBelow) for (const material of [this.solid, this.glass]) drawOnly(material, "in holes");
     this.group.add(this.objectOf(fixed), this.moving);
+    if (fixed.floor) {
+      const material = materialOf(look, light);
+      drawOnly(material, "around holes");
+      this.group.add(meshOf(fixed.floor, material, true, this.footing));
+    }
   }
 
   /** Something that is not drawn, but keeps the sun out. */
@@ -99,9 +117,11 @@ export class Layer {
   }
 
   private objectOf({ solid, clear }: Parts): Object3D {
-    return new Group().add(
+    const meshes = [
       meshOf(solid, this.solid, true, this.footing),
       meshOf(clear, this.glass, false, this.footing),
-    );
+    ];
+    if (this.isBelow) for (const mesh of meshes) keepWhole(mesh);
+    return new Group().add(...meshes);
   }
 }

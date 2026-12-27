@@ -16,6 +16,8 @@ import {
   type Box,
   type BuildingSilhouette,
   buildingSilhouettes,
+  type Chimney,
+  chimneysOn,
   detectorConeOutline,
   GROUNDS,
   type IconClusterPlacement,
@@ -55,7 +57,9 @@ import {
 } from "./place";
 import {
   renderBuildingSilhouetteSvg,
+  renderChimneySvg,
   renderGroundSvg,
+  renderHoleSvg,
   renderObjectSvg,
   renderOpeningRotated,
   renderWallSvg,
@@ -104,6 +108,8 @@ interface PreparedPlan {
   readonly grounds: readonly PlanRoom[];
   readonly indoorRooms: readonly PlanRoom[];
   readonly walls: readonly Wall[];
+  readonly holes: readonly PlanRoom[];
+  readonly chimneys: readonly Chimney[];
   readonly objects: readonly PlanObject[];
   readonly silhouettes: readonly BuildingSilhouette[];
   readonly openings: readonly OpeningGeometry[];
@@ -543,7 +549,7 @@ export class FloorplanElement extends LitElement {
     const outdoors = view.kind === "outdoors" || isOutdoorsPlan(plan);
     const rooms = plan.rooms ?? [];
     const grounds = rooms
-      .filter((r) => !isIndoorRoom(r))
+      .filter((r) => !isIndoorRoom(r) && r.kind !== "hole")
       .sort((a, b) => (GROUND_ORDER.get(a.kind) ?? 0) - (GROUND_ORDER.get(b.kind) ?? 0));
     const indoorRooms = rooms.filter(isIndoorRoom);
     const openings = planOpenings(plan, house.openings);
@@ -558,6 +564,8 @@ export class FloorplanElement extends LitElement {
       grounds,
       indoorRooms,
       walls: plan.walls ?? [],
+      holes: rooms.filter(({ kind }) => kind === "hole"),
+      chimneys: chimneysOn(house, plan),
       objects: plan.objects ?? [],
       silhouettes: outdoors ? buildingSilhouettes(house) : [],
       openings,
@@ -621,7 +629,9 @@ export class FloorplanElement extends LitElement {
           (room) =>
             svg`<polygon class="room-fill" points=${outlinePointsAttr(room.outline)}></polygon>`,
         )}
+        ${prepared.holes.map(renderHoleSvg)}
         ${prepared.objects.map((obj) => renderObjectSvg(obj, true))}
+        ${prepared.chimneys.map((chimney) => renderChimneySvg(chimney))}
       </svg>
     `;
   }

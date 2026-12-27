@@ -99,7 +99,7 @@ test("draws walls, divides them into rooms and places a device before choosing i
   await click(450, 550);
   await page.keyboard.press("Enter");
 
-  await tool("Room");
+  await tool("Select");
   await click(320, 380);
   await areas(page).locator('.pick-btn[data-area="living_room"]').click();
   await click(580, 380);
@@ -587,6 +587,72 @@ test("shapes the ground, and shows it with a sky and the sun of another time", a
   await expect.poll(async () => (await picture.screenshot()).equals(withPath)).toBe(false);
   await view.getByRole("button", { name: "Now" }).click();
   await expect(view.getByRole("button", { name: "Now" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("places stairs freely, cuts an opening above them, and a chimney goes through all floors", async ({
+  page,
+}, testInfo) => {
+  await open(page);
+  await button(page, "Edit").click();
+  const canvas = areas(page).locator("rp-plan-canvas");
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error("Not visible");
+  const structure = async (name: string) => {
+    await areas(page).locator('[data-tool="structure"]').click();
+    await areas(page).getByRole("button", { name, exact: true }).click();
+  };
+  await areas(page).locator('[data-tool="structure"]').click();
+  await page.screenshot({ path: testInfo.outputPath("tool.png") });
+  await areas(page).getByRole("button", { name: "Half turn", exact: true }).click();
+  await page.mouse.click(box.x + box.width * 0.42, box.y + box.height * 0.45);
+  await expect(areas(page).getByLabel("Shape")).toHaveValue("half_stairs");
+  await areas(page).getByRole("switch", { name: "Mirrored" }).click();
+  await page.keyboard.press("r");
+  const cut = areas(page).getByRole("button", { name: /^Cut an opening into/ });
+  await cut.click();
+  await expect(cut).toHaveCount(0);
+
+  await structure("Chimney");
+  await page.mouse.click(box.x + box.width * 0.62, box.y + box.height * 0.5);
+  const width = areas(page).getByLabel("Width (m)");
+  await width.fill("0.4");
+  await width.press("Enter");
+  await page.screenshot({ path: testInfo.outputPath("ground.png") });
+  await button(page, "Upstairs").click();
+  await expect(canvas.locator('[data-hit="chimney"]')).toHaveCount(1);
+  await expect(canvas.locator(".floor-hole")).toHaveCount(1);
+
+  // An opening can be drawn as well.
+  await structure("Floor opening");
+  await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height * 0.7, { steps: 4 });
+  await page.mouse.up();
+  await expect(canvas.locator(".floor-hole")).toHaveCount(2);
+  await page.screenshot({ path: testInfo.outputPath("upstairs.png") });
+  await button(page, "Save").click();
+  await expect(areas(page).getByText("Unsaved changes")).toHaveCount(0);
+
+  const house = (await snapshot(page)).house as {
+    plans: {
+      rooms: { kind: string }[];
+      objects: { kind: string; angle: number; is_mirrored?: boolean }[];
+    }[];
+    buildings: { roof?: { parts?: { kind: string; width?: number }[] } }[];
+  };
+  const stairs = house.plans.flatMap(({ objects }) =>
+    objects.filter(({ kind }) => kind === "half_stairs"),
+  );
+  expect(stairs).toEqual([expect.objectContaining({ angle: 90, is_mirrored: true })]);
+  const holes = house.plans.map(({ rooms }) => rooms.filter(({ kind }) => kind === "hole").length);
+  expect(holes.filter(Boolean)).toEqual([2]);
+  const chimneys = house.buildings.flatMap(({ roof }) =>
+    (roof?.parts ?? []).filter(({ kind }) => kind === "chimney"),
+  );
+  expect(chimneys).toEqual([expect.objectContaining({ width: 0.4 })]);
+  await button(page, "Done").click();
+  await button(page, "3D").first().click();
+  await expect(areas(page).locator("rp-house-3d canvas")).toBeVisible();
 });
 
 test("turns the grid so that a house lies straight on it", async ({ page }, testInfo) => {

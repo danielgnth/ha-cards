@@ -6,6 +6,7 @@ import type {
   AreaInfo,
   EntityStates,
   House,
+  ObjectKind,
   Plan,
   PlanPoint,
   Surroundings,
@@ -13,6 +14,7 @@ import type {
 } from "#shared/domain";
 import {
   addBalconyToPlan,
+  addChimney,
   addGroundPoint,
   addGroundToPlan,
   addItemToPlan,
@@ -35,7 +37,6 @@ import {
   isOutdoorsPlan,
   LEVEL,
   neighborFloor,
-  OBJECT_SIZES,
   onLot,
   type Point,
   placeNewOpeningOnPlan,
@@ -44,7 +45,6 @@ import {
   roundMm,
   snapBalconyToWall,
   snapGrid,
-  snapObjectToWall,
   snapWallPoint,
   unassignedRoomFaces,
   viewBounds,
@@ -55,7 +55,11 @@ import {
   buildPlacedRoof,
   buildPlacementGhost,
   type Camera,
+  coord,
   type DragMode,
+  placeOfObject,
+  type RectTarget,
+  rectOf,
 } from "./canvas-helpers";
 import {
   type CanvasRenderContext,
@@ -71,6 +75,7 @@ import {
   renderRoomsAndFacesLayer,
   renderSelectionGrips,
   renderSilhouettesLayer,
+  renderThroughLayer,
   renderUnderlaySvg,
   renderWallsAndOpeningsLayer,
 } from "./canvas-render";
@@ -80,6 +85,7 @@ import {
   type EditorToolState,
   itemKindOfDevice,
   openingKindOfDoor,
+  type StructureVariant,
 } from "./types";
 
 const MIN_SCALE = 14;
@@ -751,6 +757,7 @@ export class AreasPlanCanvas extends LitElement {
         ${renderSilhouettesLayer(ctx.silhouettes, this.selection, px)}
         ${renderRoomsAndFacesLayer(ctx)}
         ${renderRoofsLayer(plan, this.selection)}
+        ${renderThroughLayer(this.house, plan, this.selection)}
         ${renderObjectsLayer(plan, this.selection)}
         ${renderWallsAndOpeningsLayer(ctx)}
         ${renderItemsLayer(ctx)}
@@ -885,8 +892,8 @@ export class AreasPlanCanvas extends LitElement {
       case "window":
         this.placeOpeningAt(world, free);
         break;
-      case "room":
-        this.handleRoomToolDown(target);
+      case "structure":
+        this.placeStructure(world, this.toolState.structure, free);
         break;
       case "device":
         this.placeDeviceAt(world, free);
@@ -969,7 +976,8 @@ export class AreasPlanCanvas extends LitElement {
         this.selectAndDragRect("object", id, world);
         break;
       case "roof":
-        this.selectAndDragRect("roof", id, world);
+      case "chimney":
+        this.selectAndDragRect(kind, id, world);
         break;
       case "ground":
         this.emitSelect({ kind: "ground", id });
@@ -998,33 +1006,12 @@ export class AreasPlanCanvas extends LitElement {
     }
   }
 
-  private selectAndDragRect(target: "object" | "roof", id: string, world: Point): void {
-    const item =
-      target === "object"
-        ? this.plan?.objects.find((o) => o.id === id)
-        : this.plan?.roofs.find((r) => r.id === id);
+  private selectAndDragRect(target: RectTarget, id: string, world: Point): void {
+    const item = rectOf(this.house, this.planId, target, id);
     this.emitSelect({ kind: target, id });
     if (!item) return;
     const offset: Point = [world[0] - item.x, world[1] - item.y];
-    this.beginDrag(
-      target === "object"
-        ? { kind: "move-object", id, offset, startHouse: this.house }
-        : { kind: "move-roof", id, offset, startHouse: this.house },
-    );
-  }
-
-  private handleRoomToolDown(target: Element | null): void {
-    const hitEl = target?.closest<SVGElement>("[data-hit]");
-    if (!hitEl) return;
-    const kind = hitEl.dataset["hit"];
-    const id = hitEl.dataset["id"];
-    if (kind === "face" && id) {
-      const face = this.findUnassignedFace(id);
-      if (face)
-        this.emitSelect({ kind: "face", faceId: face.id, outline: face.outline, area: face.area });
-    } else if (kind === "room" && id) {
-      this.emitSelect({ kind: "room", id });
-    }
+    this.beginDrag({ kind: "move-rect", target, id, offset, startHouse: this.house });
   }
 
   private findUnassignedFace(faceId: string): RoomFace | undefined {
@@ -1074,6 +1061,7 @@ export class AreasPlanCanvas extends LitElement {
         };
       case "object":
       case "roof":
+      case "chimney":
         return grip === "rect-rotate"
           ? { kind: "rect-rotate", target: sel.kind, id: sel.id, startHouse }
           : { kind: "rect-resize", target: sel.kind, id: sel.id, corner: extra, startHouse };
@@ -1262,21 +1250,32 @@ export class AreasPlanCanvas extends LitElement {
     this.emitSelect({ kind: "item", id: item.id, justPlaced: true });
   }
 
-  private placeObjectAt(world: Point, kind: Plan["objects"][number]["kind"], free: boolean): void {
+  private placeObjectAt(world: Point, kind: ObjectKind, free: boolean): void {
     const plan = this.plan;
     if (!plan) return;
-    const size = OBJECT_SIZES[kind];
-    const snapped = snapObjectToWall(plan, world, size.depth, 0, free);
-    const { house: next, object } = addObjectToPlan(
-      this.house,
-      plan.id,
-      kind,
-      snapped.x,
-      snapped.y,
-      snapped.angle,
-    );
-    this.emitHouse(next);
+    const { x, y, angle } = placeOfObject(plan, kind, world, free);
+    const { house, object } = addObjectToPlan(this.house, plan.id, kind, x, y, angle);
+    this.emitHouse(house);
     this.emitSelect({ kind: "object", id: object.id });
+  }
+
+  private placeStructure(world: Point, variant: StructureVariant, free: boolean): void {
+    const plan = this.plan;
+    if (!plan?.building) return;
+    if (variant === "hole") {
+      const begin = { x: coord(world[0], free), y: coord(world[1], free) };
+      this.drag = { kind: "rect-drag", begin, target: "hole" };
+      this.ghost = { kind: "rect", begin, end: begin };
+      return;
+    }
+    if (variant !== "chimney") {
+      this.placeObjectAt(world, variant, free);
+      return;
+    }
+    const place = placeOfObject(plan, variant, world, free);
+    const { house, id } = addChimney(this.house, plan.building, place);
+    if (house !== this.house) this.emitHouse(house);
+    this.emitSelect({ kind: "chimney", id });
   }
 
   private handleOutdoorsDown(world: Point, free: boolean): void {
@@ -1539,7 +1538,9 @@ export class AreasPlanCanvas extends LitElement {
       this.emitHouse(next);
       return;
     }
-    if (this.toolState.outdoors.kind !== "ground") return;
+    const { outdoors } = this.toolState;
+    const kind = drag.target === "hole" ? "hole" : outdoors.kind === "ground" && outdoors.ground;
+    if (!kind) return;
     const x0 = Math.min(drag.begin.x, end.x);
     const y0 = Math.min(drag.begin.y, end.y);
     const x1 = Math.max(drag.begin.x, end.x);
@@ -1550,12 +1551,7 @@ export class AreasPlanCanvas extends LitElement {
       { x: x1, y: y1 },
       { x: x0, y: y1 },
     ];
-    const { house: next, room } = addGroundToPlan(
-      this.house,
-      this.planId,
-      this.toolState.outdoors.ground,
-      outline,
-    );
+    const { house: next, room } = addGroundToPlan(this.house, this.planId, kind, outline);
     this.emitHouse(next);
     this.emitSelect({ kind: "room", id: room.id });
   }

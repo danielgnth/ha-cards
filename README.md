@@ -141,7 +141,9 @@ outdoors is a plan of its own around all of them.
   mmWave radars and Bluetooth receivers.
 - **People and watches** appear where they are, from a radar with coordinates, from
   [Bermuda](https://github.com/agittins/bermuda), or as the room that a sensor names.
-- **Furniture, stairs, trees, balconies and carports**, and the small roof above the entrance.
+- **Furniture, trees, balconies and carports**, and the small roof above the entrance.
+- **Stairs** in five shapes, straight, with a turn, curved or spiral, and openings in the floor above them. **Chimneys** go
+  through all floors and out of the roof.
 - **Every building has a roof**, which follows its walls. Choose its shape, color, pitch and overhang, and place solar
   panels, chimneys and roof windows on it. Turn whole buildings on the plot.
 - **Set where north is**, and the sun shines through your windows as it does right now.

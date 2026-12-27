@@ -4,17 +4,27 @@ import {
   Float32BufferAttribute,
   Group,
   type Material,
-  type Mesh,
+  Mesh,
   type Object3D,
   type Sphere,
   Vector3,
 } from "three";
 import { isOpeningOpen, lightLiveState, shutterClosedPercent } from "#features/floorplan";
-import type { EntityStates, House, Opening, Plan, PlanPoint, Surroundings } from "#shared/domain";
+import type {
+  EntityStates,
+  House,
+  Opening,
+  Plan,
+  PlanPoint,
+  PlanRoom,
+  Surroundings,
+} from "#shared/domain";
 import {
   buildingRoofs,
+  chimneysOn,
   footprintOf,
   type Ground,
+  LEVEL,
   lightReachOutline,
   onLot,
   spotOfPart,
@@ -32,9 +42,9 @@ import {
 import { type Subject, subjectOf, type Viewpoint } from "./camera";
 import { Layer, meshOf } from "./layer";
 import type { Lit, MapArea } from "./light-map";
-import { type Look, materialOf, painted } from "./materials";
+import { holeMask, type Look, materialOf, painted } from "./materials";
 import type { PlacedPart } from "./roofs";
-import type { Vec3 } from "./shapes";
+import { Shapes, type Vec3 } from "./shapes";
 import { type Backdrop, buildNeighbours, buildTerrain, cutsOf, drawGround } from "./terrain";
 import { free } from "./world";
 
@@ -62,7 +72,7 @@ export interface Setting {
   readonly chosenPart: string | undefined;
 }
 
-type Footprints = ReadonlyMap<string, readonly (readonly PlanPoint[])[]>;
+type Footprints = Map<string, readonly (readonly PlanPoint[])[]>;
 
 /** On a floor, its walls are straight. From outside, a building stands as it does on the plot. */
 export const shownHouse = (house: House, opened: Plan | undefined): House =>
@@ -78,6 +88,7 @@ export class Model {
   private readonly look: Look;
   private readonly plans: readonly Plan[];
   private readonly footprints: Footprints;
+  private readonly holes: readonly PlanRoom[];
   private readonly layers: readonly Layer[];
   private neighbours: readonly Neighbour[] = [];
   private paint?: CanvasTexture;
@@ -96,7 +107,9 @@ export class Model {
     this.subject = subjectOf(boxOf(this.house, this.plans, opened !== undefined));
     look.shineOutdoors(look.dark, { x: 0, y: 0, width: 1, height: 1 });
     const hasTerrain = !opened && (this.hasHorizon || !ground.isLevel);
-    this.layers = this.build(hasTerrain);
+    this.holes = opened?.rooms.filter(({ kind }) => kind === "hole") ?? [];
+    const below = this.below();
+    this.layers = [...this.build(hasTerrain), ...(below ? [below] : [])];
     if (hasTerrain) this.group.add(this.around(sharpness));
   }
 
@@ -116,7 +129,10 @@ export class Model {
         footprint,
         roofs && (roofs.get(plan.id) ?? []),
         onRoofs.filter(({ spot }) => spot.planId === plan.id),
-        { ground, hasTerrain, foot: opened ? 0 : this.footOf(plan) },
+        {
+          ...{ ground, hasTerrain, foot: opened ? 0 : this.footOf(plan) },
+          ...{ chimneys: chimneysOn(this.house, plan), hasHoles: this.holes.length > 0 },
+        },
       );
       const elevation = opened ? 0 : elevationOf(house, plan);
       const stand = { elevation, ground: opened ? () => 0 : ground.at };
@@ -125,6 +141,32 @@ export class Model {
       this.group.add(layer.group);
       return layer;
     });
+  }
+
+  /** Through a hole in the floor, one sees the one below. */
+  private below(): Layer | undefined {
+    const { house, opened } = this.setting;
+    if (!opened || this.holes.length === 0) return undefined;
+    const mask = new Shapes();
+    for (const { outline } of this.holes) mask.area(outline, 0.001, [0, 0, 0]);
+    const hole = new Mesh(mask.geometry(), holeMask());
+    // Before the floor, which leaves these places out.
+    hole.renderOrder = -1;
+    this.group.add(hole);
+    const [plan] = house.plans
+      .filter(({ building, level }) => building === opened.building && level < opened.level)
+      .sort((a, b) => b.level - a.level);
+    if (!plan) return undefined;
+    const footprint = footprintOf(plan);
+    this.footprints.set(plan.id, footprint);
+    const fixed = buildPlan(plan, house.openings, footprint, undefined, [], {
+      ...{ ground: LEVEL, hasTerrain: false, foot: 0 },
+      chimneys: chimneysOn(house, plan),
+    });
+    const stand = { elevation: -plan.height, ground: () => -plan.height, isBelow: true };
+    const layer = new Layer(plan, stand, lampAreaOf(plan), this.look, fixed);
+    this.group.add(layer.group);
+    return layer;
   }
 
   /** How far the walls of the lowest floor have to go on, so that no building floats. */

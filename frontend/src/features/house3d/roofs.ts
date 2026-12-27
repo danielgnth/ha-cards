@@ -1,5 +1,14 @@
 import type { Plan, Roof, RoofPart } from "#shared/domain";
-import { type Ground, PANEL, PUT_UP, type RoofShape, type RoofSpot, rowStep } from "#shared/house";
+import {
+  chimneySize,
+  type Ground,
+  PANEL,
+  PUT_UP,
+  type RoofShape,
+  type RoofSpot,
+  rowStep,
+  turnOfPart,
+} from "#shared/house";
 import { CHOSEN, DARK, FRAME, GLASS, METAL, PANELS, ROOFS, WALLS } from "./colors";
 import type { Vec3 } from "./shapes";
 import { Frame, type Paint, type Place, type Shapes } from "./shapes";
@@ -168,9 +177,11 @@ function buildRoofPart(
   const rim = isChosen ? CHOSEN : METAL;
   if (kind === "chimney") {
     const top = part.height ?? 0.9;
-    const frame = new Frame(x, y, falls, height);
-    solid.box(frame, [-0.3, -1.2, -0.3], [0.3, top, 0.3], isChosen ? CHOSEN : WALLS.outer);
-    solid.box(frame, [-0.36, top, -0.36], [0.36, top + 0.08, 0.36], DARK);
+    const frame = new Frame(x, y, turnOfPart(part, spot), height);
+    const { width, depth } = chimneySize(part);
+    const [w, d] = [width / 2, depth / 2];
+    solid.box(frame, [-w, -1.2, -d], [w, top, d], isChosen ? CHOSEN : WALLS.outer);
+    solid.box(frame, [-w - 0.06, top, -d - 0.06], [w + 0.06, top + 0.08, d + 0.06], DARK);
     return;
   }
   if (kind === "skylight") {

@@ -14,12 +14,12 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.storage import Store
 
 from . import model as h
-from .migration import migrate, tie_railings
+from .migration import migrate, raise_chimneys, tie_railings
 
 _LOGGER = logging.getLogger(__name__)
 
 VERSION: Final = 2
-MINOR_VERSION: Final = 2
+MINOR_VERSION: Final = 3
 KEY: Final = "room_panels.areas"
 INVALID: Final = f"{KEY}.invalid"
 
@@ -143,7 +143,11 @@ _BOX = {
     "angle": _integer,
 }
 _OBJECT = _fields(
-    h.PlanObject, **_BOX, kind=p.In(get_args(h.ObjectKind.__value__)), height=_SIZE
+    h.PlanObject,
+    **_BOX,
+    kind=p.In(get_args(h.ObjectKind.__value__)),
+    height=_SIZE,
+    is_mirrored=bool,
 )
 _ROOF = _fields(
     h.Roof,
@@ -166,6 +170,9 @@ _ROOF_PART = _fields(
     is_landscape=bool,
     angle=p.All(_integer, p.Range(min=0, max=359)),
     height=_SIZE,
+    width=_SIZE,
+    depth=_SIZE,
+    level=_integer,
 )
 _PLAN = _fields(
     h.Plan,
@@ -370,6 +377,7 @@ class _Storage(Store[h.House]):
     ) -> h.House:
         if old_major_version == VERSION:
             tie_railings(old_data)
+            raise_chimneys(old_data)
             return cast(h.House, {"north": 0, **old_data})
         if (
             old_major_version != 1

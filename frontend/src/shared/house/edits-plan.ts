@@ -22,6 +22,7 @@ import { dropLight, makeId, updateAreaSettings, updatePlan } from "./edits";
 import { syncRooms } from "./faces";
 import { roomAt, roundMm } from "./geometry";
 import { DEFAULT_LIGHT_ANGLE, DEFAULT_LIGHT_DIRECTION } from "./lighting";
+import { isStairs } from "./stairs";
 import {
   buildRectangleWalls,
   connectWalls,
@@ -552,7 +553,8 @@ export function addObjectToPlan(
     width: size.width,
     depth: size.depth,
     angle: Math.round(((angle % 360) + 360) % 360),
-    height: size.height,
+    // Without a height, stairs lead up to the next floor.
+    ...(!isStairs(kind) && { height: size.height }),
   };
   return {
     house: updatePlan(house, planId, (plan) => ({

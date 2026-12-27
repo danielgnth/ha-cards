@@ -4,7 +4,9 @@ import {
   GROUND_STROKES,
   itemIconPath,
   renderBuildingSilhouetteSvg,
+  renderChimneySvg,
   renderGroundSvg,
+  renderHoleSvg,
   renderObjectSvg,
   renderOpeningRotated,
   renderWallSvg,
@@ -25,6 +27,7 @@ import {
   type Box,
   type BuildingSilhouette,
   buildingCenter,
+  chimneysOn,
   detectorConeOutline,
   GROUNDS,
   ITEM_SIZES,
@@ -145,7 +148,7 @@ export function renderGroundsLayer(
   selection: EditorSelection | undefined,
 ): SVGTemplateResult {
   const grounds = (plan.rooms ?? [])
-    .filter((r) => !isIndoorRoom(r))
+    .filter((r) => !isIndoorRoom(r) && r.kind !== "hole")
     .sort((a, b) => (GROUND_ORDER.get(a.kind) ?? 0) - (GROUND_ORDER.get(b.kind) ?? 0));
   return svg`
     <g class="grounds-layer">
@@ -279,6 +282,52 @@ export function renderRoomsAndFacesLayer(ctx: CanvasRenderContext): SVGTemplateR
   `;
 }
 
+/** On top of the rooms, whose floor they go through. */
+export function renderThroughLayer(
+  house: House,
+  plan: Plan,
+  selection: EditorSelection | undefined,
+): SVGTemplateResult {
+  const isChosen = (kind: string, id: string): boolean =>
+    selection?.kind === kind && "id" in selection && selection.id === id;
+  return svg`
+    <g class="objects-layer">
+      ${plan.rooms
+        .filter(({ kind }) => kind === "hole")
+        .map(
+          (hole) => svg`
+            <g class="hit-ground ${isChosen("room", hole.id) ? "selected" : ""}" data-hit="room" data-id=${hole.id}>
+              ${renderHoleSvg(hole)}
+            </g>
+          `,
+        )}
+      ${chimneysOn(house, plan).map((chimney) => {
+        const selected = isChosen("chimney", chimney.id);
+        return svg`
+          <g class="hit-obj ${selected ? "selected" : ""}" data-hit="chimney" data-id=${chimney.id}>
+            ${renderChimneySvg(chimney, false)}
+            ${selected ? renderOutline(chimney) : nothing}
+          </g>
+        `;
+      })}
+    </g>
+  `;
+}
+
+type Rect = Pick<PlanObject, "x" | "y" | "width" | "depth" | "angle">;
+
+const renderOutline = ({ x, y, width, depth, angle }: Rect): SVGTemplateResult => svg`
+  <rect
+    class="sel-outline"
+    transform="translate(${x} ${y}) rotate(${angle})"
+    x=${-width / 2}
+    y=${-depth / 2}
+    width=${width}
+    height=${depth}
+    vector-effect="non-scaling-stroke"
+  ></rect>
+`;
+
 export function renderObjectsLayer(
   plan: Plan,
   selection: EditorSelection | undefined,
@@ -290,19 +339,7 @@ export function renderObjectsLayer(
         return svg`
           <g class="hit-obj ${selected ? "selected" : ""}" data-hit="object" data-id=${obj.id}>
             ${renderObjectSvg(obj, false)}
-            ${
-              selected
-                ? svg`<rect
-                    class="sel-outline"
-                    transform="translate(${obj.x} ${obj.y}) rotate(${obj.angle})"
-                    x=${-obj.width / 2}
-                    y=${-obj.depth / 2}
-                    width=${obj.width}
-                    height=${obj.depth}
-                    vector-effect="non-scaling-stroke"
-                  ></rect>`
-                : nothing
-            }
+            ${selected ? renderOutline(obj) : nothing}
           </g>
         `;
       })}
@@ -525,10 +562,7 @@ function renderGripCircle(
   `;
 }
 
-function renderRectGrips(
-  rect: Pick<PlanObject, "x" | "y" | "width" | "depth" | "angle">,
-  px: number,
-): SVGTemplateResult {
+function renderRectGrips(rect: Rect, px: number): SVGTemplateResult {
   const corners = rotatedRectCorners(rect);
   const names = ["nw", "ne", "se", "sw"] as const;
   const rad = (rect.angle * Math.PI) / 180;
@@ -625,6 +659,10 @@ export function renderSelectionGrips(ctx: CanvasRenderContext): SVGTemplateResul
       return renderSelectedObjectGrips(plan, selection.id, px);
     case "roof":
       return renderSelectedRoofGrips(plan, selection.id, px);
+    case "chimney": {
+      const chimney = chimneysOn(ctx.house, plan).find(({ id }) => id === selection.id);
+      return chimney ? renderRectGrips(chimney, px) : nothing;
+    }
     case "ground":
       return renderGroundGrip(plan, selection.id, px);
     case "building":

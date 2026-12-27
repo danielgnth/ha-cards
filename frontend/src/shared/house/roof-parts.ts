@@ -12,9 +12,19 @@ export const ROW_GAP = 0.45;
 export const rowStep = (high: number): number =>
   high * Math.cos((PUT_UP * Math.PI) / 180) + ROW_GAP;
 
+/** How much of a floor a chimney takes. */
+export const chimneySize = ({ width = 0.6, depth = 0.6 }: RoofPart) => ({ width, depth });
+
+/** Which way it is turned. A chimney stands upright, so it need not follow the slope. */
+export const turnOfPart = ({ kind, angle }: RoofPart, { falls }: RoofSpot): number =>
+  kind === "chimney" ? (angle ?? falls) : falls;
+
 /** How much of the ground it covers, across the slope and along it. */
 function roofPartSize(part: RoofPart, slope: number): readonly [width: number, length: number] {
-  if (part.kind === "chimney") return [0.6, 0.6];
+  if (part.kind === "chimney") {
+    const { width, depth } = chimneySize(part);
+    return [depth, width];
+  }
   const flat = Math.cos((slope * Math.PI) / 180);
   if (part.kind === "skylight") return [0.8, 1.2 * flat];
   const { columns = 1, rows = 1, is_landscape } = part;
@@ -51,7 +61,7 @@ export function roofPartAt(
   return [...parts].reverse().find((part) => {
     const spot = spotOfPart(part, roofs, plans);
     if (!spot) return false;
-    const falls = (spot.falls * Math.PI) / 180;
+    const falls = (turnOfPart(part, spot) * Math.PI) / 180;
     const [dx, dy] = [x - part.x, y - part.y];
     const down = dx * Math.cos(falls) + dy * Math.sin(falls);
     const across = dy * Math.cos(falls) - dx * Math.sin(falls);

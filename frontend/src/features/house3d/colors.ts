@@ -1,5 +1,6 @@
 import { Color } from "three";
 import type { FloorKind, ObjectKind, RoofColor, RoomKind, WallKind } from "#shared/domain";
+import { STAIRS } from "#shared/house";
 import type { Paint } from "./shapes";
 
 const hex = (value: number, alpha = 1): Paint => {
@@ -34,6 +35,7 @@ export const GROUND: Readonly<Record<RoomKind, Paint>> = {
   flowerbed: hex(0x77664f),
   gravel: hex(0xa39e95),
   pool: hex(0x5d9fc0),
+  hole: hex(0xa9a69f),
 };
 
 /** Around everything that has been drawn. */
@@ -81,4 +83,4 @@ export const RUG = hex(0x9fa7ab);
 export const CAR = hex(0xa4adb6);
 
 /** What is cut off like the walls while one looks into a floor. */
-export const TALL: ReadonlySet<ObjectKind> = new Set(["chimney", "stairs", "spiral_stairs"]);
+export const TALL: ReadonlySet<ObjectKind> = new Set(["chimney", ...STAIRS]);

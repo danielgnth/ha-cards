@@ -7,6 +7,13 @@ export {
   WALL_SIZES,
 } from "./catalog";
 export {
+  addChimney,
+  type Chimney,
+  chimneysOn,
+  removeChimneyAt,
+  updateChimney,
+} from "./chimneys";
+export {
   findOpeningPlacement,
   neighborFloor,
   nudgeOpening,
@@ -14,6 +21,7 @@ export {
   rotatedRectCorners,
   snapAngle15,
   snapBalconyToWall,
+  snapBoxToWalls,
   snapObjectToWall,
   snapPorchRoof,
 } from "./edit-geometry";
@@ -169,7 +177,18 @@ export {
   roofAt,
   roofOf,
 } from "./roof";
-export { fromLot, newRoofPart, PANEL, PUT_UP, roofPartAt, rowStep, spotOfPart } from "./roof-parts";
+export {
+  chimneySize,
+  fromLot,
+  newRoofPart,
+  PANEL,
+  PUT_UP,
+  roofPartAt,
+  rowStep,
+  spotOfPart,
+  turnOfPart,
+} from "./roof-parts";
+export { isStairs, STAIRS, stepsOf } from "./stairs";
 export {
   buildingCenter,
   buildRectangleWalls,

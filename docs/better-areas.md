@@ -99,6 +99,11 @@ Rooms linked to areas, openings linked to a sensor and a shutter, and the tools 
 [easy-floorplan](https://github.com/irori-org/easy-floorplan) (MIT). No code was taken over. If that changes,
 name it at that place and add its license.
 
+A **hole** is a `PlanRoom` that is no room: nothing belongs to it, and `roomAt()` ignores it. Stairs begin at the front, and
+their steps (`shared/house/stairs.ts`) are the same on the plan and in 3D. A **chimney** is a part of its building
+(`RoofPart`), so there is just one, which all floors show. Chimneys that used to be on a single floor are converted when a
+house is loaded (`raise_chimneys()`).
+
 ### In three dimensions
 
 `#features/house3d` draws the same house with [three.js](https://threejs.org). Only the Better Areas page loads it, and
@@ -119,6 +124,9 @@ belongs to every area that has one of its lamps.
 
 Lamps are no lights of three.js. Each plan has a picture of its light from above (`light-map.ts`), so walls keep it in, and
 any number of lamps costs the same.
+
+Holes are not cut out of the floor. `holeMask()` marks them in the stencil buffer, the floor leaves these places out, and
+the one below is only drawn in there.
 
 The sun shines from where it is right now, as `sun.sun` tells, and `House.north` says where north is on the plot. Walls that
 are cut away for whoever looks still cast their shadow, and so does the ceiling, so it only shines in at windows.
@@ -170,7 +178,8 @@ the house it was drawn with, so both are saved in one step and share a revision.
 
 `features/drawing-import/scan.ts` finds walls, windows and doors in the picture of a floor plan, in the browser and without help from
 elsewhere. Walls are bars that are thicker than all other lines and go straight across or down, filled or with an outline.
-Slanted and round walls are not found, so the picture stays below the plan in the editor, to trace what is missing.
+Small boxes with a line from corner to corner are chimneys (`scan-chimneys.ts`). Slanted and round walls are not found, so
+the picture stays below the plan in the editor, to trace what is missing.
 
 If somebody chooses an AI Task of Home Assistant, it reads the names of the rooms (`areas/drawing_import/reading.py`). It is never asked
 about walls, because its measures are not exact enough. Its answer is checked like any other input.

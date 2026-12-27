@@ -10,7 +10,16 @@ from homeassistant.core import HomeAssistant, valid_entity_id
 from homeassistant.helpers import floor_registry as fr
 
 from .geometry import blank_plan, host, on_border, outdoors
-from .model import House, OpeningPlace, Plan, PlanItem, PlanRoom, RoomKind, WallKind
+from .model import (
+    BuildingKind,
+    House,
+    OpeningPlace,
+    Plan,
+    PlanItem,
+    PlanRoom,
+    RoomKind,
+    WallKind,
+)
 
 
 def _outside(area: str) -> RoomKind:
@@ -213,3 +222,41 @@ def tie_railings(house: dict[str, Any]) -> None:
             }
             room.setdefault("railing", "bars" if around else "none")
             plan["walls"] = [w for w in plan["walls"] if w["id"] not in around]
+
+
+_ONE_CHIMNEY = 0.75
+"""In metres. Closer together, they were the same one, drawn on every floor."""
+
+
+def raise_chimneys(house: dict[str, Any]) -> None:
+    """Let chimneys go through the whole building. They used to be on a single floor."""
+    buildings = {building["id"]: building for building in house.get("buildings", [])}
+    for plan in house.get("plans", []):
+        if not (building := buildings.get(plan["building"])):
+            continue
+        for old in [o for o in plan["objects"] if o["kind"] == "chimney"]:
+            plan["objects"].remove(old)
+            roof = building.setdefault("roof", usual_roof(building["kind"]))
+            parts = roof.setdefault("parts", [])
+            if any(
+                part["kind"] == "chimney"
+                and math.hypot(part["x"] - old["x"], part["y"] - old["y"])
+                < _ONE_CHIMNEY
+                for part in parts
+            ):
+                continue
+            place = {key: old[key] for key in ("id", "x", "y", "width", "depth")}
+            angle = old["angle"] % 360
+            parts.append({**place, "kind": "chimney", "angle": angle})
+
+
+def usual_roof(kind: BuildingKind) -> dict[str, Any]:
+    """Return what a building has as long as nobody has chosen a roof."""
+    if kind == "shed":
+        return {"kind": "shed", "pitch": 10, "turns": 0}
+    is_flat = kind in ("garage", "apartment")
+    return {
+        "kind": "flat" if is_flat else "gable",
+        "pitch": 30 if is_flat else 35,
+        "turns": 0,
+    }

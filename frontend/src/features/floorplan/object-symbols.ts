@@ -1,4 +1,5 @@
-import type { ObjectKind } from "#shared/domain";
+import type { ObjectKind, PlanObject } from "#shared/domain";
+import { isStairs, OBJECT_SIZES, stepsOf } from "#shared/house";
 
 export interface ObjectSymbol {
   /** Primary outline / filled silhouette paths in a 0..100 x 0..100 box (back at y=0, front at y=100). */
@@ -7,6 +8,36 @@ export interface ObjectSymbol {
   readonly detail: string;
   /** Keep 1:1 aspect ratio inside the object box (for round/organic shapes like trees or parasols). */
   readonly preserveAspect?: boolean;
+}
+
+/** Each step, and the way up from the first to the last. */
+function stairSymbol(
+  stairs: Pick<PlanObject, "kind" | "width" | "depth" | "is_mirrored">,
+): ObjectSymbol {
+  const { width, depth } = stairs;
+  const steps = stepsOf(stairs);
+  const place = (x: number, y: number): string =>
+    [x / width, y / depth].map((share) => ((share + 0.5) * 100).toFixed(1)).join(" ");
+  const middles = steps.map((step) => ({
+    x: step.reduce((sum, { x }) => sum + x, 0) / step.length,
+    y: step.reduce((sum, { y }) => sum + y, 0) / step.length,
+  }));
+  const [before, last] = middles.slice(-2);
+  let arrow = "";
+  if (before && last) {
+    const angle = Math.atan2(last.y - before.y, last.x - before.x);
+    const side = (by: number): string =>
+      place(last.x - Math.cos(angle + by) * 0.22, last.y - Math.sin(angle + by) * 0.22);
+    arrow = `M${side(0.6)} L${place(last.x, last.y)} L${side(-0.6)}`;
+  }
+  return {
+    fill: steps.map((step) => `M${step.map(({ x, y }) => place(x, y)).join(" L")} Z`).join(" "),
+    detail: `M${middles.map(({ x, y }) => place(x, y)).join(" L")} ${arrow}`,
+  };
+}
+
+function symbolOfSteps(kind: ObjectKind): ObjectSymbol {
+  return stairSymbol({ kind, ...OBJECT_SIZES[kind] });
 }
 
 /**
@@ -114,11 +145,10 @@ export const OBJECT_SYMBOLS: Readonly<Record<ObjectKind, ObjectSymbol>> = {
     fill: "M8 8 H92 V92 H8 Z",
     detail: "M8 20 H92 M50 30 A25 25 0 1 1 49.99 30 Z M50 39 A16 16 0 1 1 49.99 39 Z",
   },
-  stairs: {
-    fill: "M8 4 H92 V96 H8 Z",
-    detail:
-      "M8 14 H92 M8 24 H92 M8 34 H92 M8 44 H92 M8 54 H92 M8 64 H92 M8 74 H92 M8 84 H92 M50 90 V12 M36 26 L50 12 L64 26",
-  },
+  stairs: symbolOfSteps("stairs"),
+  quarter_stairs: symbolOfSteps("quarter_stairs"),
+  half_stairs: symbolOfSteps("half_stairs"),
+  curved_stairs: symbolOfSteps("curved_stairs"),
   spiral_stairs: {
     fill: "M50 5 A45 45 0 1 1 49.99 5 Z",
     detail:
@@ -203,3 +233,13 @@ export const OBJECT_SYMBOLS: Readonly<Record<ObjectKind, ObjectSymbol>> = {
     preserveAspect: true,
   },
 };
+
+const drawn = new WeakMap<PlanObject, ObjectSymbol>();
+
+/** Stairs keep the width of their steps, whatever size they have. All others are stretched. */
+export function symbolOf(object: PlanObject): ObjectSymbol {
+  if (!isStairs(object.kind) || object.kind === "spiral_stairs") return OBJECT_SYMBOLS[object.kind];
+  const symbol = drawn.get(object) ?? stairSymbol(object);
+  drawn.set(object, symbol);
+  return symbol;
+}

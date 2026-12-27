@@ -1,7 +1,10 @@
 import { describe, expect, test } from "vitest";
 import type { House, OpeningKind, Plan, PlanPoint, Wall } from "#shared/domain";
 import {
+  addChimney,
+  addGroundToPlan,
   alignPlot,
+  chimneysOn,
   findOpeningPlacement,
   moveBuildingPlans,
   moveOutlineCorner,
@@ -11,15 +14,20 @@ import {
   type Point,
   polygonArea,
   railingsOf,
+  removeChimneyAt,
   resizeOpening,
+  roomAt,
   snapBalconyToWall,
+  snapBoxToWalls,
   snapPorchRoof,
   snapWallPoint,
+  stepsOf,
   turnBuilding,
   turner,
   turnOfBuilding,
   turnPlot,
   unassignedRoomFaces,
+  updateChimney,
   wallLength,
 } from "#shared/house";
 import {
@@ -32,7 +40,6 @@ import {
 } from "../src/shared/house/edits";
 import {
   addBalconyToPlan,
-  addGroundToPlan,
   addItemToPlan,
   addObjectToPlan,
   addRoofToPlan,
@@ -546,5 +553,81 @@ describe("the direction of the grid", () => {
     expect(house.north).toBe((sampleHouse.north + 24) % 360);
     expect(turnOfBuilding(house, id) || 0).toBe(0);
     expect([offGrid(0), offGrid(336), offGrid(89), offGrid(-30)]).toEqual([0, -24, -1, -30]);
+  });
+});
+
+describe("stairs, chimneys and holes", () => {
+  const area = (outline: readonly PlanPoint[]): number => polygonArea(outline);
+  const sizes = { width: 2.4, depth: 2.8 };
+
+  test.each(["stairs", "quarter_stairs", "half_stairs", "curved_stairs"] as const)(
+    "%s go up step by step, within their space",
+    (kind) => {
+      const steps = stepsOf({ kind, ...sizes });
+      expect(steps.length).toBeGreaterThanOrEqual(14);
+      for (const step of steps) {
+        expect(area(step)).toBeGreaterThan(0.05);
+        for (const { x, y } of step) {
+          expect(Math.abs(x)).toBeLessThan(sizes.width / 2 + 0.001);
+          expect(Math.abs(y)).toBeLessThan(sizes.depth / 2 + 0.001);
+        }
+      }
+      // Each one begins where the one before ends.
+      steps.slice(1).forEach((step, i) => {
+        const before = must(steps[i]);
+        const shared = step.filter((a) =>
+          before.some((b) => Math.hypot(a.x - b.x, a.y - b.y) < 0.02),
+        );
+        expect(shared.length).toBeGreaterThanOrEqual(1);
+      });
+      // The first one is at the front.
+      expect(Math.max(...must(steps[0]).map(({ y }) => y))).toBeCloseTo(sizes.depth / 2);
+      const mirrored = stepsOf({ kind, ...sizes, is_mirrored: true });
+      expect(mirrored[0]?.[0]?.x).toBeCloseTo(-must(must(steps[0])[0]).x);
+    },
+  );
+
+  test("stairs stay where they are put, and only touch walls that are near", () => {
+    const { house, id } = start();
+    const plan = planOf(house, id);
+    const size = { width: 1, depth: 3, angle: 0 };
+    // In the middle of a room of 6 by 8 metres.
+    expect(snapBoxToWalls(plan, [7, 4], size)).toEqual({ x: 7, y: 4 });
+    // Next to the wall between the rooms, which is 12 cm thick.
+    expect(snapBoxToWalls(plan, [4.7, 4], size)).toEqual({ x: 4.56, y: 4 });
+    expect(snapBoxToWalls(plan, [4.7, 1.8], size)).toEqual({ x: 4.56, y: 1.65 });
+    expect(snapBoxToWalls(plan, [4.71, 4.03], size, true)).toEqual({ x: 4.71, y: 4.03 });
+    // Turned by a quarter, it is the other side that touches.
+    expect(snapBoxToWalls(plan, [5.7, 4], { ...size, angle: 90 })).toEqual({ x: 5.56, y: 4 });
+    expect(snapBoxToWalls(plan, [4.83, 4], { ...size, angle: 30 }).x).toBe(4.8);
+  });
+
+  test("a chimney goes through all floors, and out of the roof", () => {
+    const building = must(sampleHouse.buildings[0]).id;
+    const { house, id } = addChimney(sampleHouse, building, { x: 5, y: 3 });
+    const again = addChimney(house, building, { x: 5.3, y: 3.2 });
+    expect(again).toEqual({ house, id });
+    const floors = house.plans.filter((p) => p.building === building);
+    expect(floors.length).toBeGreaterThan(1);
+    for (const plan of floors) expect(chimneysOn(house, plan).map((c) => c.id)).toEqual([id]);
+    const [garage] = house.plans.filter((p) => p.building && p.building !== building);
+    expect(chimneysOn(house, must(garage))).toEqual([]);
+    const later = updateChimney(house, building, id, { level: 1, width: 0.4 });
+    const on = (level: number) => chimneysOn(later, must(floors.find((p) => p.level === level)));
+    expect([on(0).length, on(1)[0]?.width]).toEqual([0, 0.4]);
+    expect(chimneysOn(removeChimneyAt(house, must(floors[0]).id, id), must(floors[0]))).toEqual([]);
+  });
+
+  test("a lamp above a hole still belongs to its room", () => {
+    const { house: before, id } = start();
+    const house = assign(before, id, "living", (x) => x > 4);
+    const outline = [
+      { x: 6, y: 2 },
+      { x: 7, y: 2 },
+      { x: 7, y: 5 },
+      { x: 6, y: 5 },
+    ];
+    const { house: open } = addGroundToPlan(house, id, "hole", outline);
+    expect(roomAt(planOf(open, id), [6.5, 3])?.area).toBe("living");
   });
 });

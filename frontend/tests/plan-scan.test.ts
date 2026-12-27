@@ -1,9 +1,10 @@
 import { describe, expect, test } from "vitest";
 import { drawFromScan } from "../src/features/drawing-import/edits";
 import { type Picture, type ScannedWall, scanPlan } from "../src/features/drawing-import/scan";
+import { scanChimneys } from "../src/features/drawing-import/scan-chimneys";
 import { midnightOf } from "../src/features/house3d/house-view";
 import type { House } from "../src/shared/domain";
-import { moveBuildingPlans } from "../src/shared/house";
+import { chimneysOn, moveBuildingPlans } from "../src/shared/house";
 import { sampleHouse } from "./sample-house";
 
 const SCALE = 100;
@@ -165,4 +166,47 @@ test("a day begins at midnight everywhere", () => {
     ["UTC", "2026-06-15T00:00:00Z"],
   ] as const)
     expect(midnightOf("2026-06-15", zone)).toBe(Date.parse(time));
+});
+
+describe("chimneys", () => {
+  /** A box that is crossed out from one corner to the other, or half filled. */
+  const box = (sheet: Sheet, x: number, y: number, size: number, isHalf = false): void => {
+    sheet.outline(x, y, x + size, y + size);
+    for (let i = 0; i < size * 100; i++) {
+      const at = i / 100;
+      sheet.fill(x + at, isHalf ? y : y + at, x + at + 0.02, y + at + 0.02);
+    }
+  };
+
+  test("are small boxes that are crossed out or half filled", () => {
+    const sheet = drawing("fill");
+    expect(scanChimneys(sheet, 1 / SCALE)).toEqual([]);
+    box(sheet, 3, 1.3, 0.5);
+    box(sheet, 6.1, 4.4, 0.6, true);
+    // A shower, and a cupboard without a line through it.
+    box(sheet, 9.6, 1.4, 0.95);
+    sheet.outline(1.5, 2, 2.1, 2.5);
+    const found = scanChimneys(sheet, 1 / SCALE).sort((a, b) => a.x - b.x);
+    expect(found).toHaveLength(2);
+    expect(found[0]?.x).toBeCloseTo(3.25, 1);
+    expect(found[0]?.y).toBeCloseTo(1.55, 1);
+    expect(found[0]?.width).toBeCloseTo(0.5, 1);
+    // It touches a wall, so it may seem a little wider.
+    expect(Math.abs((found[1]?.width ?? 0) - 0.6)).toBeLessThan(0.1);
+  });
+
+  test("are only there once, whichever floors are read from drawings", () => {
+    const sheet = drawing("fill");
+    box(sheet, 3, 1.3, 0.5);
+    const scan = {
+      ...{ walls: scanPlan(sheet, 1 / SCALE), chimneys: scanChimneys(sheet, 1 / SCALE) },
+      ...{ width: 12, height: 7 },
+    };
+    let house = drawFromScan(sampleHouse, "ground", scan);
+    house = drawFromScan(house, "upper", scan);
+    for (const id of ["ground", "upper"]) {
+      const plan = house.plans.find((p) => p.id === id);
+      expect(plan && chimneysOn(house, plan)).toHaveLength(1);
+    }
+  });
 });

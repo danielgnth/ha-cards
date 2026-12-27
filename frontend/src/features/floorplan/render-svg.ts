@@ -2,6 +2,7 @@ import { nothing, type SVGTemplateResult, svg } from "lit";
 import type { FloorKind, Plan, PlanObject, PlanRoom, RoomKind, Wall } from "#shared/domain";
 import {
   type BuildingSilhouette,
+  type Chimney,
   hasFloor,
   type OpeningGeometry,
   outlinePointsAttr,
@@ -9,7 +10,7 @@ import {
   railingsOf,
   WALL_SIZES,
 } from "#shared/house";
-import { OBJECT_SYMBOLS } from "./object-symbols";
+import { symbolOf } from "./object-symbols";
 
 /** Very muted translucent ground fills that look calm in both light and dark themes. */
 export const GROUND_FILLS: Readonly<Record<RoomKind, string>> = {
@@ -22,6 +23,7 @@ export const GROUND_FILLS: Readonly<Record<RoomKind, string>> = {
   flowerbed: "rgba(142, 98, 120, 0.16)",
   gravel: "rgba(150, 144, 132, 0.14)",
   pool: "rgba(56, 136, 184, 0.24)",
+  hole: "var(--primary-background-color, #111111)",
 };
 
 export const GROUND_STROKES: Readonly<Record<RoomKind, string>> = {
@@ -34,11 +36,12 @@ export const GROUND_STROKES: Readonly<Record<RoomKind, string>> = {
   flowerbed: "rgba(142, 98, 120, 0.3)",
   gravel: "rgba(150, 144, 132, 0.26)",
   pool: "rgba(56, 136, 184, 0.45)",
+  hole: "var(--fp-wall-inner, #707070)",
 };
 
 /** Renders a single architectural top-view furniture or garden object inside an SVG. */
 export function renderObjectSvg(obj: PlanObject, isMuted = true): SVGTemplateResult {
-  const sym = OBJECT_SYMBOLS[obj.kind];
+  const sym = symbolOf(obj);
   const preserve = sym.preserveAspect ? "xMidYMid meet" : "none";
   const cls = isMuted ? "fp-object muted" : "fp-object";
   return svg`
@@ -128,6 +131,32 @@ export function renderGroundSvg(room: PlanRoom, plan: Plan): SVGTemplateResult |
       ></line>`,
     )}`;
 }
+
+/** Where a floor is missing: dashed and crossed out, as architects draw it. */
+export function renderHoleSvg({ outline }: PlanRoom): SVGTemplateResult | typeof nothing {
+  if (outline.length < 3) return nothing;
+  const [a, b, c, d] = outline;
+  const cross =
+    a && b && c && d && outline.length === 4
+      ? ([
+          [a, c],
+          [b, d],
+        ] as const)
+      : [];
+  return svg`
+    <g class="floor-hole" fill=${GROUND_FILLS.hole} stroke=${GROUND_STROKES.hole} stroke-width="1" stroke-dasharray="4 3">
+      <polygon points=${outlinePointsAttr(outline)} vector-effect="non-scaling-stroke"></polygon>
+      ${cross.map(
+        ([from, to]) =>
+          svg`<line x1=${from.x} y1=${from.y} x2=${to.x} y2=${to.y} opacity="0.5" vector-effect="non-scaling-stroke"></line>`,
+      )}
+    </g>
+  `;
+}
+
+/** A chimney, which every floor shows that it goes through. */
+export const renderChimneySvg = (chimney: Chimney, isMuted = true): SVGTemplateResult =>
+  renderObjectSvg({ ...chimney, kind: "chimney" }, isMuted);
 
 /** Renders a building's ground-floor silhouette on the Outdoors view. */
 export function renderBuildingSilhouetteSvg(sil: BuildingSilhouette): SVGTemplateResult {

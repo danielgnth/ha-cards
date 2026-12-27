@@ -740,7 +740,33 @@ def test_ground_and_heights_are_kept():
         checked_house({**house, "plans": [twice]})
 
 
-@pytest.mark.parametrize("version", ["2.1", "2.2"])
+async def test_chimneys_of_every_floor_become_one(hass, hass_storage):
+    house = json.loads((Path(__file__).parent / "house-2.2.json").read_text())
+    building = house["buildings"][0]
+    building.pop("roof", None)
+    floors = [p for p in house["plans"] if p["building"] == building["id"]]
+    size = {"width": 0.5, "depth": 0.7, "angle": 360}
+    for i, plan in enumerate(floors):
+        chimney = {"kind": "chimney", "y": 2, **size}
+        plan["objects"].append({**chimney, "id": f"old{i}", "x": 3 + i / 10})
+    floors[0]["objects"].append(
+        {"id": "other", "kind": "chimney", "x": 7, "y": 2, **size}
+    )
+    hass_storage[KEY] = {"version": 2, "minor_version": 2, "key": KEY, "data": house}
+    store = HouseStore(hass)
+    await store.async_load()
+    loaded = next(b for b in store.house["buildings"] if b["id"] == building["id"])
+    parts = [p for p in loaded["roof"]["parts"] if p["kind"] == "chimney"]
+    assert [(p["id"], p["x"], p["depth"], p["angle"]) for p in parts] == [
+        ("old0", 3, 0.7, 0),
+        ("other", 7, 0.7, 0),
+    ]
+    objects = [o["kind"] for p in store.house["plans"] for o in p["objects"]]
+    assert "chimney" not in objects
+    assert checked_house(store.house) == store.house
+
+
+@pytest.mark.parametrize("version", ["2.1", "2.2", "2.3"])
 async def test_whatever_was_drawn_stays(hass, hass_storage, version):
     """These files are what older versions have stored. They must never be changed.
 
@@ -771,5 +797,5 @@ async def test_whatever_was_drawn_stays(hass, hass_storage, version):
     balcony = next(
         r for p in loaded["plans"] for r in p["rooms"] if r["kind"] == "balcony"
     )
-    assert balcony["railing"] == {"2.1": "bars", "2.2": "glass"}[version]
+    assert balcony["railing"] == {"2.1": "bars"}.get(version, "glass")
     assert loaded["north"] == house.get("north", 0)

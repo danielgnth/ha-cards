@@ -1,8 +1,13 @@
 import {
   DataTexture,
+  EqualStencilFunc,
   FrontSide,
   type IUniform,
+  type Material,
+  MeshBasicMaterial,
   MeshStandardMaterial,
+  NotEqualStencilFunc,
+  ReplaceStencilOp,
   SRGBColorSpace,
   type Texture,
   Vector2,
@@ -163,6 +168,27 @@ export function materialOf(look: Look, lamps: Lamps, kind: Kind = "solid"): Mesh
   };
   material.onBeforeCompile = (shader) => extend(shader, uniforms);
   return material;
+}
+
+const HOLE = 1;
+
+/** Marks where holes in a floor are, without drawing anything. */
+export function holeMask(): MeshBasicMaterial {
+  return new MeshBasicMaterial({
+    colorWrite: false,
+    depthWrite: false,
+    stencilWrite: true,
+    stencilRef: HOLE,
+    stencilZPass: ReplaceStencilOp,
+    stencilZFail: ReplaceStencilOp,
+  });
+}
+
+/** A floor is only drawn where it has no hole, and what is below it only in there. */
+export function drawOnly(material: Material, where: "in holes" | "around holes"): void {
+  material.stencilWrite = true;
+  material.stencilRef = HOLE;
+  material.stencilFunc = where === "in holes" ? EqualStencilFunc : NotEqualStencilFunc;
 }
 
 function extend(

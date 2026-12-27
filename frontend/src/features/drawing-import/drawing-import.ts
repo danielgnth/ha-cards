@@ -21,12 +21,14 @@ import {
   toJpeg,
 } from "./file";
 import { isScannable, type ScannedWall, scanPlan, type WallStyle } from "./scan";
+import { type ScannedChimney, scanChimneys } from "./scan-chimneys";
 
 type Place = readonly [x: number, y: number];
 type Handle = "x0y0" | "x1y0" | "x0y1" | "x1y1" | "from" | "to";
 
 interface Found {
   readonly walls: readonly ScannedWall[];
+  readonly chimneys: readonly ScannedChimney[];
   readonly canvas: HTMLCanvasElement;
   readonly metresPerPixel: number;
 }
@@ -175,6 +177,10 @@ export class DrawingImport extends LitElement {
       .passage {
         stroke: #f0b400;
       }
+      .chimney {
+        fill: #8e44ad;
+        fill-opacity: 0.7;
+      }
       .step {
         padding: 12px 0;
         border-top: 1px solid var(--ba-line);
@@ -235,6 +241,7 @@ export class DrawingImport extends LitElement {
   @state() private metres?: number | undefined;
   @state() private wallStyle: WallStyle | "auto" = "auto";
   @state() private reader = "";
+  @state() private hasChimneys = true;
   @state() private found?: Found | undefined;
   @state() private busy: "" | "open" | "read" = "";
   @state() private problem = "";
@@ -304,7 +311,7 @@ export class DrawingImport extends LitElement {
           @pointercancel=${this.letGo}
         >
           <canvas></canvas>
-          ${found ? renderFound(found) : this.renderHandles(sheet)}
+          ${found ? renderFound(found, this.hasChimneys) : this.renderHandles(sheet)}
         </div>
         <div>${found ? this.renderResult(found) : this.renderSteps()}</div>
       </div>
@@ -398,7 +405,7 @@ export class DrawingImport extends LitElement {
     `;
   }
 
-  private renderResult({ walls }: Found): TemplateResult {
+  private renderResult({ walls, chimneys }: Found): TemplateResult {
     const { texts, readers, busy } = this;
     const openings = walls.flatMap((wall) => wall.openings);
     const count = (kind: string): number => openings.filter((o) => o.kind === kind).length;
@@ -413,6 +420,19 @@ export class DrawingImport extends LitElement {
         </h3>
         <p>${walls.length > 0 ? texts.scan_check : texts.scan_nothing}</p>
       </section>
+      ${
+        chimneys.length > 0
+          ? html`
+              <section class="step">
+                <div class="row">
+                  <div class="grow">${formatText(texts.scan_chimneys, { n: chimneys.length })}</div>
+                  <button class="sw" role="switch" aria-label=${texts.obj_chimney} aria-checked=${this.hasChimneys} @click=${this.toggleChimneys}></button>
+                </div>
+                <p>${texts.scan_chimneys_detail}</p>
+              </section>
+            `
+          : nothing
+      }
       ${
         readers.length > 0 && walls.length > 0
           ? html`
@@ -439,6 +459,10 @@ export class DrawingImport extends LitElement {
         </div>
       </section>
     `;
+  }
+
+  private toggleChimneys(): void {
+    this.hasChimneys = !this.hasChimneys;
   }
 
   private allowDrop(event: DragEvent): void {
@@ -573,12 +597,9 @@ export class DrawingImport extends LitElement {
       return;
     }
     this.problem = "";
-    const walls = scanPlan(
-      pictureOf(canvas),
-      metresPerPixel,
-      wallStyle === "auto" ? undefined : wallStyle,
-    );
-    this.found = { walls, canvas, metresPerPixel };
+    const picture = pictureOf(canvas);
+    const walls = scanPlan(picture, metresPerPixel, wallStyle === "auto" ? undefined : wallStyle);
+    this.found = { walls, chimneys: scanChimneys(picture, metresPerPixel), canvas, metresPerPixel };
   }
 
   private back(): void {
@@ -590,7 +611,7 @@ export class DrawingImport extends LitElement {
   private async apply(): Promise<void> {
     const { found, gateway } = this;
     if (!found) return;
-    const { canvas, metresPerPixel, walls } = found;
+    const { canvas, metresPerPixel, walls, chimneys } = found;
     this.busy = "read";
     this.problem = "";
     try {
@@ -599,6 +620,7 @@ export class DrawingImport extends LitElement {
       if (this.problem || this.isDoubtful(reading, canvas.width * metresPerPixel)) return;
       const detail = drawFromScan(this.house, this.plan.id, {
         walls,
+        chimneys: this.hasChimneys ? chimneys : [],
         width: canvas.width * metresPerPixel,
         height: canvas.height * metresPerPixel,
         reading,
@@ -654,7 +676,10 @@ function keyOf(canvas: HTMLCanvasElement): string {
   return key;
 }
 
-function renderFound({ walls, canvas, metresPerPixel }: Found): TemplateResult {
+function renderFound(
+  { walls, chimneys, canvas, metresPerPixel }: Found,
+  hasChimneys: boolean,
+): TemplateResult {
   const width = canvas.width * metresPerPixel;
   const height = canvas.height * metresPerPixel;
   return html`
@@ -675,6 +700,10 @@ function renderFound({ walls, canvas, metresPerPixel }: Found): TemplateResult {
           })}
         `;
       })}
+      ${(hasChimneys ? chimneys : []).map(
+        ({ x, y, width: w, depth }) =>
+          svg`<rect class="chimney" x=${x - w / 2} y=${y - depth / 2} width=${w} height=${depth}></rect>`,
+      )}
     </svg>
   `;
 }

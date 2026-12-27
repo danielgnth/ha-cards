@@ -38,8 +38,10 @@ type RoomKind = Literal[
     "flowerbed",
     "gravel",
     "pool",
+    "hole",
 ]
-"""Everything but a room is outdoors."""
+"""Everything but a room is outdoors, or on the outside of a floor. A hole is where a
+floor is missing, such as above stairs."""
 
 type RoofKind = Literal["flat", "shed", "gable", "hip"]
 
@@ -90,6 +92,9 @@ type ObjectKind = Literal[
     "washbasin",
     "washer",
     "stairs",
+    "quarter_stairs",
+    "half_stairs",
+    "curved_stairs",
     "spiral_stairs",
     "chimney",
     "tree",
@@ -228,6 +233,11 @@ class RoofPart(_RoofPart, total=False):
     """In degrees. Only on a flat roof, as anything else follows the slope."""
     height: float
     """How far a chimney reaches over the roof."""
+    width: float
+    depth: float
+    """Of a chimney. It goes through the whole building, so all floors show it."""
+    level: int
+    """The lowest floor that a chimney goes through. Without it, it goes through all."""
 
 
 class _BuildingRoof(TypedDict):
@@ -349,9 +359,11 @@ class _PlanObject(TypedDict):
 
 
 class PlanObject(_PlanObject, total=False):
-    """Furniture, a tree or a car. It does nothing."""
+    """Furniture, stairs, a tree or a car. It does nothing."""
 
     height: float
+    is_mirrored: bool
+    """Of stairs, which turn to the right without it."""
 
 
 class _Roof(TypedDict):

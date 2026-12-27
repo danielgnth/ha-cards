@@ -1140,7 +1140,7 @@ export class RoomPanelsAreas extends LitElement {
 
   private onEnterEditForRoom(): void {
     this.roofId = undefined;
-    this.initialEditorTool = "room";
+    this.initialEditorTool = "select";
     this.editorHint = "";
     this.mode = "edit";
   }

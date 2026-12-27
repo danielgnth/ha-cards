@@ -34,7 +34,7 @@ export interface ScannedWall {
 export type WallStyle = "filled" | "outlined";
 
 /** Everything is looked at in this size, in pixels per metre. */
-const FINE = 50;
+export const FINE = 50;
 const px = (metres: number): number => metres * FINE;
 
 /** One bit per pixel, with a direction, so that walls down are found like walls across. */
@@ -96,7 +96,7 @@ export const isScannable = (
   width * metresPerPixel > 1 &&
   height * metresPerPixel > 1;
 
-function shadesOf(picture: Picture, metresPerPixel: number): Shades {
+export function shadesOf(picture: Picture, metresPerPixel: number): Shades {
   const { width: w, height: h, dark } = picture;
   const ink = inkOf(picture);
   const ratio = 1 / (metresPerPixel * FINE);

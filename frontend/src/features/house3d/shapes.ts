@@ -193,9 +193,7 @@ export class Shapes {
   /** A level area with an outline of any shape, and its edge down to the ground. */
   slab(outline: readonly PlanPoint[], from: number, to: number, paint: Paint, edge = paint): void {
     const corners = clockwise(outline);
-    for (const triangle of triangles(corners)) {
-      this.polygon(triangle.map(({ x, y }): Vec3 => [x, to, y]).reverse(), paint);
-    }
+    this.area(corners, to, paint);
     if (to - from < 1e-4) return;
     corners.forEach((a, i) => {
       const b = corners[(i + 1) % corners.length] ?? a;
@@ -207,6 +205,30 @@ export class Shapes {
           [b.x, to, b.y],
         ],
         edge,
+      );
+    });
+  }
+
+  /** Only the upper side of a level area. */
+  area(outline: readonly PlanPoint[], height: number, paint: Paint): void {
+    for (const triangle of triangles(outline)) {
+      this.polygon(triangle.map(({ x, y }): Vec3 => [x, height, y]).reverse(), paint);
+    }
+  }
+
+  /** The edge of a hole in a level area, seen from inside. */
+  rim(outline: readonly PlanPoint[], from: number, to: number, paint: Paint): void {
+    const corners = clockwise(outline);
+    corners.forEach((a, i) => {
+      const b = corners[(i + 1) % corners.length] ?? a;
+      this.polygon(
+        [
+          [a.x, from, a.y],
+          [b.x, from, b.y],
+          [b.x, to, b.y],
+          [a.x, to, a.y],
+        ],
+        paint,
       );
     });
   }

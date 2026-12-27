@@ -51,7 +51,9 @@ def _size(room: PlanRoom) -> float:
 def host(plan: Plan, x: float, y: float) -> PlanRoom | None:
     """Return the smallest enclosing room, including the boundary."""
     return min(
-        (r for r in plan["rooms"] if _contains(r, x, y)), key=_size, default=None
+        (r for r in plan["rooms"] if r["kind"] != "hole" and _contains(r, x, y)),
+        key=_size,
+        default=None,
     )
 
 

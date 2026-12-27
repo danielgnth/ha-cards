@@ -8,6 +8,7 @@ import type {
   Wall,
 } from "#shared/domain";
 import {
+  addChimney,
   assignFaceToRoom,
   footprintOf,
   makeId,
@@ -21,9 +22,11 @@ import {
   WALL_SIZES,
 } from "#shared/house";
 import type { ScannedOpening, ScannedWall } from "./scan";
+import type { ScannedChimney } from "./scan-chimneys";
 
 export interface Scan {
   readonly walls: readonly ScannedWall[];
+  readonly chimneys?: readonly ScannedChimney[];
   /** Of the picture, in metres. */
   readonly width: number;
   readonly height: number;
@@ -60,7 +63,17 @@ export function drawFromScan(house: House, planId: string, scan: Scan): House {
   for (const { found, wall } of walls) {
     for (const opening of found.openings) next = withOpening(next, planId, wall, opening);
   }
-  return nameRooms(next, planId, scan, place);
+  return nameRooms(withChimneys(next, plan, scan, place), planId, scan, place);
+}
+
+/** The drawings of all floors show the same chimneys, and the building only gets each of them once. */
+function withChimneys(house: House, { building }: Plan, scan: Scan, place: PlanPoint): House {
+  if (!building) return house;
+  return (scan.chimneys ?? []).reduce(
+    (next, { x, y, width, depth }) =>
+      addChimney(next, building, { x: x + place.x, y: y + place.y, width, depth }).house,
+    house,
+  );
 }
 
 /** On top of the other floors of the building, or where this one has been before. */

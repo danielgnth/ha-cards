@@ -29,7 +29,7 @@ const BELOW_TERRACE = 0.06;
 /** Terraces and pools are always level. Everything else follows the ground, unless it has a height. */
 export const isLevelGround = ({ kind }: PlanRoom): boolean => kind === "terrace" || kind === "pool";
 
-const isOnGround = ({ kind }: PlanRoom): boolean => kind !== "room" && kind !== "balcony";
+const isOnGround = ({ kind }: PlanRoom): boolean => !["room", "balcony", "hole"].includes(kind);
 
 const smooth = (share: number): number => {
   const t = Math.max(0, Math.min(1, share));

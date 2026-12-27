@@ -1,4 +1,5 @@
 import type { ObjectKind, PlanObject } from "#shared/domain";
+import { stepsOf } from "#shared/house";
 import {
   CANVAS,
   CAR,
@@ -78,19 +79,6 @@ const cylinder =
     mesh.round(frame, [0, 0], [from * h, to * h], [below * w, above * w], color, 20);
 
 const block = (color: Paint): Build => parts([0, 1, 0, 1, 0, 1, color]);
-
-const stairs: Build = (mesh, frame, { w, d, h }) => {
-  const steps = 14;
-  for (let i = 0; i < steps; i++) {
-    const front = d - (i / steps) * 2 * d;
-    mesh.box(
-      frame,
-      [-w, Math.max(0, (i / steps) * h - 0.12), front - (2 * d) / steps],
-      [w, ((i + 1) / steps) * h, front],
-      WOOD,
-    );
-  }
-};
 
 const spiral: Build = (mesh, frame, { w, h }) => {
   const steps = 14;
@@ -178,6 +166,9 @@ const basin = (color: Paint, water: Paint): Build =>
     [0.93, 1, 0.1, 0.9, 0, 1, color],
     [0.07, 0.93, 0.1, 0.9, 0, 0.72, water],
   );
+
+/** Those are built step by step, see below. */
+const ofSteps: Build = () => undefined;
 
 const BUILDS: Readonly<Record<ObjectKind, Build>> = {
   sofa: parts(
@@ -267,7 +258,10 @@ const BUILDS: Readonly<Record<ObjectKind, Build>> = {
   ),
   washbasin: parts([0.2, 0.8, 0, 0.8, 0, 0.8, WOOD], [0, 1, 0, 1, 0.8, 1, WHITE]),
   washer: together(parts([0, 1, 0, 1, 0, 1, WHITE]), parts([0.2, 0.8, 1, 1.02, 0.25, 0.75, DARK])),
-  stairs,
+  stairs: ofSteps,
+  quarter_stairs: ofSteps,
+  half_stairs: ofSteps,
+  curved_stairs: ofSteps,
   spiral_stairs: spiral,
   chimney: block(WALLS.outer),
   tree,
@@ -306,5 +300,20 @@ const BUILDS: Readonly<Record<ObjectKind, Build>> = {
 
 export function buildObject(mesh: Shapes, object: PlanObject, height: number): void {
   const frame = new Frame(object.x, object.y, object.angle);
+  buildSteps(mesh, frame, object, height);
   BUILDS[object.kind](mesh, frame, { w: object.width / 2, d: object.depth / 2, h: height });
+}
+
+const STEP_THICKNESS = 0.12;
+
+function buildSteps(mesh: Shapes, frame: Frame, object: PlanObject, height: number): void {
+  const steps = stepsOf(object);
+  steps.forEach((step, i) => {
+    const top = ((i + 1) / steps.length) * height;
+    const outline = step.map(({ x, y }) => {
+      const [atX, , atZ] = frame.at(x, 0, y);
+      return { x: atX, y: atZ };
+    });
+    mesh.slab(outline, Math.max(0, top - height / steps.length - STEP_THICKNESS), top, WOOD);
+  });
 }

@@ -401,6 +401,60 @@ export function snapObjectToWall(
   };
 }
 
+const NEAR_WALL = 0.25;
+
+/**
+ * Puts something that does not stand with its back to a wall, such as stairs, right next to walls that
+ * are near, and otherwise on the grid. It is never turned.
+ */
+export function snapBoxToWalls(
+  plan: Plan,
+  [x, y]: Point,
+  {
+    width,
+    depth,
+    angle,
+  }: { readonly width: number; readonly depth: number; readonly angle: number },
+  free = false,
+): PlanPoint {
+  if (free) return { x: roundMm(x), y: roundMm(y) };
+  const radians = (angle * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(radians), Math.sin(radians)];
+  const near = plan.walls
+    .flatMap((wall) => {
+      if (wall.kind === "divider" || wallLength(wall) < EPSILON) return [];
+      const [nx, ny] = wallSideNormal(wall, sideOfWall(wall, [x, y]));
+      const [across, along] = [Math.abs(nx * cos + ny * sin), Math.abs(ny * cos - nx * sin)];
+      // Only sides that are parallel to it can touch a wall.
+      if (Math.max(across, along) < 0.998) return [];
+      const reach = (across * width + along * depth) / 2;
+      const [ax, ay] = [x - wall.begin.x, y - wall.begin.y];
+      const apart = ax * nx + ay * ny;
+      const length = wallLength(wall);
+      const [ux, uy] = [(wall.end.x - wall.begin.x) / length, (wall.end.y - wall.begin.y) / length];
+      const beside = ax * ux + ay * uy;
+      const half = (across * depth + along * width) / 2;
+      const off = wallThicknessOf(wall.kind) / 2 + reach - apart;
+      const isBeside = beside > -half && beside < length + half;
+      return isBeside && Math.abs(off) < NEAR_WALL ? [{ nx, ny, off }] : [];
+    })
+    .sort((a, b) => Math.abs(a.off) - Math.abs(b.off));
+  const [first] = near;
+  if (!first) return { x: snapGrid(x), y: snapGrid(y) };
+  const second = near.find(({ nx, ny }) => Math.abs(nx * first.nx + ny * first.ny) < 0.1);
+  const moved = [first, ...(second ? [second] : [])].reduce(
+    (at, { nx, ny, off }) => ({ x: at.x + nx * off, y: at.y + ny * off }),
+    // Along a single wall, it still follows the grid.
+    second ? { x, y } : alongGrid(x, y, first.nx, first.ny),
+  );
+  return { x: roundMm(moved.x), y: roundMm(moved.y) };
+}
+
+const alongGrid = (x: number, y: number, nx: number, ny: number): PlanPoint => ({
+  x: Math.abs(ny) > 0.998 ? snapGrid(x) : x,
+  y: Math.abs(nx) > 0.998 ? snapGrid(y) : y,
+});
+
 function outwardFromOuterWall(
   plan: Plan,
   wall: Wall,

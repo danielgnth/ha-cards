@@ -17,8 +17,8 @@ export type WallKind = "outer" | "inner" | "half" | "railing" | "fence" | "hedge
 /** An apartment has no roof of its own. */
 export type BuildingKind = "house" | "garage" | "shed" | "apartment";
 
-/** Everything but a room is outdoors. */
-export type RoomKind = "room" | "balcony" | "terrace" | "lawn" | "path" | "driveway" | "flowerbed" | "gravel" | "pool";
+/** Everything but a room is outdoors, or on the outside of a floor. A hole is where a floor is missing, such as above stairs. */
+export type RoomKind = "room" | "balcony" | "terrace" | "lawn" | "path" | "driveway" | "flowerbed" | "gravel" | "pool" | "hole";
 
 export type RoofKind = "flat" | "shed" | "gable" | "hip";
 
@@ -34,7 +34,7 @@ export type FloorKind = "stone" | "wood" | "tiles";
 /** Presence is a radar (mmWave), which also notices somebody who sits still. Bluetooth listens for watches and phones. A device is anything else that can be switched. */
 export type ItemKind = "light" | "motion" | "presence" | "bluetooth" | "thermostat" | "sensor" | "camera" | "device";
 
-export type ObjectKind = "sofa" | "armchair" | "table" | "round_table" | "chair" | "desk" | "bed" | "wardrobe" | "shelf" | "tv" | "rug" | "plant" | "fireplace" | "piano" | "counter" | "stove" | "sink" | "fridge" | "bathtub" | "shower" | "toilet" | "washbasin" | "washer" | "stairs" | "spiral_stairs" | "chimney" | "tree" | "conifer" | "bush" | "car" | "bicycle" | "garden_table" | "lounger" | "parasol" | "grill" | "hot_tub" | "trampoline" | "sandpit" | "swing" | "bin" | "charger" | "post";
+export type ObjectKind = "sofa" | "armchair" | "table" | "round_table" | "chair" | "desk" | "bed" | "wardrobe" | "shelf" | "tv" | "rug" | "plant" | "fireplace" | "piano" | "counter" | "stove" | "sink" | "fridge" | "bathtub" | "shower" | "toilet" | "washbasin" | "washer" | "stairs" | "quarter_stairs" | "half_stairs" | "curved_stairs" | "spiral_stairs" | "chimney" | "tree" | "conifer" | "bush" | "car" | "bicycle" | "garden_table" | "lounger" | "parasol" | "grill" | "hot_tub" | "trampoline" | "sandpit" | "swing" | "bin" | "charger" | "post";
 
 export type ScheduleKind = "heating" | "shutters";
 
@@ -143,6 +143,11 @@ export interface RoofPart extends _RoofPart {
   readonly angle?: number;
   /** How far a chimney reaches over the roof. */
   readonly height?: number;
+  readonly width?: number;
+  /** Of a chimney. It goes through the whole building, so all floors show it. */
+  readonly depth?: number;
+  /** The lowest floor that a chimney goes through. Without it, it goes through all. */
+  readonly level?: number;
 }
 
 interface _BuildingRoof {
@@ -255,9 +260,11 @@ interface _PlanObject {
   readonly angle: number;
 }
 
-/** Furniture, a tree or a car. It does nothing. */
+/** Furniture, stairs, a tree or a car. It does nothing. */
 export interface PlanObject extends _PlanObject {
   readonly height?: number;
+  /** Of stairs, which turn to the right without it. */
+  readonly is_mirrored?: boolean;
 }
 
 interface _Roof {

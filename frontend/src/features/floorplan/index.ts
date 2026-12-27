@@ -7,13 +7,15 @@ export {
   type FloorplanSelection,
 } from "./floorplan";
 export { itemIconPath, resolveIcon } from "./icons";
-export { OBJECT_SYMBOLS } from "./object-symbols";
+export { OBJECT_SYMBOLS, type ObjectSymbol } from "./object-symbols";
 
 export {
   GROUND_FILLS,
   GROUND_STROKES,
   renderBuildingSilhouetteSvg,
+  renderChimneySvg,
   renderGroundSvg,
+  renderHoleSvg,
   renderObjectSvg,
   renderOpeningRotated,
   renderWallSvg,

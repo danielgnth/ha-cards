@@ -36,6 +36,7 @@ import type {
 import {
   isIndoorRoom,
   isOutdoorsPlan,
+  isStairs,
   offGrid,
   polygonArea,
   railingOf,
@@ -54,6 +55,7 @@ import {
   renderOpeningInspector,
 } from "./inspector-items";
 import "./roof-colors";
+import "./structure";
 import {
   type AreasHass,
   type AreasTexts,
@@ -69,6 +71,7 @@ import {
   duplicatePlanItem,
   duplicateRoofInPlan,
   removeBuilding,
+  removeChimneyAt,
   removeItemFromPlan,
   removeObjectFromPlan,
   removeOpening,
@@ -88,7 +91,7 @@ import {
   updateRoomInPlan,
   updateWallInPlan,
 } from "#shared/house";
-import type { EditorSelection, GroundKind, PlotTurn } from "./types";
+import { type EditorSelection, type GroundKind, numberIn, type PlotTurn } from "./types";
 import "#shared/areas-kit";
 
 const WALL_KINDS: readonly WallKind[] = [
@@ -569,6 +572,10 @@ export class AreasEditorInspector extends LitElement {
         return this.renderSelectedObject(plan, sel.id);
       case "roof":
         return this.renderSelectedRoof(plan, sel.id);
+      case "chimney":
+        return html`
+          ${this.renderHeader(this.texts.obj_chimney)} ${this.renderStructure()} ${this.renderDelete()}
+        `;
       case "ground":
         return this.renderSelectedGround(plan, sel.id);
       case "building":
@@ -775,10 +782,17 @@ export class AreasEditorInspector extends LitElement {
 
   private renderRoom(room: PlanRoom): TemplateResult {
     const { texts } = this;
+    if (room.kind === "hole") {
+      return html`
+        ${this.renderHeader(texts.ed_hole, `${polygonArea(room.outline).toFixed(1)} m²`)}
+        <p class="note">${texts.ed_hole_note}</p>
+        ${this.renderDelete()}
+      `;
+    }
     const indoor = isIndoorRoom(room);
     const areaM2 = polygonArea(room.outline);
     const title = indoor
-      ? (this.areas.find((a) => a.id === room.area)?.name ?? room.name ?? texts.ed_tool_room)
+      ? (this.areas.find((a) => a.id === room.area)?.name ?? room.name ?? texts.ed_room)
       : texts[`ed_ground_${room.kind as GroundKind | "balcony"}`];
 
     return html`
@@ -885,10 +899,40 @@ export class AreasEditorInspector extends LitElement {
     this.emitHouse(updateRoomInPlan(this.house, this.planId, this.selection.id, patch));
   }
 
+  /** Stairs and chimneys have settings of their own. */
+  private renderStructure(): TemplateResult {
+    return html`
+      <rp-editor-structure
+        .house=${this.house}
+        .planId=${this.planId}
+        .selection=${this.selection}
+        .texts=${this.texts}
+        @house-edit=${this.forwardEdit}
+      ></rp-editor-structure>
+    `;
+  }
+
+  private forwardEdit({ detail }: CustomEvent<House>): void {
+    this.emitHouse(detail);
+  }
+
+  private renderDelete(): TemplateResult {
+    return html`
+      <div class="action-row">
+        <button class="lnk del" @click=${this.onDeleteSelected}>
+          <rp-icon .path=${mdiTrashCanOutline}></rp-icon>${this.texts.ed_delete}
+        </button>
+      </div>
+    `;
+  }
+
   private renderObject(obj: PlanObject): TemplateResult {
     const { texts } = this;
+    const isUp = isStairs(obj.kind);
+    const plan = this.house.plans.find(({ id }) => id === this.planId);
     return html`
-      ${this.renderHeader(texts[`obj_${obj.kind}`])}
+      ${this.renderHeader(isUp ? texts.ed_tool_structure : texts[`obj_${obj.kind}`])}
+      ${isUp ? this.renderStructure() : nothing}
       <div class="block">
         <div class="row">
           <div class="grow">${texts.ed_width_m}</div>
@@ -907,7 +951,7 @@ export class AreasEditorInspector extends LitElement {
         <summary>${texts.ed_customize}</summary>
         <div class="row">
           <div class="grow">${texts.ed_height_m}</div>
-          <input class="field num" type="number" min="0.02" max="15" step="0.1" data-prop="height" .value=${String(obj.height ?? 1)} @change=${this.onObjectField} />
+          <input class="field num" type="number" min="0.02" max="15" step="0.1" data-prop="height" .value=${String(obj.height ?? (isUp ? (plan?.height ?? 2.6) : 1))} @change=${this.onObjectField} />
         </div>
       </details>
       <div class="action-row">
@@ -1454,19 +1498,10 @@ export class AreasEditorInspector extends LitElement {
       this.emitHouse(removeObjectFromPlan(this.house, this.planId, sel.id));
     else if (sel.kind === "roof")
       this.emitHouse(removeRoofFromPlan(this.house, this.planId, sel.id));
+    else if (sel.kind === "chimney")
+      this.emitHouse(removeChimneyAt(this.house, this.planId, sel.id));
     this.clearSelection();
   }
-}
-
-/** Within its limits, as the whole house could not be saved with a sofa of no width. */
-function numberIn(input: HTMLInputElement): number | undefined {
-  const value = Number(input.value);
-  if (input.value.trim() === "" || !Number.isFinite(value)) return undefined;
-  const { min, max } = input;
-  return Math.min(
-    max === "" ? value : Number(max),
-    Math.max(min === "" ? value : Number(min), value),
-  );
 }
 
 function openingFieldPatch(

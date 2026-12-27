@@ -20,6 +20,7 @@ import {
   addObjectToPlan,
   addPlan,
   addRoofToPlan,
+  chimneysOn,
   duplicateGroundPoint,
   duplicateObjectInPlan,
   duplicatePlanItem,
@@ -30,6 +31,7 @@ import {
   moveWallInPlan,
   type NewFloor,
   nudgeOpening,
+  removeChimneyAt,
   removeGroundPoint,
   removeItemFromPlan,
   removeObjectFromPlan,
@@ -43,7 +45,6 @@ import {
   updateObjectInPlan,
   updateOpening,
   updatePlanItem,
-  updateRoofInPlan,
 } from "#shared/house";
 import { buttonReset } from "#shared/ui";
 import type { AreasPlanCanvas } from "./canvas";
@@ -61,20 +62,21 @@ import "./roof";
 import "./toolbar";
 import "./topbar";
 import "./canvas";
+import { changeRect, rectOf } from "./canvas-helpers";
 
 type ClipboardEntry =
   | { readonly kind: "object"; readonly data: PlanObject }
   | { readonly kind: "item"; readonly data: PlanItem }
   | { readonly kind: "roof"; readonly data: Roof };
 
-const FLOOR_ONLY_TOOLS = new Set<EditorTool>(["door", "window", "room", "furniture"]);
+const FLOOR_ONLY_TOOLS = new Set<EditorTool>(["door", "window", "structure", "furniture"]);
 
 const SHORTCUT_TOOLS: Readonly<Record<string, EditorTool>> = {
   v: "select",
   w: "wall",
   d: "door",
   n: "window",
-  r: "room",
+  t: "structure",
   i: "device",
   l: "device",
   f: "furniture",
@@ -223,6 +225,8 @@ export class AreasPlanEditor extends LitElement {
         return has(plan?.objects, selection.id);
       case "roof":
         return has(plan?.roofs, selection.id);
+      case "chimney":
+        return has(plan && chimneysOn(house, plan), selection.id);
       case "ground":
         return has(plan?.ground, selection.id);
       case "building":
@@ -293,7 +297,7 @@ export class AreasPlanEditor extends LitElement {
       }
       return;
     }
-    if (this.handleArrowNudge(event)) return;
+    if (this.handleArrowNudge(event) || this.handleTurn(event)) return;
     this.handleToolShortcut(event);
   }
 
@@ -364,6 +368,19 @@ export class AreasPlanEditor extends LitElement {
     this.toolState = { ...this.toolState, active: tool };
   }
 
+  /** By a quarter, back with the shift key. */
+  private handleTurn(event: KeyboardEvent): boolean {
+    const { selection: sel, plan } = this;
+    if (event.key.toLowerCase() !== "r" || event.metaKey || event.ctrlKey || !plan) return false;
+    if (sel?.kind !== "object" && sel?.kind !== "roof" && sel?.kind !== "chimney") return false;
+    const rect = rectOf(this.house, plan.id, sel.kind, sel.id);
+    if (!rect) return false;
+    event.preventDefault();
+    const angle = (rect.angle + (event.shiftKey ? 270 : 90)) % 360;
+    this.emitHouse(changeRect(this.house, plan.id, sel.kind, sel.id, { angle }));
+    return true;
+  }
+
   private handleArrowNudge(event: KeyboardEvent): boolean {
     const sel = this.selection;
     if (!sel) return false;
@@ -398,9 +415,12 @@ export class AreasPlanEditor extends LitElement {
       case "item":
         return this.nudgeItem(plan, sel.id, dx, dy);
       case "object":
-        return this.nudgeObject(plan, sel.id, dx, dy);
       case "roof":
-        return this.nudgeRoof(plan, sel.id, dx, dy);
+      case "chimney": {
+        const rect = rectOf(this.house, plan.id, sel.kind, sel.id);
+        const place = rect && { x: roundMm(rect.x + dx), y: roundMm(rect.y + dy) };
+        return place && changeRect(this.house, plan.id, sel.kind, sel.id, place);
+      }
       case "ground":
         return this.nudgeGround(plan, sel.id, dx, dy);
       case "opening":
@@ -416,26 +436,6 @@ export class AreasPlanEditor extends LitElement {
       ? updatePlanItem(this.house, plan.id, id, {
           x: roundMm(item.x + dx),
           y: roundMm(item.y + dy),
-        })
-      : undefined;
-  }
-
-  private nudgeObject(plan: Plan, id: string, dx: number, dy: number): House | undefined {
-    const obj = plan.objects.find((o) => o.id === id);
-    return obj
-      ? updateObjectInPlan(this.house, plan.id, id, {
-          x: roundMm(obj.x + dx),
-          y: roundMm(obj.y + dy),
-        })
-      : undefined;
-  }
-
-  private nudgeRoof(plan: Plan, id: string, dx: number, dy: number): House | undefined {
-    const roof = plan.roofs.find((r) => r.id === id);
-    return roof
-      ? updateRoofInPlan(this.house, plan.id, id, {
-          x: roundMm(roof.x + dx),
-          y: roundMm(roof.y + dy),
         })
       : undefined;
   }
@@ -470,6 +470,7 @@ export class AreasPlanEditor extends LitElement {
     else if (sel.kind === "item") next = removeItemFromPlan(this.house, planId, sel.id);
     else if (sel.kind === "object") next = removeObjectFromPlan(this.house, planId, sel.id);
     else if (sel.kind === "roof") next = removeRoofFromPlan(this.house, planId, sel.id);
+    else if (sel.kind === "chimney") next = removeChimneyAt(this.house, planId, sel.id);
     else if (sel.kind === "ground") next = removeGroundPoint(this.house, planId, sel.id);
     if (next) this.emitHouse(next);
     this.selection = undefined;
