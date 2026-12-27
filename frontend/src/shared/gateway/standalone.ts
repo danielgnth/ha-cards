@@ -70,7 +70,10 @@ function keepSessionAlive(auth: Auth): void {
   }, REFRESH_MS);
 }
 
-/** Tries as the library would, but tells the monitor. */
+/**
+ * Takes over retry timing from `home-assistant-js-websocket` so both the initial
+ * connection and later reconnects share the growing wait and immediate wake-up.
+ */
 async function openSocket(
   options: ConnectionOptions,
   monitor: ConnectionMonitor,
@@ -81,10 +84,7 @@ async function openSocket(
       return await createSocket({ ...options, setupRetry: 0 });
     } catch (error) {
       if (error === ERR_INVALID_AUTH) throw error;
-      const wait = monitor.attemptFailed();
-      // The library waits by itself, except for the very first connection.
-      if (options.setupRetry === 0) throw error;
-      await new Promise((resolve) => setTimeout(resolve, wait));
+      await monitor.wait(monitor.attemptFailed());
     }
   }
 }

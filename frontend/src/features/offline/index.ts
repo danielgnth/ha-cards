@@ -23,6 +23,7 @@ export function showOutages(monitor: ConnectionMonitor, locale: () => Locale): v
       screen = document.createElement("rp-offline");
       screen.texts = textsFor(language);
       screen.timeZone = time_zone;
+      screen.addEventListener("retry-now", () => monitor.retryNow());
     }
     screen.outage = outage;
     if (!screen.isConnected) document.body.append(screen);

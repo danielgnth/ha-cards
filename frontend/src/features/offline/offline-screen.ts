@@ -2,7 +2,7 @@ import { mdiHomeOffOutline, mdiWifiOff } from "@mdi/js";
 import { css, html, LitElement, type TemplateResult } from "lit";
 import { customElement, property, query } from "lit/decorators.js";
 import type { Outage } from "#shared/gateway";
-import { formatTime, tokens } from "#shared/ui";
+import { buttonReset, formatTime, tokens } from "#shared/ui";
 import type { OfflineTexts } from "./texts";
 
 /** Tells why the display is offline, and what it is doing about it. */
@@ -10,6 +10,7 @@ import type { OfflineTexts } from "./texts";
 export class OfflineScreen extends LitElement {
   static override styles = [
     tokens,
+    buttonReset,
     css`
       dialog {
         position: fixed;
@@ -24,7 +25,7 @@ export class OfflineScreen extends LitElement {
         height: 100%;
         max-height: none;
         margin: 0;
-        padding: 1.5em;
+        padding: 1.25em;
         border: 0;
         outline: none;
         background: var(--rp-background);
@@ -46,13 +47,13 @@ export class OfflineScreen extends LitElement {
         display: flex;
         align-items: center;
         justify-content: center;
-        width: 5.5em;
-        height: 5.5em;
-        margin-bottom: 1.5em;
+        width: 5em;
+        height: 5em;
+        margin-bottom: 1.25em;
         border-radius: 50%;
         background: rgba(242, 161, 55, 0.14);
         color: var(--rp-warm);
-        --rp-icon-size: 2.6em;
+        --rp-icon-size: 2.4em;
       }
       .badge::before,
       .badge::after {
@@ -73,7 +74,7 @@ export class OfflineScreen extends LitElement {
       }
       h1 {
         margin: 0;
-        font-size: 1.65em;
+        font-size: 1.6em;
         font-weight: 500;
         line-height: 1.2;
       }
@@ -82,15 +83,15 @@ export class OfflineScreen extends LitElement {
       }
       .reason {
         max-width: 26em;
-        margin-top: 0.55em;
+        margin-top: 0.5em;
         color: var(--rp-text-muted);
       }
       .details {
         box-sizing: border-box;
         width: 100%;
         max-width: 22em;
-        margin-top: 1.6em;
-        padding: 0.9em 1.2em;
+        margin-top: 1.25em;
+        padding: 0.85em 1.2em;
         border: 1px solid var(--rp-border);
         border-radius: var(--rp-radius);
         background: var(--rp-surface);
@@ -99,6 +100,7 @@ export class OfflineScreen extends LitElement {
         font-variant-numeric: tabular-nums;
       }
       .state {
+        min-height: 1.45em;
         margin-bottom: 0.25em;
         color: var(--rp-text);
         font-size: 1.1em;
@@ -106,6 +108,28 @@ export class OfflineScreen extends LitElement {
       }
       .trying .state {
         color: var(--rp-accent);
+      }
+      .retry {
+        position: relative;
+        overflow: hidden;
+        box-sizing: border-box;
+        width: 100%;
+        max-width: 22em;
+        min-height: 2.75em;
+        margin-top: 0.85em;
+        padding: 0.55em 1.2em;
+        border: 1px solid var(--rp-border);
+        border-radius: var(--rp-radius);
+        background: var(--rp-surface);
+        color: var(--rp-accent);
+        font-size: 0.9em;
+        font-weight: 500;
+        transition: opacity 180ms ease-in-out;
+      }
+      .retry:disabled {
+        color: var(--rp-text-muted);
+        opacity: 0.65;
+        cursor: default;
       }
       @keyframes appear {
         from {
@@ -132,14 +156,10 @@ export class OfflineScreen extends LitElement {
   @query("dialog") private readonly dialog!: HTMLDialogElement;
   private countdown = 0;
 
-  override connectedCallback(): void {
-    super.connectedCallback();
-    this.countdown = window.setInterval(() => this.requestUpdate(), 1_000);
-  }
-
   override disconnectedCallback(): void {
     super.disconnectedCallback();
-    window.clearInterval(this.countdown);
+    window.clearTimeout(this.countdown);
+    this.countdown = 0;
   }
 
   protected override firstUpdated(): void {
@@ -149,10 +169,15 @@ export class OfflineScreen extends LitElement {
     this.dialog.showModal();
   }
 
+  protected override updated(): void {
+    this.scheduleTick();
+  }
+
   protected override render(): TemplateResult {
     const { outage, texts } = this;
     const { isNetworkDown, nextAttempt } = outage;
-    const seconds = Math.ceil(((nextAttempt ?? 0) - Date.now()) / 1_000);
+    const remaining = nextAttempt === undefined ? 0 : nextAttempt - Date.now();
+    const seconds = Math.ceil(remaining / 1_000);
     const isTrying = nextAttempt === undefined || seconds < 1;
     return html`
       <dialog class=${isTrying ? "trying" : ""} tabindex="-1" @cancel=${this.stay}>
@@ -170,8 +195,33 @@ export class OfflineScreen extends LitElement {
           <p>${texts.last_attempt} ${this.time(outage.lastAttempt, true)}</p>
           <p>${texts.since} ${this.time(outage.since, false)} ${this.renderFailed()}</p>
         </div>
+        <button class="retry" type="button" ?disabled=${isTrying} @click=${this.retry}>
+          <rp-ripple></rp-ripple>
+          ${isTrying ? texts.trying : texts.retry_now}
+        </button>
       </dialog>
     `;
+  }
+
+  /** Aligns ticks to whole-second boundaries so the countdown steps calmly without skipping. */
+  private scheduleTick(): void {
+    window.clearTimeout(this.countdown);
+    this.countdown = 0;
+    const nextAttempt = this.outage?.nextAttempt;
+    if (nextAttempt === undefined) return;
+    const remaining = nextAttempt - Date.now();
+    if (remaining <= 0) return;
+    const delay = ((remaining - 1) % 1_000) + 1;
+    this.countdown = window.setTimeout(() => this.onTick(), delay);
+  }
+
+  private onTick(): void {
+    this.countdown = 0;
+    this.requestUpdate();
+  }
+
+  private retry(): void {
+    this.dispatchEvent(new CustomEvent("retry-now"));
   }
 
   private renderFailed(): string {

@@ -38,13 +38,16 @@ async function prepareForOutages(): Promise<void> {
 
 async function start(): Promise<void> {
   if (!view) return;
-  monitor.attemptStarted();
-  try {
-    const connection = await connectStandalone(signIn, monitor);
-    view.gateway = createGateway(connection);
-  } catch (error) {
-    console.error("Room Panels could not connect, retrying", error);
-    setTimeout(start, monitor.attemptFailed());
+  for (;;) {
+    monitor.attemptStarted();
+    try {
+      const connection = await connectStandalone(signIn, monitor);
+      view.gateway = createGateway(connection);
+      return;
+    } catch (error) {
+      console.error("Room Panels could not connect, retrying", error);
+      await monitor.wait(monitor.attemptFailed());
+    }
   }
 }
 

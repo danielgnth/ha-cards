@@ -134,45 +134,115 @@ describe("outages", () => {
     if (!open) throw new Error("Not watched");
     /** An attempt of the library. */
     const attempt = (setupRetry = 0) => open({ setupRetry } as ConnectionOptions);
-    return { attempt, home, latest: () => seen[seen.length - 1] };
+    return { attempt, home, monitor, latest: () => seen[seen.length - 1] };
   };
   afterEach(() => vi.useRealTimers());
 
-  test("follows attempts, waits and the return", async () => {
+  test("grows the wait on reconnect (5, 10, 20, 40, 60, 60 s) and resets after connecting", async () => {
     const { attempt, home, latest } = await setup();
     expect(latest()).toBeUndefined();
     home.fire("disconnected");
     expect(latest()).toMatchObject({ since: start, failedAttempts: 0, nextAttempt: undefined });
 
-    vi.mocked(createSocket).mockRejectedValue(ERR_CANNOT_CONNECT);
-    await expect(attempt()).rejects.toBe(ERR_CANNOT_CONNECT);
-    expect(latest()).toMatchObject({ failedAttempts: 1, nextAttempt: start + 1_000 });
-    vi.advanceTimersByTime(1_000);
-    const second = attempt();
-    expect(latest()).toMatchObject({ lastAttempt: start + 1_000, nextAttempt: undefined });
-    await expect(second).rejects.toBe(ERR_CANNOT_CONNECT);
-    expect(latest()).toMatchObject({
-      since: start,
-      failedAttempts: 2,
-      nextAttempt: start + 3_000,
-      isNetworkDown: false,
-    });
+    for (let i = 0; i < 6; i++) {
+      vi.mocked(createSocket).mockRejectedValueOnce(ERR_CANNOT_CONNECT);
+    }
+    vi.mocked(createSocket).mockResolvedValueOnce("socket" as never);
+
+    const reconnecting = attempt(0);
+    let elapsed = 0;
+    for (const [index, waitSec] of [5, 10, 20, 40, 60, 60].entries()) {
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(latest()).toMatchObject({
+        failedAttempts: index + 1,
+        nextAttempt: start + elapsed + waitSec * 1_000,
+      });
+      await vi.advanceTimersByTimeAsync(waitSec * 1_000);
+      elapsed += waitSec * 1_000;
+    }
+    expect(await reconnecting).toBe("socket");
     home.fire("ready");
     expect(latest()).toBeUndefined();
+
+    // After a successful connection, the next outage starts over at 5 s.
+    home.fire("disconnected");
+    vi.mocked(createSocket).mockRejectedValueOnce(ERR_CANNOT_CONNECT);
+    vi.mocked(createSocket).mockResolvedValueOnce("socket2" as never);
+    const secondOutage = attempt(0);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(latest()).toMatchObject({
+      failedAttempts: 1,
+      nextAttempt: Date.now() + 5_000,
+    });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await secondOutage).toBe("socket2");
   });
 
-  test("retries the first connection itself, whatever the browser thinks of the network", async () => {
+  test("retries the first connection with growing waits, whatever the browser thinks of the network", async () => {
     const { attempt, latest } = await setup();
     const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
     vi.mocked(createSocket).mockRejectedValueOnce(ERR_CANNOT_CONNECT);
     vi.mocked(createSocket).mockRejectedValueOnce(ERR_CANNOT_CONNECT);
     vi.mocked(createSocket).mockResolvedValueOnce("socket" as never);
     const opened = attempt(-1);
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(latest()).toMatchObject({ failedAttempts: 2, isNetworkDown: true });
-    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(latest()).toMatchObject({
+      failedAttempts: 2,
+      isNetworkDown: true,
+      nextAttempt: start + 15_000,
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
     expect(await opened).toBe("socket");
     onLine.mockRestore();
+  });
+
+  test("tries at once on retryNow, online event, and visibilitychange to visible", async () => {
+    const { attempt, monitor, latest } = await setup();
+    vi.mocked(createSocket)
+      .mockRejectedValueOnce(ERR_CANNOT_CONNECT)
+      .mockRejectedValueOnce(ERR_CANNOT_CONNECT)
+      .mockRejectedValueOnce(ERR_CANNOT_CONNECT)
+      .mockRejectedValueOnce(ERR_CANNOT_CONNECT)
+      .mockResolvedValueOnce("socket" as never);
+
+    const opened = attempt(0);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(latest()).toMatchObject({ failedAttempts: 1, nextAttempt: start + 5_000 });
+
+    // 1) online wakes immediately.
+    window.dispatchEvent(new Event("online"));
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(latest()).toMatchObject({ failedAttempts: 2, nextAttempt: start + 10_000 });
+
+    // 2) hidden does not wake; visible wakes immediately.
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    visibility.mockReturnValue("hidden");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await Promise.resolve();
+    expect(latest()?.failedAttempts).toBe(2);
+
+    visibility.mockReturnValue("visible");
+    document.dispatchEvent(new Event("visibilitychange"));
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(latest()).toMatchObject({ failedAttempts: 3, nextAttempt: start + 20_000 });
+    visibility.mockRestore();
+
+    // 3) retryNow wakes immediately AND resets the growing wait back to 5 s.
+    monitor.retryNow();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(latest()).toMatchObject({ failedAttempts: 4, nextAttempt: start + 5_000 });
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await opened).toBe("socket");
   });
 
   test("a login that ended is not tried again", async () => {
