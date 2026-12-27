@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { House, OpeningKind, Plan, PlanPoint, Wall } from "#shared/domain";
+import type { House, OpeningKind, Plan, PlanObject, PlanPoint, Wall } from "#shared/domain";
 import {
   addChimney,
   addGroundToPlan,
@@ -21,6 +21,7 @@ import {
   snapBoxToWalls,
   snapPorchRoof,
   snapWallPoint,
+  stacked,
   stepsOf,
   turnBuilding,
   turner,
@@ -632,6 +633,21 @@ describe("stairs, chimneys and holes", () => {
     const { house: open } = addGroundToPlan(house, id, "hole", outline);
     expect(roomAt(planOf(open, id), [6.5, 3])?.area).toBe("living");
   });
+});
+
+test("a rug never lies on top of other furniture, whenever it was placed", () => {
+  const place = (id: string, kind: PlanObject["kind"], width: number, depth: number) => ({
+    ...{ id, kind, width, depth },
+    ...{ x: 0, y: 0, angle: 0 },
+  });
+  const objects = [
+    place("chair", "chair", 0.5, 0.5),
+    place("bed", "bed", 4, 4),
+    place("mat", "rug", 1, 0.5),
+    place("rug", "rug", 2.4, 1.6),
+    place("table", "table", 1.8, 0.9),
+  ];
+  expect(stacked(objects).map(({ id }) => id)).toEqual(["rug", "mat", "bed", "table", "chair"]);
 });
 
 describe("areas that nobody has filled in", () => {

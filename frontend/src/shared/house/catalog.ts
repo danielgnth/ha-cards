@@ -1,4 +1,11 @@
-import type { ItemKind, ObjectKind, OpeningKind, RoomKind, WallKind } from "#shared/domain";
+import type {
+  ItemKind,
+  ObjectKind,
+  OpeningKind,
+  PlanObject,
+  RoomKind,
+  WallKind,
+} from "#shared/domain";
 
 /** Everything here is in metres. */
 export interface WallSize {
@@ -125,3 +132,18 @@ export const GROUNDS = [
   "pool",
   "balcony",
 ] as const satisfies readonly RoomKind[];
+
+/**
+ * Objects from the lowest to the highest one, as they are drawn: rugs below all else, and large
+ * ones below small ones. So each can be touched, whenever it was placed.
+ */
+export function stacked(objects: readonly PlanObject[]): PlanObject[] {
+  const size = ({ kind, width, depth }: PlanObject): number =>
+    kind === "rug" ? Number.POSITIVE_INFINITY : width * depth;
+  return [...objects].sort((a, b) => {
+    const [sizeA, sizeB] = [size(a), size(b)];
+    if (sizeA !== sizeB) return sizeB > sizeA ? 1 : -1;
+    // Of two rugs, the smaller one lies on top as well.
+    return b.width * b.depth - a.width * a.depth;
+  });
+}

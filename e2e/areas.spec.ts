@@ -655,6 +655,25 @@ test("places stairs freely, cuts an opening above them, and a chimney goes throu
   await expect(areas(page).locator("rp-house-3d canvas")).toBeVisible();
 });
 
+test("furniture on a rug can still be taken", async ({ page }) => {
+  await open(page);
+  await button(page, "Edit").click();
+  const canvas = areas(page).locator("rp-plan-canvas");
+  const box = await canvas.boundingBox();
+  if (!box) throw new Error("Not visible");
+  const [x, y] = [box.x + box.width * 0.42, box.y + box.height * 0.45];
+  for (const name of ["Table", "Rug"]) {
+    await areas(page).locator('[data-tool="furniture"]').click();
+    await areas(page).getByRole("button", { name, exact: true }).click();
+    await page.mouse.click(x, y);
+  }
+  const inspector = areas(page).locator("rp-editor-inspector");
+  await expect(inspector).toContainText("Rug");
+  await page.keyboard.press("Escape");
+  await page.mouse.click(x, y);
+  await expect(inspector).toContainText("Table");
+});
+
 test("shows each room with its status, its schedules and where it is", async ({
   page,
 }, testInfo) => {

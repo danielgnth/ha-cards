@@ -4,6 +4,7 @@ export {
   OBJECT_SIZES,
   type ObjectGroup,
   OPENING_SIZES,
+  stacked,
   WALL_SIZES,
 } from "./catalog";
 export {

@@ -41,6 +41,7 @@ import {
   roomLabelPlacements,
   rotatedRectCorners,
   type SnapGuide,
+  stacked,
   WALL_SIZES,
   wallLength,
 } from "#shared/house";
@@ -334,7 +335,7 @@ export function renderObjectsLayer(
 ): SVGTemplateResult {
   return svg`
     <g class="objects-layer">
-      ${(plan.objects ?? []).map((obj) => {
+      ${stacked(plan.objects ?? []).map((obj) => {
         const selected = selection?.kind === "object" && selection.id === obj.id;
         return svg`
           <g class="hit-obj ${selected ? "selected" : ""}" data-hit="object" data-id=${obj.id}>

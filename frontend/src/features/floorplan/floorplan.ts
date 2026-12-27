@@ -35,6 +35,7 @@ import {
   resolveRadarTargets,
   resolveTrackerPlacements,
   roomLabelPlacements,
+  stacked,
   type TrackerPlacement,
   viewBounds,
 } from "#shared/house";
@@ -569,7 +570,7 @@ export class FloorplanElement extends LitElement {
       walls: plan.walls ?? [],
       holes: rooms.filter(({ kind }) => kind === "hole"),
       chimneys: chimneysOn(house, plan),
-      objects: plan.objects ?? [],
+      objects: stacked(plan.objects ?? []),
       silhouettes: outdoors ? buildingSilhouettes(house) : [],
       openings,
       iconClusters,
