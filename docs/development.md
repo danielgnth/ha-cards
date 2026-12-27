@@ -193,11 +193,14 @@ or something is shown. `dev/shelly` stands in for the integration in the develop
 
 ### Losing the connection
 
-The library reconnects by itself, but does not say how that goes. `openSocket()` in
-`shared/gateway/standalone.ts` wraps its attempts and tells the `ConnectionMonitor`, which `offline` shows. The
-module is loaded with the page, as it cannot be loaded once it is needed. A display without a network
-gets no close event, so it also sends a ping every 30 seconds. What the browser says about the network
-only decides about the text: some WebViews are wrong about it, so the attempts never wait for it.
+`openSocket()` in `shared/gateway/standalone.ts` takes over retry timing from `home-assistant-js-websocket`
+so both the first connection and later reconnects share `ConnectionMonitor` with growing waits
+(5, 10, 20, 40, then 60 seconds, resetting once a connection works or the user taps **Try again now**).
+`offline` shows the countdown and retry button and is loaded with the page, as it cannot be loaded once it is
+needed. Coming back online (`online` event) or returning to the page (`visibilitychange`) wakes the wait at
+once. A display without a network gets no close event, so it also sends a ping every 30 seconds. What the
+browser says about the network only decides about the text: some WebViews are wrong about it, so the attempts
+never wait for it.
 
 Inside Home Assistant's frontend the connection is not ours. There, rooms only show a small notice.
 

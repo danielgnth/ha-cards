@@ -582,6 +582,7 @@ export class RoomPanelsAreas extends LitElement {
         @schedule-drag-update=${this.onHouseUpdate}
         @schedule-drag-end=${this.onEditEnd}
         @schedule-resume=${this.onScheduleResume}
+        @schedule-failed=${this.onScheduleFailed}
       ></rp-areas-schedules>
     `;
   }
@@ -718,6 +719,7 @@ export class RoomPanelsAreas extends LitElement {
         @schedule-drag-update=${this.onHouseUpdate}
         @schedule-drag-end=${this.onEditEnd}
         @schedule-resume=${this.onScheduleResume}
+        @schedule-failed=${this.onScheduleFailed}
       >
         ${plan && roomId ? this.renderRoomMap(house, areas, plan, roomId) : nothing}
       </rp-areas-rooms>
@@ -1455,6 +1457,10 @@ export class RoomPanelsAreas extends LitElement {
   private onDetailHouseEdit({ detail }: CustomEvent<House>): void {
     this.notice = undefined;
     this.store?.edit(detail);
+  }
+
+  private onScheduleFailed({ detail }: CustomEvent<unknown>): void {
+    this.notice = { kind: "err", text: areasErrorText(this.texts, errorCode(detail)) };
   }
 
   private onScheduleResume({

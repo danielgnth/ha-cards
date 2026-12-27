@@ -963,7 +963,7 @@ describe("<rp-areas-schedules> component", () => {
     await el.updateComplete;
     expect(must(el.shadowRoot).querySelector(".trial-banner")).toBeNull();
 
-    // If activation fails with not_found, optimistic state reverts and "Save first" is shown.
+    // If that fails, the switch goes back, and the page hears why.
     const failingActivate = vi.fn(async () => {
       throw { code: "not_found" };
     });
@@ -974,14 +974,16 @@ describe("<rp-areas-schedules> component", () => {
     const list2 = must(must(el2.shadowRoot).querySelector("rp-schedule-layers-list"));
     await list2.updateComplete;
     const sw2 = must(must(list2.shadowRoot).querySelector<HTMLButtonElement>('[role="switch"]'));
+    const failed = vi.fn();
+    el2.addEventListener("schedule-failed", (event) => failed((event as CustomEvent).detail));
     sw2.click();
+    await Promise.resolve();
     await Promise.resolve();
     await el2.updateComplete;
     await list2.updateComplete;
     expect(failingActivate).toHaveBeenCalledWith("party", true);
-    expect(must(list2.shadowRoot).querySelector('[data-layer="party"]')?.textContent).toContain(
-      "Save first",
-    );
+    expect(failed).toHaveBeenCalledWith({ code: "not_found" });
+    expect(sw2.getAttribute("aria-checked")).toBe("false");
   });
 
   test("loads temperature history only when switched on and draws sparklines", async () => {

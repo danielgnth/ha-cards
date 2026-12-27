@@ -110,7 +110,7 @@ export class RoomPresets extends LitElement {
       }
       .usual-inline input {
         border-bottom: 1px dashed var(--ba-line);
-        text-align: right;
+        text-align: center;
       }
       .usual-inline input:focus {
         border-bottom-color: var(--ba-pri);
@@ -203,7 +203,7 @@ export class RoomPresets extends LitElement {
         placeholder=${inherited ?? "–"}
         ?disabled=${isDisabled}
         data-preset=${preset}
-        style="width:${String(own ?? inherited ?? "–").length + 0.5}ch"
+        style="width:${String(own ?? inherited ?? "–").length + 0.25}ch"
         .value=${own === undefined ? "" : String(own)}
         @change=${this.change}
       />

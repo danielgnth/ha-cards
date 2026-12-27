@@ -250,19 +250,23 @@ export class ScheduleLayersList extends LitElement {
     return html`
       <div
         class="row lay ${isSelected ? "cur" : ""} ${layer.is_enabled ? "" : "off-layer"} ${isDropTarget ? "drop-target" : ""}"
-        role="button"
-        tabindex="0"
         draggable="true"
         data-layer=${layer.id}
         data-idx=${idx}
-        @click=${this.onSelectLayer}
-        @keydown=${this.onLayerRowKeyDown}
         @dragstart=${this.onLayerDragStart}
         @dragover=${this.onLayerDragOver}
         @drop=${this.onLayerDrop}
         @dragend=${this.onLayerDragEnd}
       >
-        <div class="lay-main">
+        <div
+          class="lay-main"
+          role="button"
+          tabindex="0"
+          data-select-layer=${layer.id}
+          data-idx=${idx}
+          @click=${this.onSelectLayer}
+          @keydown=${this.onLayerRowKeyDown}
+        >
           <i class="dot" style="background:${layer.color ?? "#7fc49a"}"></i>
           <div class="grow">
             <div class="lay-title">
@@ -272,6 +276,7 @@ export class ScheduleLayersList extends LitElement {
           </div>
         </div>
         <div class="lay-controls">
+          ${this.renderPrimaryControl(layer, isLiveActive)}
           <button
             class="preview-btn ${isPreviewOff ? "trial-off" : ""}"
             aria-label=${formatScheduleText(texts.sched_preview_layer, { name: layer.name })}
@@ -282,7 +287,6 @@ export class ScheduleLayersList extends LitElement {
           >
             <rp-icon .path=${isPreviewOff ? mdiEyeOffOutline : mdiEyeOutline}></rp-icon>
           </button>
-          ${this.renderPrimaryControl(layer, isLiveActive)}
         </div>
       </div>
     `;
@@ -320,7 +324,8 @@ export class ScheduleLayersList extends LitElement {
   }
 
   private onSelectLayer(event: Event): void {
-    const id = (event.currentTarget as HTMLElement).dataset["layer"] ?? "";
+    const el = event.currentTarget as HTMLElement;
+    const id = el.dataset["selectLayer"] ?? el.dataset["layer"] ?? "";
     this.dispatchEvent(new CustomEvent("sched-layer-select", { detail: { layerId: id || null } }));
   }
 

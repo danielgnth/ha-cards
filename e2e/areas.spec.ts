@@ -552,7 +552,7 @@ test("focused text field survives an incoming save and preview reflects draft ed
     preset_mode: "away",
   });
   await expect(button(page, "Back to schedule")).toBeVisible();
-  await areas(page).getByRole("button", { name: "Preview My unsaved text" }).click();
+  await areas(page).getByRole("button", { name: "Preview My unsaved text", exact: true }).click();
   await expect(areas(page).getByText(/Trial preview/)).toBeVisible();
   await expect(button(page, "Back to schedule")).toHaveCount(0);
   await button(page, "Back to now").click();
@@ -884,4 +884,163 @@ test("turns a drawing into a floor", async ({ page }) => {
   expect(floor?.walls).toHaveLength(5);
   const image = await page.request.get(`/api/image/serve/${floor?.picture?.image}/original`);
   expect(image.ok()).toBe(true);
+});
+
+test("activates a manual override on Schedules and shows it on the room page", async ({
+  page,
+}, testInfo) => {
+  const { house } = await snapshot(page);
+  const schedules = house["schedules"] as Record<string, unknown>[];
+  const guests = schedules.find((l) => l["id"] === "guests");
+  if (!guests) throw new Error("Expected Guests override in dev home");
+  const isAfternoon = new Date().getHours() >= 12;
+  const guestsPart = isAfternoon
+    ? { begin: { at: 720 }, end: { at: 1440 }, value: "comfort" }
+    : { begin: { at: 0 }, end: { at: 720 }, value: "comfort" };
+  const updated = schedules.map((l) =>
+    l["id"] === "guests"
+      ? {
+          ...l,
+          presets: [{ target: null, temperatures: { comfort: 22.5 } }],
+          rows: {
+            heating: [
+              {
+                target: "living_room",
+                except_areas: [],
+                week: [{ days: [0, 1, 2, 3, 4, 5, 6], parts: [guestsPart] }],
+              },
+            ],
+          },
+        }
+      : l,
+  );
+  // Add an active automatic override and an inactive one alongside Guests.
+  const winter = {
+    id: "winter",
+    name: "Winter",
+    color: "#6fb6dc",
+    is_enabled: true,
+    condition: { kind: "season", options: { from: "01-01", to: "12-31" } },
+    rows: {
+      heating: [
+        {
+          target: "living_room",
+          except_areas: [],
+          week: [
+            {
+              days: [0, 1, 2, 3, 4, 5, 6],
+              parts: [{ begin: { at: 0 }, end: { at: 360 }, value: "comfort" }],
+            },
+          ],
+        },
+      ],
+    },
+  };
+  const holiday = {
+    id: "holiday",
+    name: "Holiday",
+    color: "#7fc49a",
+    is_enabled: true,
+    condition: { kind: "dates", options: { from: "2099-01-01T00:00", to: "2099-01-05T00:00" } },
+    presets: [{ target: null, temperatures: { eco: 15 } }],
+    rows: {},
+  };
+  await store(page, { schedules: [updated[0], winter, holiday, ...updated.slice(1)] });
+
+  const findGuestsSwitch = () =>
+    page.evaluate(() => {
+      const { hass } = document.querySelector("home-assistant") as never as {
+        hass: { states: Record<string, { state: string }> };
+      };
+      return Object.entries(hass.states).find(
+        ([id]) => id.startsWith("switch.") && id.includes("guests"),
+      );
+    });
+
+  await open(page);
+  await button(page, "Schedules").click();
+  const list = areas(page).locator("rp-schedule-layers-list");
+  const guestsSwitch = list.getByRole("switch", { name: "Guests" });
+  await expect(guestsSwitch).toBeVisible();
+  await expect(guestsSwitch).toHaveAttribute("aria-checked", "false");
+  // Automatic override shows a live badge, not a switch.
+  const winterRow = list.locator('[data-layer="winter"]');
+  await expect(winterRow.getByText("Applies now")).toBeVisible();
+  await expect(winterRow.getByRole("switch")).toHaveCount(0);
+
+  // Flip Guests on directly — no Save needed, and the HA switch entity follows.
+  await guestsSwitch.click();
+  await expect(guestsSwitch).toHaveAttribute("aria-checked", "true");
+  await expect(areas(page).getByText("Unsaved changes")).toHaveCount(0);
+  await expect.poll(async () => (await findGuestsSwitch())?.[1].state).toBe("on");
+
+  // Capture light & dark, 1280 px & 390 px screenshots of Schedules.
+  for (const [scheme, width, height] of [
+    ["light", 1280, 900],
+    ["dark", 1280, 900],
+    ["light", 390, 844],
+    ["dark", 390, 844],
+  ] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(150);
+    await page.screenshot({
+      path: testInfo.outputPath(`schedules-${scheme}-${width}.png`),
+      fullPage: true,
+    });
+  }
+
+  // Open Rooms overview: Living Room status card marks Guests in its color.
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await button(page, "Rooms").click();
+  const rooms = areas(page).locator("rp-areas-rooms");
+  const livingCard = rooms.locator('[data-area="living_room"]');
+  await expect(livingCard.locator(".ov-pill")).toContainText("Guests");
+  await page.screenshot({ path: testInfo.outputPath("rooms-light-1280.png"), fullPage: true });
+
+  // Open Living Room page: Today bar with legend, Guests open first with preset changes, quiet Holiday below Normal.
+  await livingCard.click();
+  const heating = rooms.locator('rp-room-schedule[data-kind="heating"]');
+  await expect(heating.locator("[data-today] rp-schedule-bar")).toBeVisible();
+  await expect(heating.locator("[data-today] .legend")).toContainText("Guests");
+  await expect(heating.locator("[data-today] .legend")).toContainText("Normal");
+  const sections = heating.locator("section");
+  await expect(sections.first()).toHaveAttribute("data-layer", "guests");
+  await expect(sections.first()).toHaveClass(/active-override/);
+  await expect(sections.first()).toContainText("Applies now");
+  await expect(sections.first()).toContainText("Comfort 22.5°");
+  await expect(sections.last()).toHaveAttribute("data-layer", "holiday");
+  await expect(sections.last()).toHaveClass(/quiet/);
+  await expect(sections.last()).toContainText("Eco 15°");
+  const presets = heating.locator("rp-room-presets");
+  await expect(presets.locator("label.overridden")).toContainText("22.5°");
+  await expect(presets.locator("label.overridden")).toContainText("Guests: 22.5°, usually");
+
+  // Capture light & dark, 1280 px & 390 px screenshots of the Room page.
+  for (const [scheme, width, height] of [
+    ["light", 1280, 900],
+    ["dark", 1280, 900],
+    ["light", 390, 844],
+    ["dark", 390, 844],
+  ] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(150);
+    await page.screenshot({
+      path: testInfo.outputPath(`room-${scheme}-${width}.png`),
+      fullPage: true,
+    });
+  }
+
+  // Switch Guests off right from the room page.
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const roomGuestsSwitch = heating
+    .locator('section[data-layer="guests"]')
+    .getByRole("switch", { name: "Guests" });
+  await expect(roomGuestsSwitch).toHaveAttribute("aria-checked", "true");
+  await roomGuestsSwitch.click();
+  await expect(roomGuestsSwitch).toHaveAttribute("aria-checked", "false");
+  await expect.poll(async () => (await findGuestsSwitch())?.[1].state).toBe("off");
 });

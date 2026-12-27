@@ -152,8 +152,9 @@ outdoors is a plan of its own around all of them.
   through all floors and out of the roof.
 - **Panels show the plan**, a whole floor or close up on one room. Any part of a panel can be limited to displays
   that are wide enough for two columns.
-- **Rooms** lists all of them by floor, with their temperature, lights and open windows. Each has a page with its schedules,
-  its presets and everything in it, next to where it is, in 2D and 3D.
+- **Rooms** lists all of them by floor, with their temperature, lights, active schedule override and open windows.
+  Each has a page with what applies today, its schedules and active overrides, its presets (including override
+  temperatures) and everything in it, next to where it is, in 2D and 3D.
 - **Every building has a roof**, which follows its walls. Choose its shape, color, pitch and overhang, and place solar
   panels, chimneys and roof windows on it. Turn whole buildings on the plot.
 - **Set where north is**, and the sun shines through your windows as it does right now.
@@ -181,8 +182,10 @@ Heating takes a preset, a temperature, or off.
 
 **Overrides** hold nothing but what is different: _Winter_ closes the shutters at sunset, _Guests_ heats the
 guest room. They apply between dates, in a season, by a calendar, by a switch, or depending on your home.
-Several can apply at once. Where they contradict each other, the upper one wins. **What happens** shows the
-result and where it comes from.
+Manual overrides can be switched on and off right on the Schedules and room pages without saving, staying in
+sync with their Home Assistant switch entity; other overrides show whether they apply now, and any override
+can be tried out with the separate preview button. Several can apply at once. Where they contradict each other,
+the upper one wins. **What happens** shows the result and where it comes from.
 
 - Shutters only move when something changes, never because you saved or restarted.
 - A shutter does not close while the contact of its door says that it is open.

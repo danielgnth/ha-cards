@@ -11,7 +11,6 @@ import { formatDegrees, heatingValueColor } from "#features/thermostat";
 import {
   type AreasHass,
   areasStyles,
-  errorCode,
   type HouseGateway,
   haTemperatureUnit,
 } from "#shared/areas-kit";
@@ -50,6 +49,7 @@ import {
   weekdayOfIsoDate,
   withOwnRow,
 } from "./logic";
+import { ManualSwitches } from "./manual-switches";
 import type {
   ScheduleNowHoldDetail,
   ScheduleNowPauseDetail,
@@ -156,6 +156,9 @@ export class RoomSchedule extends LitElement {
       section.active-override {
         border-left: 3px solid var(--layer-color, var(--ba-ok));
         padding-left: 10px;
+      }
+      section.active-override + section.active-override {
+        margin-top: 6px;
       }
       section.quiet {
         padding: 8px 0 10px;
@@ -273,10 +276,7 @@ export class RoomSchedule extends LitElement {
   @state() private hasHistory = false;
   @state() private history?: readonly (DayTemperatureTrace | null)[] | undefined;
   @state() private expandedLayers: ReadonlySet<string> = new Set();
-  @state() private pendingManual: ReadonlyMap<string, boolean> = new Map();
-  @state() private unsavedManualIds: ReadonlySet<string> = new Set();
-
-  private readonly pendingTimers = new Map<string, number>();
+  private readonly manual = new ManualSwitches(this);
 
   private get language(): string {
     return this.source?.locale.language ?? "en";
@@ -308,19 +308,7 @@ export class RoomSchedule extends LitElement {
     return [...activeOverrides, ...normal, ...inactiveOverrides];
   }
 
-  override disconnectedCallback(): void {
-    super.disconnectedCallback();
-    for (const timer of this.pendingTimers.values()) window.clearTimeout(timer);
-    this.pendingTimers.clear();
-  }
-
   protected override willUpdate(changed: Map<PropertyKey, unknown>): void {
-    if (changed.has("scheduleState") && this.pendingManual.size > 0) {
-      this.reconcilePendingManual();
-    }
-    if (changed.has("savedManualLayerIds") && this.unsavedManualIds.size > 0) {
-      this.unsavedManualIds = new Set();
-    }
     if (!changed.has("areaId")) return;
     this.selected = undefined;
     this.history = undefined;
@@ -562,13 +550,10 @@ export class RoomSchedule extends LitElement {
   ): TemplateResult | typeof nothing {
     if (layer.condition?.kind !== "manual" || !layer.is_enabled) return nothing;
     const { texts } = this;
-    const isSaved =
-      !this.unsavedManualIds.has(layer.id) &&
-      (this.savedManualLayerIds === undefined || this.savedManualLayerIds.includes(layer.id));
-    if (!isSaved) {
+    if (this.savedManualLayerIds && !this.savedManualLayerIds.includes(layer.id)) {
       return html`<span class="badge warn">${texts.sched_save_first}</span>`;
     }
-    const isChecked = this.pendingManual.get(layer.id) ?? isLive;
+    const isChecked = this.manual.asked.get(layer.id) ?? isLive;
     return html`
       <button
         class="sw"
@@ -781,56 +766,9 @@ export class RoomSchedule extends LitElement {
     target?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
-  private reconcilePendingManual(): void {
-    const live = new Set(this.scheduleState?.layers ?? []);
-    const next = new Map(this.pendingManual);
-    let changed = false;
-    for (const [id, wanted] of next) {
-      if (live.has(id) === wanted) {
-        next.delete(id);
-        this.clearPendingTimer(id);
-        changed = true;
-      }
-    }
-    if (changed) this.pendingManual = next;
-  }
-
-  private clearPendingTimer(layerId: string): void {
-    const timer = this.pendingTimers.get(layerId);
-    if (timer !== undefined) {
-      window.clearTimeout(timer);
-      this.pendingTimers.delete(layerId);
-    }
-  }
-
-  private clearPendingManual(layerId: string): void {
-    this.clearPendingTimer(layerId);
-    if (!this.pendingManual.has(layerId)) return;
-    const next = new Map(this.pendingManual);
-    next.delete(layerId);
-    this.pendingManual = next;
-  }
-
   private toggleManual(event: Event): void {
-    event.stopPropagation();
-    const el = event.currentTarget as HTMLElement;
-    const layerId = el.dataset["manualLayer"];
-    const enabled = el.dataset["nextEnabled"] === "true";
-    if (!layerId || !this.gateway?.activateSchedule) return;
-    this.clearPendingTimer(layerId);
-    const next = new Map(this.pendingManual);
-    next.set(layerId, enabled);
-    this.pendingManual = next;
-    this.pendingTimers.set(
-      layerId,
-      window.setTimeout(() => this.clearPendingManual(layerId), 2_500),
-    );
-    void this.gateway.activateSchedule(layerId, enabled).catch((error) => {
-      this.clearPendingManual(layerId);
-      if (errorCode(error) === "not_found") {
-        this.unsavedManualIds = new Set([...this.unsavedManualIds, layerId]);
-      }
-    });
+    const { manualLayer, nextEnabled } = (event.currentTarget as HTMLElement).dataset;
+    if (manualLayer) void this.manual.set(manualLayer, nextEnabled === "true");
   }
 
   private toggleHistory(): void {

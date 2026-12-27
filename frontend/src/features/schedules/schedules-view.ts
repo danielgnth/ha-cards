@@ -50,6 +50,7 @@ import {
   updateScheduleLayer,
   weekdayOfIsoDate,
 } from "./logic";
+import { ManualSwitches } from "./manual-switches";
 import type {
   ScheduleNowHoldDetail,
   ScheduleNowPauseDetail,
@@ -211,8 +212,6 @@ export class AreasSchedulesView extends LitElement {
   @state() private chosenDay?: number;
   @state() private selectedSpan?: SelectedSpan;
   @state() private trialLayerIds?: readonly string[];
-  @state() private pendingManual: ReadonlyMap<string, boolean> = new Map();
-  @state() private unsavedManualIds: ReadonlySet<string> = new Set();
   @state() private previewDays?: readonly ScheduleDay[];
   @state() private showHistory = false;
   @state() private historyLoading = false;
@@ -226,7 +225,7 @@ export class AreasSchedulesView extends LitElement {
   private historyToken = 0;
   private probedImport = false;
   private lastPreviewKey = "";
-  private readonly pendingTimers = new Map<string, number>();
+  private readonly manual = new ManualSwitches(this);
 
   private get language(): string {
     return this.source?.locale.language ?? "en";
@@ -252,8 +251,6 @@ export class AreasSchedulesView extends LitElement {
   override disconnectedCallback(): void {
     super.disconnectedCallback();
     document.removeEventListener("visibilitychange", this);
-    for (const timer of this.pendingTimers.values()) window.clearTimeout(timer);
-    this.pendingTimers.clear();
   }
 
   handleEvent(event: Event): void {
@@ -275,12 +272,6 @@ export class AreasSchedulesView extends LitElement {
       const first = kinds[0];
       if (first) this.kind = first;
       this.selectedSpan = undefined;
-    }
-    if (changed.has("scheduleState") && this.pendingManual.size > 0) {
-      this.reconcilePendingManual();
-    }
-    if (changed.has("savedManualLayerIds") && this.unsavedManualIds.size > 0) {
-      this.unsavedManualIds = new Set();
     }
     if (
       this.selectedLayerId !== null &&
@@ -430,8 +421,8 @@ export class AreasSchedulesView extends LitElement {
           .layers=${allLayers}
           .selectedLayerId=${this.selectedLayerId}
           .liveLayerIds=${this.scheduleState?.layers ?? []}
-          .savedManualLayerIds=${this.effectiveSavedManualIds()}
-          .pendingManual=${this.pendingManual}
+          .savedManualLayerIds=${this.savedManualLayerIds}
+          .pendingManual=${this.manual.asked}
           .isTrialMode=${this.trialLayerIds !== undefined}
           .trialLayerIds=${this.effectiveTrialLayerIds()}
           .areas=${this.areas}
@@ -1019,69 +1010,10 @@ export class AreasSchedulesView extends LitElement {
     this.selectedSpan = undefined;
   }
 
-  private effectiveSavedManualIds(): readonly string[] | undefined {
-    if (this.savedManualLayerIds === undefined && this.unsavedManualIds.size === 0) {
-      return undefined;
-    }
-    const base =
-      this.savedManualLayerIds ??
-      this.layers()
-        .filter((l) => l.condition?.kind === "manual")
-        .map((l) => l.id);
-    if (this.unsavedManualIds.size === 0) return base;
-    return base.filter((id) => !this.unsavedManualIds.has(id));
-  }
-
-  private reconcilePendingManual(): void {
-    const live = new Set(this.scheduleState?.layers ?? []);
-    const next = new Map(this.pendingManual);
-    let changed = false;
-    for (const [id, wanted] of next) {
-      if (live.has(id) === wanted) {
-        next.delete(id);
-        this.clearPendingTimer(id);
-        changed = true;
-      }
-    }
-    if (changed) this.pendingManual = next;
-  }
-
-  private clearPendingTimer(layerId: string): void {
-    const timer = this.pendingTimers.get(layerId);
-    if (timer !== undefined) {
-      window.clearTimeout(timer);
-      this.pendingTimers.delete(layerId);
-    }
-  }
-
-  private clearPendingManual(layerId: string): void {
-    this.clearPendingTimer(layerId);
-    if (!this.pendingManual.has(layerId)) return;
-    const next = new Map(this.pendingManual);
-    next.delete(layerId);
-    this.pendingManual = next;
-  }
-
   private onActivateLayer({
     detail,
   }: CustomEvent<{ readonly layerId: string; readonly enabled: boolean }>): void {
-    const { layerId, enabled } = detail;
-    if (!this.gateway?.activateSchedule) return;
-    this.clearPendingTimer(layerId);
-    const next = new Map(this.pendingManual);
-    next.set(layerId, enabled);
-    this.pendingManual = next;
-    // Optimistic at most for a moment; real state wins once it arrives or times out.
-    this.pendingTimers.set(
-      layerId,
-      window.setTimeout(() => this.clearPendingManual(layerId), 2_500),
-    );
-    void this.gateway.activateSchedule(layerId, enabled).catch((error) => {
-      this.clearPendingManual(layerId);
-      if (errorCode(error) === "not_found") {
-        this.unsavedManualIds = new Set([...this.unsavedManualIds, layerId]);
-      }
-    });
+    void this.manual.set(detail.layerId, detail.enabled);
   }
 
   private onToggleTrial({ detail }: CustomEvent<{ readonly layerId: string }>): void {

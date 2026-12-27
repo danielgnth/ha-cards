@@ -47,6 +47,8 @@ test("an open display survives a restart of Home Assistant", async ({ page }, te
   await expect(offline.locator(".state")).toHaveText(/Next attempt in [1-5] s/, {
     timeout: 20_000,
   });
+  const retry = offline.getByRole("button", { name: "Try again now" });
+  await expect(retry).toBeVisible({ timeout: 20_000 });
   for (const [width, height] of [
     [480, 480],
     [960, 480],
@@ -58,7 +60,21 @@ test("an open display survives a restart of Home Assistant", async ({ page }, te
     const box = await offline.locator("dialog").boundingBox();
     expect(box).toMatchObject({ x: 0, y: 0, width, height });
     await expect(offline.locator(".details")).toBeInViewport({ ratio: 1 });
+    await expect(offline.locator(".retry")).toBeInViewport({ ratio: 1 });
   }
+  for (const [scheme, width, height] of [
+    ["light", 1280, 800],
+    ["dark", 1280, 800],
+    ["light", 390, 844],
+    ["dark", 390, 844],
+  ] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: testInfo.outputPath(`offline-${scheme}-${width}.png`) });
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1280, height: 800 });
   const onTop = await page.evaluate(() => document.elementFromPoint(400, 200)?.localName);
   expect(onTop).toBe("rp-offline");
   await start();

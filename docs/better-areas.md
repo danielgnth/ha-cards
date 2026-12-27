@@ -120,9 +120,13 @@ house is loaded (`raise_chimneys()`).
 
 ### Rooms
 
-`#features/rooms` lists the areas by floor (`roomsByFloor()`), each with what `roomStatus()` says. A room that is open shows
-`rp-room-schedule` of `#features/schedules`, once for heating and once for shutters. It has all schedules below each other, and
-for each of them the row that counts for this area (`rowFor()`): its own, that of a group, or that of all. The last two are
+`#features/rooms` lists the areas by floor (`roomsByFloor()`), each with what `roomStatus()` says (marking active
+overrides in their color). A room that is open shows `rp-room-schedule` of `#features/schedules`, once for heating
+and once for shutters. It starts with a resolved **Today** bar (with a legend when more than one schedule is
+involved), then active overrides open directly below, followed by the usual week and quieter collapsible inactive
+overrides. Manual overrides can be switched on and off right there, preset tiles show active override temperatures
+alongside the editable usual value, and each override lists any presets it changes for the room. For each schedule,
+it shows the row that counts for this area (`rowFor()`): its own, that of a group, or that of all. The last two are
 only shown. `withOwnRow()` gives the room a copy, so nothing changes until somebody moves a time.
 
 The page puts the map into the slot `map`, so rooms do not depend on `#features/house3d`, which is loaded later.
@@ -220,7 +224,9 @@ Heating and shutters are edited in the same way, with one bar for each area, as 
 
 There is one **normal** schedule, and **overrides** that only say what differs. An override has one
 condition: dates, a season, a calendar, a switch, or something that a plugin provides, such as "somebody is in
-an area" and later "the sun shines on a window". Parts of a schedule have no conditions of their own.
+an area" and later "the sun shines on a window". Parts of a schedule have no conditions of their own. Saved
+manual overrides can be toggled immediately through `room_panels/areas/schedules/activate`, which updates the
+runner and keeps the `Manual` switch entity in sync; trial previews use a separate preview control.
 
 Two rules decide what applies (`areas/schedules/schedule.py`):
 
